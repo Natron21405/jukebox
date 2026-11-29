@@ -1,5 +1,5 @@
 import {
-  ALL_DECADES, blockedEntries, chosenDecades, countByDecade, decadeLabel, decadeOf, summarizePool, toggleDecade,
+  ALL_DECADES, chosenDecades, countByDecade, decadeLabel, decadeOf, summarizePool, toggleDecade,
   type GameSong,
 } from '../logic';
 import type { HostSession, HostState } from '../net';
@@ -9,8 +9,8 @@ import { RESET_EXPLAIN, confirmButton } from './songTools';
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /**
- * The host's Songs screen: how many songs are still fresh, "Reset played songs", and the blocked list with Restore.
- * Titles show here on purpose: blocked songs were already revealed in play.
+ * The host's Songs screen: which decades are in play, how many songs are still fresh, and "Reset played songs".
+ * Counts only: no titles show here.
  */
 export function openSongsScreen(root: HTMLElement, o: {
   session: HostSession;
@@ -39,11 +39,10 @@ export function openSongsScreen(root: HTMLElement, o: {
     const earlier = hs.played_earlier;
     const chosen = chosenDecades(hs.room.settings);
     const inChosen = pool.filter((s) => chosen.includes(decadeOf(s.year)));
-    const sum = summarizePool(inChosen, { blocked: hs.blocked, played: [...earlier, ...hs.played_this_game] });
-    // Per decade: songs that could still be picked there (fresh and not blocked).
-    const gone = new Set([...hs.blocked, ...earlier, ...hs.played_this_game]);
+    const sum = summarizePool(inChosen, { played: [...earlier, ...hs.played_this_game] });
+    // Per decade: songs that could still be picked there (fresh).
+    const gone = new Set([...earlier, ...hs.played_this_game]);
     const fresh = countByDecade(pool.filter((s) => !gone.has(s.id)));
-    const entries = blockedEntries(pool, hs.blocked);
     show(root, h('main', { class: 'screen host songs', 'data-stage': 'songs' },
       h('header', { class: 'game-head' },
         h('h1', {}, 'Song settings'),
@@ -65,22 +64,13 @@ export function openSongsScreen(root: HTMLElement, o: {
           : 'Only the highlighted decades are used. Tap a decade to add or remove it.')),
       h('section', { class: 'songs-panel' },
         h('p', { class: 'lead', 'data-available': String(sum.available) }, `${sum.available} of ${sum.total} songs in the chosen decades are still fresh`),
-        h('p', { class: 'hint' }, `${plural(sum.played, 'song')} already played, ${plural(sum.blocked, 'song')} blocked.`),
+        h('p', { class: 'hint' }, `${plural(sum.played, 'song')} already played.`),
         confirmButton({
           action: 'reset-played', label: 'Reset played songs', confirmLabel: 'Yes, reset played songs',
           explain: RESET_EXPLAIN, cls: 'btn primary',
           onConfirm: () => void act(() => o.session.resetPlayed(), 'All played songs are available again.'),
         }),
         message && h('p', { class: 'hint', role: 'status', 'data-message': '' }, message)),
-      h('section', { class: 'blocked-panel' },
-        h('h2', {}, 'Blocked songs ', h('span', { class: 'count', 'data-blocked-count': String(entries.length) }, String(entries.length))),
-        entries.length === 0
-          ? h('p', { class: 'empty' }, 'Nothing blocked. Use "Remove from future games" on a reveal screen to block a song.')
-          : h('ul', { class: 'blocked-list' }, ...entries.map((e) => h('li', { class: 'blocked-row', 'data-blocked': e.id },
-              h('span', { class: 'blocked-title' }, e.title),
-              h('span', { class: 'blocked-artist' }, e.artist),
-              h('button', { class: 'btn small ghost', 'data-action': 'restore', 'aria-label': `Restore ${e.title}`,
-                onclick: () => void act(() => o.session.unblockSong(e.id)) }, 'Restore'))))),
       notice && h('p', { class: 'notice', role: 'alert' }, notice)));
   }
 

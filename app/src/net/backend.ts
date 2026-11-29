@@ -43,8 +43,6 @@ export interface Backend {
   hostSetOverride(roomId: string, token: string, roundId: string, playerId: string, value: boolean | null): Promise<boolean>;
   hostSetConnected(roomId: string, token: string, connectedIds: string[]): Promise<void>;
   hostKickPlayer(roomId: string, token: string, playerId: string): Promise<void>;
-  hostBlockSong(roomId: string, token: string, songId: string): Promise<void>;
-  hostUnblockSong(roomId: string, token: string, songId: string): Promise<void>;
   hostResetPlayed(roomId: string, token: string): Promise<number>;
   hostNewGame(roomId: string, token: string): Promise<RoomRow>;
   hostDeleteRoom(roomId: string, token: string, keepHistory?: boolean): Promise<void>;

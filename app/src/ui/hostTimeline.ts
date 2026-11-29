@@ -3,7 +3,7 @@ import { TimelineGame, gamePhase, suddenDeathContenders, winnerOf, type NextRoun
 import type { HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout, type Child } from './dom';
 import { leaderboardList, type RoundMark } from './leaderboard';
-import { exhaustedPanel, removeSongControl } from './songTools';
+import { exhaustedPanel } from './songTools';
 import type { HostGame, HostGameDeps } from './hostGame';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -34,8 +34,6 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   let countdownEl: HTMLElement | null = null;
   let progressEl: HTMLElement | null = null;
   let loading: Promise<void> | null = null;
-  let checksOpen = false; // the artist-guess panel is rebuilt on every redraw, so remember whether the host opened it
-  let checksRound = '';
   let ackOver = false;
 
   player.onError(() => { clipFailed = true; draw(); });
@@ -122,17 +120,15 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   const endNow = () => guarded(async () => { await game?.endRound(); });
   const override = (playerId: string, v: boolean | null) => guarded(async () => { await game?.setArtistOverride(playerId, v); });
   const resetPlayed = () => guarded(async () => { await session.resetPlayed(); });
-  const unblockSong = () => guarded(async () => { if (hs?.round) await session.unblockSong(hs.round.song_id); });
-  const blockSong = () => guarded(async () => { if (hs?.round) await session.blockSong(hs.round.song_id); });
   // "Final results": make sure the room really is over (repairing a missing outcome), then show the winner screen.
   const finish = () => guarded(async () => { await (await ensureGame()).repairOutcome(); ackOver = true; });
-  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); ackOver = false; checksOpen = false; }); // only after it worked, so a failed try stays on the winner screen
+  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); ackOver = false; }); // only after it worked, so a failed try stays on the winner screen
 
   // Start always means a brand-new game: clear the old rounds, scores and results first, so a finished game can never come back.
   async function start() {
     const g = await ensureGame();
     await g.playAgain();
-    ackOver = false; checksOpen = false;
+    ackOver = false;
     await reload();
   }
 
@@ -201,7 +197,6 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     return frame('listening', s,
       h('section', { class: 'stage-center' },
         h('p', { class: 'lead' }, sudden ? 'Sudden death: guess the year' : 'Where does this song go in your timeline?'),
-        h('div', { class: 'note-art', 'aria-hidden': 'true' }, '♪'),
         countdownEl, progressEl,
         needTap && h('button', { class: 'btn primary huge', 'data-action': 'play', onclick: playClip }, 'Tap to play the song'),
         clipFailed && h('p', { class: 'notice', role: 'alert', 'data-clip': 'failed' }, 'The clip would not play.'),
@@ -252,27 +247,20 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
           h('p', { class: 'label' }, 'The answer'),
           h('p', { class: 'answer-year', 'data-answer-year': String(rv.song.year) }, String(rv.song.year)),
           h('p', { class: 'answer-song', 'data-answer-song': '' }, `${rv.song.title}`),
-          h('p', { class: 'answer-artist' }, [...rv.song.artists, ...rv.song.featuredArtists.map((a) => `feat. ${a}`)].join(', ')))),
+          h('p', { class: 'answer-artist' }, [...rv.song.artists, ...rv.song.featuredArtists.map((a) => `feat. ${a}`)].join(', '))),
+        h('button', { class: 'btn primary huge reveal-next', 'data-action': 'next', disabled: busy ? true : null,
+          onclick: () => { if (o.status === 'winner') void finish(); else void next(); } }, label)),
       h('p', { class: 'hint', 'data-placed-count': String(gained.size) },
         sudden ? 'Sudden death does not change timelines.' : `${plural(gained.size, 'player')} placed it right`),
       leaderboardList('timeline', board, marks),
-      checks.length > 0 && checksPanel(s, checks.length,
-        h('summary', {}, `Check artist guesses (${checks.length})`),
-        h('ul', { class: 'reveal-rows' }, ...checks.map((r) => checkLine(r, byId.get(r.playerId)?.name ?? '?')))),
-      h('div', { class: 'row-actions' },
-        h('button', { class: 'btn primary huge', 'data-action': 'next', disabled: busy ? true : null,
-          onclick: () => { if (o.status === 'winner') void finish(); else void next(); } }, label),
-        removeSongControl(!!hs?.round && s.blocked.includes(hs.round.song_id), () => void blockSong(), () => void unblockSong())));
+      checks.length > 0 && checksPanel(checks.length,
+        h('h2', {}, `Check artist guesses (${checks.length})`),
+        h('ul', { class: 'reveal-rows' }, ...checks.map((r) => checkLine(r, byId.get(r.playerId)?.name ?? '?')))));
   }
 
-  /** The "check artist guesses" panel. The screen is rebuilt on every update, so its open state lives here, per round. */
-  function checksPanel(s: HostState, count: number, ...kids: Child[]) {
-    const rid = s.round?.id ?? '';
-    if (rid !== checksRound) { checksRound = rid; checksOpen = false; }
-    return h('details', {
-      class: 'artist-checks', 'data-artist-checks': String(count), open: checksOpen ? true : null,
-      ontoggle: (e) => { checksOpen = (e.target as HTMLDetailsElement).open; },
-    }, ...kids);
+  /** The artist (and year) check list under the answer. Always open, so the host can correct a guess at a glance. */
+  function checksPanel(count: number, ...kids: Child[]) {
+    return h('section', { class: 'artist-checks', 'data-artist-checks': String(count) }, ...kids);
   }
 
   function overScreen(s: HostState) {

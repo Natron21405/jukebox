@@ -43,7 +43,6 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
   const locks: LockRow[] = [];
   const answers: AnswerRow[] = [];
   const history: { songId: string; roomId: string; game: number }[] = [];
-  const blocked: { songId: string; roomId: string }[] = [];
   const subs = new Map<string, Set<(c: Change) => void>>();
   const present = new Map<string, Map<string, number>>(); // code -> playerId -> refcount
   const watchers = new Map<string, Set<(ids: string[]) => void>>();
@@ -237,7 +236,6 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
         locked_player_ids: r ? locks.filter((l) => l.round_id === r.row.id).map((l) => l.player_id) : [],
         played_this_game: [...new Set(here)],
         played_earlier: [...new Set(earlier)],
-        blocked: blocked.map((b) => b.songId),
       });
     },
     async hostGetAnswers(roomId, token, roundId) {
@@ -319,15 +317,6 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       for (let i = answers.length - 1; i >= 0; i--) if (answers[i].player_id === playerId) answers.splice(i, 1);
       emit(roomId, { table: 'players', event: 'DELETE', row: clone(p) });
     },
-    async hostBlockSong(roomId, token, songId) {
-      host(roomId, token);
-      if (!blocked.some((b) => b.songId === songId)) blocked.push({ songId, roomId });
-    },
-    async hostUnblockSong(roomId, token, songId) {
-      host(roomId, token);
-      const i = blocked.findIndex((b) => b.songId === songId);
-      if (i >= 0) blocked.splice(i, 1);
-    },
     async hostResetPlayed(roomId, token) {
       const room = host(roomId, token);
       const keep = history.filter((h) => h.roomId === roomId && h.game === room.row.game_no);
@@ -354,7 +343,6 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       host(roomId, token);
       if (!keep) {
         for (let i = history.length - 1; i >= 0; i--) if (history[i].roomId === roomId) history.splice(i, 1);
-        for (let i = blocked.length - 1; i >= 0; i--) if (blocked[i].roomId === roomId) blocked.splice(i, 1);
       }
       for (const r of roomRounds(roomId)) rounds.delete(r.row.id);
       for (const p of roomPlayers(roomId)) { players.delete(p.id); seats.delete(p.id); }

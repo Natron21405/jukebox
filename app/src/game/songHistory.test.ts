@@ -95,55 +95,6 @@ describe('reset played songs', () => {
     expect([...more].sort()).toEqual([...g1].sort());
     expect(await game.nextRound()).toEqual({ status: 'exhausted', resetWouldHelp: false });
   });
-
-  it('does not touch the blocklist', async () => {
-    const { host, game } = await rig();
-    await game.begin();
-    await host.blockSong('h-03');
-    await host.resetPlayed();
-    expect((await host.state()).blocked).toEqual(['h-03']);
-  });
-});
-
-describe('blocklist', () => {
-  it('a blocked song is never picked, this game or the next; restoring it brings it back', async () => {
-    const { host, game } = await rig();
-    await game.begin();
-    await host.blockSong('h-00');
-    await host.blockSong('h-00'); // blocking twice is harmless
-    expect((await host.state()).blocked).toEqual(['h-00']);
-
-    const g1 = await playSongs(game, 5);
-    await game.playAgain();
-    const g2 = await playSongs(game, 6); // 11 songs are playable, so 6 more exist
-    expect([...g1, ...g2]).not.toContain('h-00');
-
-    await host.unblockSong('h-00');
-    expect((await host.state()).blocked).toEqual([]);
-    const last = await playSongs(game, 1);
-    expect(last).toEqual(['h-00']);
-  });
-
-  it('blocking the song on the reveal does not change that round\'s scoring', async () => {
-    const { host, game } = await rig();
-    await game.begin();
-    const r = await game.nextRound();
-    if (r.status !== 'started') throw new Error('expected a round');
-    await host.blockSong(r.songId);
-    const rv = await game.endRound();
-    expect(rv?.song.id).toBe(r.songId);
-    expect((await host.state()).round?.status).toBe('revealed');
-  });
-
-  it('reports exhausted with no reset offer when everything left is blocked, and recovers after a restore', async () => {
-    const { host, game } = await rig();
-    await game.begin();
-    for (const id of ALL) await host.blockSong(id);
-    expect(await game.nextRound()).toEqual({ status: 'exhausted', resetWouldHelp: false });
-    await host.unblockSong('h-07');
-    const r = await game.nextRound();
-    expect(r.status === 'started' && r.songId).toBe('h-07');
-  });
 });
 
 describe('pool exhaustion', () => {

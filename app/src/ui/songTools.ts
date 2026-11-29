@@ -28,16 +28,7 @@ export function confirmButton(o: {
   return box;
 }
 
-export const RESET_EXPLAIN = 'This makes every song available again, including ones played in earlier games. Songs from the current game still will not repeat. Blocked songs stay blocked.';
-
-/** Reveal-screen control: remove this song from all future games, with an undo. */
-export function removeSongControl(blocked: boolean, onBlock: () => void, onUndo: () => void): HTMLElement {
-  return blocked
-    ? h('span', { class: 'removed', 'data-removed': 'true' },
-        h('span', { class: 'hint' }, 'Removed from future games'),
-        h('button', { class: 'btn ghost', 'data-action': 'unblock', onclick: onUndo }, 'Undo'))
-    : h('button', { class: 'btn ghost', 'data-action': 'block', onclick: onBlock }, 'Remove from future games');
-}
+export const RESET_EXPLAIN = 'This makes every song available again, including ones played in earlier games. Songs from the current game still will not repeat.';
 
 /** Shown when no song can be picked. Offers the reset only if it would help. */
 export function exhaustedPanel(resetWouldHelp: boolean, onReset: () => void): HTMLElement {

@@ -11,8 +11,6 @@ export interface SelectionFilters {
   playedThisGame: Iterable<string>;
   /** Songs played in earlier games (the persistent history). */
   playedEarlier?: Iterable<string>;
-  /** Songs the host removed from future games. */
-  blocked?: Iterable<string>;
   /** Host year-range setting, inclusive. */
   yearRange?: { min: number; max: number };
   /** Decade start years to draw from (1980 means 1980-1989). Missing means every decade. */
@@ -28,7 +26,7 @@ export type SelectionResult<T> =
     };
 
 function eligible<T extends PoolSong>(pool: readonly T[], f: SelectionFilters, includeEarlier: boolean): T[] {
-  const skip = new Set<string>([...f.playedThisGame, ...(f.blocked ?? [])]);
+  const skip = new Set<string>([...f.playedThisGame]);
   if (includeEarlier) for (const id of f.playedEarlier ?? []) skip.add(id);
   const decades = f.decades ? new Set(f.decades) : null;
   return pool.filter(
@@ -38,7 +36,7 @@ function eligible<T extends PoolSong>(pool: readonly T[], f: SelectionFilters, i
   );
 }
 
-/** Songs that may still be chosen: never played (this or earlier games), not blocked, inside the year range. */
+/** Songs that may still be chosen: never played (this or earlier games), inside the year range. */
 export function availableSongs<T extends PoolSong>(pool: readonly T[], f: SelectionFilters): T[] {
   return eligible(pool, f, true);
 }

@@ -105,7 +105,6 @@ export interface HostState {
   locked_player_ids: string[];
   played_this_game: string[];
   played_earlier: string[];
-  blocked: string[];
 }
 
 export type Change =

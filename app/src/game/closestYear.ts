@@ -107,7 +107,7 @@ export class ClosestYearGame {
     await this.begin();
   }
 
-  /** Pick the next unplayed, unblocked song and open the round. Never repeats a song. */
+  /** Pick the next unplayed song and open the round. Never repeats a song. */
   nextRound(): Promise<NextRound> {
     return this.serial(async () => {
       const s = await this.d.session.state();
@@ -115,7 +115,7 @@ export class ClosestYearGame {
       if (phase === 'over' || phase === 'listening' || phase === 'closed') return { status: 'not-now', phase };
       const picked = chooseNextSong(
         this.d.pool,
-        { playedThisGame: s.played_this_game, playedEarlier: s.played_earlier, blocked: s.blocked, yearRange: this.d.yearRange, decades: chosenDecades(s.room.settings) },
+        { playedThisGame: s.played_this_game, playedEarlier: s.played_earlier, yearRange: this.d.yearRange, decades: chosenDecades(s.room.settings) },
         this.d.rng,
       );
       if (picked.status === 'exhausted') return { status: 'exhausted', resetWouldHelp: picked.resetWouldHelp };

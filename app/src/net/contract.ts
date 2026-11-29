@@ -26,7 +26,7 @@ export async function until<T>(read: () => T | Promise<T>, ok: (v: T) => boolean
  */
 export function backendContract(label: string, make: () => Backend, opts: {
     after?: () => Promise<void>; makeOther?: () => Backend;
-    /** True against a shared project: skip tests that change global tables (played history, blocklist) beyond this room. */
+    /** True against a shared project: skip tests that change global tables (played history) beyond this room. */
     skipGlobal?: boolean;
   } = {}) {
   describe(`backend contract: ${label}`, () => {
@@ -220,7 +220,6 @@ export function backendContract(label: string, make: () => Backend, opts: {
       await host.reveal(r1.id, { note: 'first' }, [{ id: a.r.seat.playerId, score: 2, artist_hits: 1, timeline: [{ year: 2001, songId: SONG_A }] }]);
       const r2 = await host.startRound(SONG_B);
       await backend.submitAnswer(b.r.seat.seatToken, r2.id, { slot: 0, artist: 'x', lock: true });
-      await host.blockSong('test-blocked');
 
       // Everything the host screen shows comes back from the database, with nothing but the room credentials.
       const s = await new HostSession(backend, creds).state();
@@ -233,7 +232,6 @@ export function backendContract(label: string, make: () => Backend, opts: {
       expect(s.answers).toHaveLength(1);
       expect(s.locked_player_ids).toEqual([b.r.seat.playerId]);
       expect(s.played_this_game.sort()).toEqual([SONG_A, SONG_B]);
-      expect(s.blocked).toContain('test-blocked');
     });
 
     it('a deleted room no longer answers host calls', async () => {

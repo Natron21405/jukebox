@@ -70,52 +70,32 @@ describe('song history screens (host + 2 phones, fake network)', () => {
   }
   const inLobby = (hostRoot: HTMLElement) => until(() => q(hostRoot, '[data-action=start]') !== null, 'lobby shown');
 
-  it('reveal screen: remove from future games, undo, remove again', async () => {
-    const { hostRoot, db } = await lobby(makePool(12));
+  it('reveal screen: no way to remove a song, and Next song sits in the answer box', async () => {
+    const { hostRoot } = await lobby(makePool(12));
     await startGame(hostRoot);
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=listening]') !== null, 'listening');
     q(hostRoot, '[data-action=end-now]')!.click();
     await until(() => q(hostRoot, '[data-stage=reveal]') !== null, 'reveal');
 
-    expect(q(hostRoot, '[data-action=block]')!.textContent).toBe('Remove from future games');
-    expect((await db.state()).blocked).toEqual([]);
-    q(hostRoot, '[data-action=block]')!.click();
-    await until(() => q(hostRoot, '[data-removed]') !== null, 'marked removed');
-    const blocked = (await db.state()).blocked;
-    expect(blocked.length).toBe(1);
-    expect(q(hostRoot, '[data-stage=reveal]')).not.toBeNull(); // stays on the reveal
-
-    q(hostRoot, '[data-action=unblock]')!.click();
-    await until(() => q(hostRoot, '[data-action=block]') !== null, 'undone');
-    expect((await db.state()).blocked).toEqual([]);
-
-    q(hostRoot, '[data-action=block]')!.click();
-    await until(() => q(hostRoot, '[data-removed]') !== null, 'removed again');
-    expect((await db.state()).blocked).toEqual(blocked);
+    expect(q(hostRoot, '[data-action=block]')).toBeNull();
+    expect(q(hostRoot, '[data-action=unblock]')).toBeNull();
+    expect(hostRoot.textContent).not.toMatch(/remove from future games/i);
+    expect(q(hostRoot, '.reveal-card [data-action=next]')).not.toBeNull();
+    expect(hostRoot.querySelectorAll('[data-action=next]').length).toBe(1);
   });
 
-  it('Song settings: counts, restore a blocked song, reset with confirm and cancel', async () => {
+  it('Song settings: counts, reset with confirm and cancel', async () => {
     const pool = makePool(10);
     const { hostRoot, db } = await lobby(pool);
-    await db.blockSong('test-002');
-    await db.blockSong('test-005');
     await seedEarlier(db, ['test-001', 'test-003', 'test-004']);
     await inLobby(hostRoot);
 
     q(hostRoot, '[data-action=open-songs]')!.click();
-    await until(() => q(hostRoot, '[data-stage=songs]') !== null && q(hostRoot, '[data-blocked-count]') !== null, 'songs screen');
-    expect(q(hostRoot, '[data-available]')!.getAttribute('data-available')).toBe('5'); // 10 - 2 blocked - 3 played
-    expect(q(hostRoot, '[data-blocked-count]')!.getAttribute('data-blocked-count')).toBe('2');
-    expect(hostRoot.querySelectorAll('[data-blocked]').length).toBe(2);
-    expect(q(hostRoot, '[data-blocked=test-002]')!.textContent).toContain('Pretend Title 2');
-    expect(q(hostRoot, '[data-blocked=test-002]')!.textContent).toContain('Invented Group 2');
-
-    // Restore one.
-    q(q(hostRoot, '[data-blocked=test-002]')!, '[data-action=restore]')!.click();
-    await until(() => q(hostRoot, '[data-blocked=test-002]') === null, 'row gone');
-    expect((await db.state()).blocked).toEqual(['test-005']);
-    expect(q(hostRoot, '[data-available]')!.getAttribute('data-available')).toBe('6');
+    await until(() => q(hostRoot, '[data-stage=songs]') !== null, 'songs screen');
+    expect(q(hostRoot, '[data-available]')!.getAttribute('data-available')).toBe('7'); // 10 - 3 played
+    expect(hostRoot.querySelector('[data-blocked-count]')).toBeNull(); // no blocked list any more
+    expect(hostRoot.querySelector('[data-action=restore]')).toBeNull();
 
     // Reset asks first, and cancel changes nothing.
     q(hostRoot, '[data-action=reset-played]')!.click();
@@ -124,14 +104,13 @@ describe('song history screens (host + 2 phones, fake network)', () => {
     expect(q(hostRoot, '[data-action=reset-played]')).not.toBeNull();
     expect((await db.state()).played_earlier.length).toBe(3);
 
-    // Confirm resets the played songs but not the blocklist.
+    // Confirm resets the played songs.
     q(hostRoot, '[data-action=reset-played]')!.click();
     q(hostRoot, '[data-action=reset-played-confirm]')!.click();
     await until(() => q(hostRoot, '[data-message]') !== null, 'reset message');
     const s = await db.state();
     expect(s.played_earlier).toEqual([]);
-    expect(s.blocked).toEqual(['test-005']);
-    await until(() => q(hostRoot, '[data-available]')!.getAttribute('data-available') === '9', 'available count updated');
+    await until(() => q(hostRoot, '[data-available]')!.getAttribute('data-available') === '10', 'available count updated');
 
     // Back to the lobby.
     q(hostRoot, '[data-action=songs-back]')!.click();
@@ -155,17 +134,6 @@ describe('song history screens (host + 2 phones, fake network)', () => {
 
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=listening]') !== null, 'next song plays');
-  });
-
-  it('everything left is blocked: message, no reset button', async () => {
-    const { hostRoot, db } = await lobby(makePool(3));
-    for (const id of ['test-001', 'test-002', 'test-003']) await db.blockSong(id);
-    await startGame(hostRoot);
-    q(hostRoot, '[data-action=next]')!.click();
-    await until(() => q(hostRoot, '[data-exhausted]') !== null, 'exhausted notice');
-    expect(q(hostRoot, '[data-exhausted]')!.getAttribute('data-exhausted')).toBe('false');
-    expect(q(hostRoot, '[data-action=reset-played]')).toBeNull();
-    expect(q(hostRoot, '[data-exhausted]')!.textContent).toMatch(/blocked/i);
   });
 
   it('Song settings: choose decades, the last one stays on, and the game only plays songs from them', async () => {

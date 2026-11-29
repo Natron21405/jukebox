@@ -35,8 +35,6 @@ export class HostSession {
   }
   /** Remove a player (lobby kick). Their phone drops back to the join screen. */
   kickPlayer(playerId: string) { return this.backend.hostKickPlayer(...this.a, playerId); }
-  blockSong(songId: string) { return this.backend.hostBlockSong(...this.a, songId); }
-  unblockSong(songId: string) { return this.backend.hostUnblockSong(...this.a, songId); }
   resetPlayed() { return this.backend.hostResetPlayed(...this.a); }
   newGame() { return this.backend.hostNewGame(...this.a); }
   deleteRoom(keepHistory = false) { return this.backend.hostDeleteRoom(...this.a, keepHistory); }

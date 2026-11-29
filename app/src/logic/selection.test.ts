@@ -19,16 +19,15 @@ describe('song selection', () => {
     expect(played.size).toBe(pool.length);
     expect(chooseNextSong(pool, { playedThisGame: played }, rng)).toEqual({ status: 'exhausted', resetWouldHelp: false });
   });
-  it('skips songs from earlier games and blocked songs, across many seeds', () => {
+  it('skips songs from earlier games and this game, across many seeds', () => {
     const earlier = pool.slice(0, 10).map((s) => s.id);
-    const blocked = pool.slice(10, 20).map((s) => s.id);
     const thisGame = [pool[20].id];
     for (let seed = 1; seed <= 200; seed++) {
-      const r = chooseNextSong(pool, { playedThisGame: thisGame, playedEarlier: earlier, blocked }, seededRng(seed));
+      const r = chooseNextSong(pool, { playedThisGame: thisGame, playedEarlier: earlier }, seededRng(seed));
       expect(r.status).toBe('ok');
       if (r.status === 'ok') {
-        expect([...earlier, ...blocked, ...thisGame]).not.toContain(r.song.id);
-        expect(r.remaining).toBe(8);
+        expect([...earlier, ...thisGame]).not.toContain(r.song.id);
+        expect(r.remaining).toBe(pool.length - earlier.length - thisGame.length - 1);
       }
     }
   });
@@ -36,13 +35,11 @@ describe('song selection', () => {
     const r = chooseNextSong(pool, { playedThisGame: [], playedEarlier: pool.map((s) => s.id) }, seededRng(1));
     expect(r).toEqual({ status: 'exhausted', resetWouldHelp: true });
   });
-  it('reset does not help when the rest is blocked or played this game', () => {
-    const half = pool.length / 2;
+  it('reset does not help when the rest was played this game', () => {
     const r = chooseNextSong(
       pool,
       {
-        playedThisGame: pool.slice(0, half).map((s) => s.id),
-        blocked: pool.slice(half).map((s) => s.id),
+        playedThisGame: pool.map((s) => s.id),
         playedEarlier: [],
       },
       seededRng(1),
@@ -69,8 +66,8 @@ describe('song selection', () => {
     expect(r.status).toBe('ok');
   });
   it('availableSongs lists exactly the pickable songs', () => {
-    const a = availableSongs(pool, { playedThisGame: [pool[0].id], playedEarlier: [pool[1].id], blocked: [pool[2].id] });
+    const a = availableSongs(pool, { playedThisGame: [pool[0].id], playedEarlier: [pool[1].id] });
     expect(a.map((s) => s.id)).not.toContain(pool[0].id);
-    expect(a).toHaveLength(pool.length - 3);
+    expect(a).toHaveLength(pool.length - 2);
   });
 });

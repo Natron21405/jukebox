@@ -6,6 +6,8 @@ export interface TimelinePicker {
   /** The chosen slot, or null when nothing is chosen yet. */
   value(): number | null;
   set(slot: number | null, notify?: boolean): void;
+  /** Freeze the picker (time is up). */
+  disable(): void;
 }
 
 export interface TimelinePickerOptions {
@@ -61,7 +63,10 @@ export function createTimelinePicker(o: TimelinePickerOptions): TimelinePicker {
   addGap(timeline.length);
   paint();
 
-  return { el: row, value: () => slot, set };
+  return {
+    el: row, value: () => slot, set,
+    disable() { for (const b of buttons) if (b) b.disabled = true; },
+  };
 }
 
 /** One card, or a pile of equal-year cards with an "x2" / "x3" badge. */

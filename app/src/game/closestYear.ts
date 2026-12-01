@@ -161,7 +161,7 @@ export class ClosestYearGame {
     if (gamePhase(s) !== 'listening' || !s.round) return null;
     const contenders = suddenDeathContenders(s.room.settings);
     const early = everyoneLocked(s.players, s.locked_player_ids, contenders.length ? contenders : null, this.waitingFor(s));
-    if (!early && !timerExpired(s.round.ends_at, this.now())) return null;
+    if (!early && !timerExpired(s.round.ends_at, this.now(), CONFIG.host.closeGraceMs)) return null;
     return this.endRound();
   }
 

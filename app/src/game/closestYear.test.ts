@@ -108,7 +108,7 @@ describe('Closest Year over the fake net', () => {
         expect(reveal).not.toBeNull();
       } else {
         expect(await r.game.checkAutoEnd()).toBeNull();
-        r.tick(CONFIG.roundSeconds * 1000 - 1);
+        r.tick(CONFIG.roundSeconds * 1000 + CONFIG.host.closeGraceMs - 1);
         expect(await r.game.checkAutoEnd()).toBeNull();
         r.tick(2);
         reveal = await r.game.checkAutoEnd();
@@ -260,6 +260,20 @@ describe('Closest Year over the fake net', () => {
     expect(await r.game.checkAutoEnd()).not.toBeNull();
   });
 
+  it('counts a change sent at the deadline: the round stays open for the grace period, then closes', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('expected a round');
+    await sendAnswer(r.phones[0], next.roundId, { year: 1990, artist: '' });
+    r.tick(CONFIG.roundSeconds * 1000); // the countdown reads 0: phones freeze and send their final pick
+    expect(await r.game.checkAutoEnd()).toBeNull(); // the host has not closed the round yet
+    expect((await sendAnswer(r.phones[0], next.roundId, { year: 1995, artist: '' })).ok).toBe(true);
+    r.tick(CONFIG.host.closeGraceMs);
+    const reveal = await r.game.checkAutoEnd();
+    expect(reveal!.rows.find((x) => x.playerId === r.ids[0])!.year).toBe(1995);
+  });
+
   it('still ends on the timer when the dropped player never comes back', async () => {
     const r = await rig();
     await r.game.begin();
@@ -269,7 +283,7 @@ describe('Closest Year over the fake net', () => {
     await r.fake.hostSetConnected(r.host.creds.roomId, r.host.creds.hostToken, r.ids.slice(0, 3));
     for (let i = 0; i < 3; i++) await sendAnswer(r.phones[i], next.roundId, { year: 1990, artist: '', lock: true });
     expect(await r.game.checkAutoEnd()).toBeNull();
-    r.tick(CONFIG.roundSeconds * 1000);
+    r.tick(CONFIG.roundSeconds * 1000 + CONFIG.host.closeGraceMs);
     expect(await r.game.checkAutoEnd()).not.toBeNull();
   });
 

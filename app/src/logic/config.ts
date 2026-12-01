@@ -51,6 +51,11 @@ export const CONFIG = {
   host: {
     /** How often the host screen redraws the countdown and checks whether the round should end. */
     tickMs: 1000,
+    /**
+     * After the timer reaches zero the host waits this long before closing the round, so the answers phones send at the
+     * last moment (they freeze and send at zero) still arrive. Absorbs network delay and small clock differences.
+     */
+    closeGraceMs: 1000,
   },
 
   /** Host lobby: what the host may choose, and when the Start button turns on. */

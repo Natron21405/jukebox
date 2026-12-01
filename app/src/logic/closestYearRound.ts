@@ -125,6 +125,6 @@ export function everyoneLocked(
 }
 
 /** Has the round timer run out? (ends_at is an ISO string; null = no timer.) */
-export function timerExpired(endsAt: string | null, nowMs: number): boolean {
-  return endsAt != null && nowMs >= Date.parse(endsAt);
+export function timerExpired(endsAt: string | null, nowMs: number, graceMs = 0): boolean {
+  return endsAt != null && nowMs >= Date.parse(endsAt) + graceMs;
 }

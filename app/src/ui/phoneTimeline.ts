@@ -28,12 +28,13 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
   let slotPicker: TimelinePicker | null = null;
   let yearPick: YearPicker | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let cutoffTimer: ReturnType<typeof setTimeout> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
   let draft: { roundId: string; slot: number | null; year: number | null; artist: string } | null = null;
   let localLock: { roundId: string; slot: number | null; year: number | null; artist: string } | null = null;
   let lastYear: number | null = null;
 
-  const clearTimers = () => { clearTimeout(saveTimer); clearInterval(tick); tick = undefined; yearPick?.destroy(); yearPick = null; slotPicker = null; };
+  const clearTimers = () => { clearTimeout(saveTimer); clearTimeout(cutoffTimer); clearInterval(tick); tick = undefined; yearPick?.destroy(); yearPick = null; slotPicker = null; };
 
   // ------------------------------------------------------------------ data
   async function refresh() {
@@ -178,6 +179,18 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
         }
       })();
     });
+
+    // Time is up: freeze the screen and send the latest pick at once, so a last-moment change still reaches the host
+    // before it closes the round (the host waits CONFIG.host.closeGraceMs).
+    const ends = round.ends_at ? Date.parse(round.ends_at) : null;
+    if (ends !== null) {
+      cutoffTimer = setTimeout(() => {
+        if (stopped || !draft || draft.roundId !== roundId) return;
+        yearPick?.disable(); slotPicker?.disable(); artist.readOnly = true; artist.blur(); lockBtn.disabled = true; lockBtn.textContent = 'Time is up';
+        draft = { ...draft, slot: slotPicker ? slotPicker.value() : null, year: yearPick ? yearPick.value() : null, artist: artist.value };
+        void save(false).catch(() => undefined);
+      }, Math.max(0, ends - now()));
+    }
 
     return screen('answer',
       header(view, countdownEl()),

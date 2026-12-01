@@ -118,7 +118,7 @@ async function playNormalRound(r: Rig, plans: Plan[], seen: string[]) {
     reveal = await r.game.checkAutoEnd();
   } else {
     expect(await r.game.checkAutoEnd()).toBeNull();
-    r.tick(CONFIG.roundSeconds * 1000 - 1);
+    r.tick(CONFIG.roundSeconds * 1000 + CONFIG.host.closeGraceMs - 1);
     expect(await r.game.checkAutoEnd()).toBeNull();
     r.tick(2);
     reveal = await r.game.checkAutoEnd();
@@ -359,7 +359,7 @@ describe('Timeline over the fake net', () => {
     const song = byId.get(next.songId)!;
     await sendTimelineAnswer(r.phones[1], next.roundId, { year: song.year + 20, artist: '', lock: true });
     expect(await r.game.checkAutoEnd()).toBeNull(); // Ana is connected and has not locked in
-    r.tick(CONFIG.roundSeconds * 1000 + 1);
+    r.tick(CONFIG.roundSeconds * 1000 + CONFIG.host.closeGraceMs + 1);
     const rv = await r.game.checkAutoEnd();
     expect(rv!.rows.map((x) => x.year)).toEqual([null, song.year + 20]);
     expect(rv!.outcome).toEqual({ status: 'winner', winnerId: r.ids[1], decidedBy: 'suddenDeath' });
@@ -443,7 +443,7 @@ describe('Timeline over the fake net', () => {
     for (let i = 0; i < 2; i++) await sendTimelineAnswer(r.phones[i], next.roundId, { slot: rightSlot(tl[i], song.year), artist: '', lock: true });
     expect(await r.game.checkAutoEnd()).toBeNull();
     expect(r.game.progress(await r.host.state())).toEqual({ locked: 2, expected: 3, everyone: false });
-    r.tick(CONFIG.roundSeconds * 1000);
+    r.tick(CONFIG.roundSeconds * 1000 + CONFIG.host.closeGraceMs);
     expect(await r.game.checkAutoEnd()).not.toBeNull();
   });
 

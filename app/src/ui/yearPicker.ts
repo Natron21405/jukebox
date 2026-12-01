@@ -5,6 +5,8 @@ export interface YearPicker {
   el: HTMLElement;
   value(): number;
   set(year: number, notify?: boolean): void;
+  /** Freeze the picker (time is up): no more changes by touch, slider, buttons or chips. */
+  disable(): void;
   /** Stop any press-and-hold that is still running (call when the screen goes away). */
   destroy(): void;
 }
@@ -95,6 +97,10 @@ export function createYearPicker(o: YearPickerOptions): YearPicker {
     el,
     value: () => year,
     set: (y, notify) => set(y, notify),
+    disable() {
+      holds.forEach((x) => x.stop());
+      for (const control of el.querySelectorAll('button, input')) (control as HTMLButtonElement | HTMLInputElement).disabled = true;
+    },
     destroy: () => holds.forEach((x) => x.stop()),
   };
 }

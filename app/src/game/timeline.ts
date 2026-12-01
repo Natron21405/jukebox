@@ -1,5 +1,5 @@
 import {
-  applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, normalizeSettings,
+  CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, normalizeSettings,
   resolveSuddenDeathRound, startingPairKey, timelineOutcome, timerExpired,
   type Card, type GameSong, type LobbySettings, type Outcome, type Rng, type TimelineRevealPayload,
 } from '../logic';
@@ -138,7 +138,7 @@ export class TimelineGame {
     const s = await this.d.session.state();
     if (gamePhase(s) !== 'listening' || !s.round) return null;
     const early = everyoneLocked(TimelineGame.expected(s, this.waitingFor(s)), s.locked_player_ids, null, this.waitingFor(s));
-    if (!early && !timerExpired(s.round.ends_at, this.now())) return null;
+    if (!early && !timerExpired(s.round.ends_at, this.now(), CONFIG.host.closeGraceMs)) return null;
     return this.endRound();
   }
 

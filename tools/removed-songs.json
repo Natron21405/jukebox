@@ -1,0 +1,8 @@
+{
+  "note": "Internal. Songs permanently removed from the game. Never shown in the app and not served (lives outside app/public). Matched by normalised title (lowercase, letters and digits only). finalize-songs.mjs skips them and app/src/songsFile.test.ts fails if one is in songs.json, so a new batch cannot bring them back. To remove another song, add its title here.",
+  "titles": [
+    "Planet Rock",
+    "Baby Shark",
+    "Luckenbach, Texas (Back to the Basics of Love)"
+  ]
+}

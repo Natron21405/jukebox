@@ -1,0 +1,4 @@
+{
+  "note": "Internal. Pairs of song ids that were checked by a human and are different songs despite a shared title, year and artist word. Used by tools/duplicates.mjs.",
+  "pairs": []
+}

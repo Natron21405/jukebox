@@ -6,18 +6,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './lib.mjs';
 import { DECADES } from './config.mjs';
+import { isRemoved, loadRemovedTitles } from './removed-songs.mjs';
 
 export const SHORT_TOLERANCE = 0.03;
 
 /** Pure: returns { songs, perDecade: [{key,target,got,short}] }. */
-export function finalize(songs, previews, multiplier = 1) {
+export function finalize(songs, previews, multiplier = 1, removed = loadRemovedTitles()) {
   const out = [];
   const perDecade = [];
   for (const d of DECADES) {
     const target = Math.round(d.target * multiplier);
     const withPreview = songs.filter((s) => {
       const p = previews[s.id];
-      return s.decade === d.key && p && !p.failed && p.previewUrl;
+      return s.decade === d.key && p && !p.failed && p.previewUrl && !isRemoved(s, removed);
     });
     const ordered = [...withPreview.filter((s) => !s.extra), ...withPreview.filter((s) => s.extra)];
     const picked = ordered.slice(0, target);

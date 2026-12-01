@@ -13,6 +13,7 @@ Nathan must not see song titles, artists or years outside the running game, beca
 - Never print song details in your final message, notes, commit messages, test output or logs. Counts and opaque ids only (ids look like `1980s-014`).
 - Never open or summarise `data/work/` or `app/public/songs.json` for the user. Scripts that touch them print counts only.
 - Test fixtures must use made-up songs, not real ones.
+- `tools/removed-songs.json` is an internal list of songs banned from the game. Never show it in the app or print it. Any new batch of songs must skip those titles (`tools/removed-songs.mjs` has `isRemoved`; a test fails if one is in `songs.json`). New batches must also pass the duplicate check in `tools/duplicates.mjs` (same preview clip, or same title+year+artist word).
 
 ## Code and repo
 - Layout: web app in `app/`, SQL in `supabase/migrations/`, song pipeline files in `data/work/` (git-ignored), tools in `tools/`, phase prompts in `phases/`.

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+// @ts-expect-error plain .mjs tool without types
+import { isRemoved, loadRemovedTitles } from '../../tools/removed-songs.mjs';
+// @ts-expect-error plain .mjs tool without types
+import { findDuplicateGroups } from '../../tools/duplicates.mjs';
 
 type FileSong = {
   id: string;
@@ -16,6 +20,17 @@ const path = fileURLToPath(new URL('../public/songs.json', import.meta.url));
 const songs: FileSong[] = JSON.parse(readFileSync(path, 'utf8'));
 
 describe('app/public/songs.json', () => {
+  it('has no duplicate songs (same clip, or same title, year and artist)', () => {
+    const groups: { id: string }[][] = findDuplicateGroups(songs);
+    expect(groups.map((g) => g.map((s) => s.id).join('+'))).toEqual([]);
+  });
+
+  it('has none of the permanently removed songs (tools/removed-songs.json)', () => {
+    const removed = loadRemovedTitles();
+    expect(removed.size).toBeGreaterThan(0);
+    expect(songs.filter((s) => isRemoved(s, removed)).map((s) => s.id)).toEqual([]);
+  });
+
   it('has unique ids', () => {
     expect(songs.length).toBeGreaterThan(0);
     expect(new Set(songs.map((s) => s.id)).size).toBe(songs.length);

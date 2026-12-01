@@ -4,6 +4,7 @@ import type { HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout, type Child } from './dom';
 import { leaderboardList, type RoundMark } from './leaderboard';
 import { exhaustedPanel } from './songTools';
+import { noteAttrs } from './answerBlock';
 import type { HostGame, HostGameDeps } from './hostGame';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -221,7 +222,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     }, label);
     return h('li', { class: 'reveal-row', 'data-player': name, 'data-correct': String(row.correct), 'data-cards': String(row.cards) },
       h('span', { class: 'rr-name' }, name),
-      h('span', { class: `rr-artist${row.artistHit ? ' hit' : ''}`, 'data-artist-hit': String(row.artistHit) }, `"${row.typed}" ${verdict}`),
+      h('span', { class: `rr-artist${row.artistHit ? ' hit' : ''}`, 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) }, `"${row.typed}" ${verdict}`),
       h('span', { class: 'rr-override', 'data-override-for': name },
         btn('Count it', true, row.override === true), btn('Reject', false, row.override === false),
         row.override !== null && btn('Auto', null, false)));

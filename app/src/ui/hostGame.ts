@@ -6,6 +6,7 @@ import type { HostSession, HostState, PlayerRow, PublicRoomState } from '../net'
 import { h, show, withTimeout, type Child } from './dom';
 import { leaderboardList, type RoundMark } from './leaderboard';
 import { exhaustedPanel } from './songTools';
+import { noteAttrs } from './answerBlock';
 
 /** The bit of an audio element the host needs, so tests can swap in a fake. Clips are streamed, never saved. */
 export interface ClipPlayer {
@@ -258,7 +259,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
       h('span', { class: 'rr-year', 'data-year-guess': row.year === null ? '' : String(row.year) }, row.year === null ? 'No year' : String(row.year)),
       row.typed === ''
         ? h('span', { class: 'rr-artist none', 'data-artist-hit': 'false' }, 'No artist typed')
-        : h('span', { class: `rr-artist${row.artistHit ? ' hit' : ''}`, 'data-artist-hit': String(row.artistHit) }, `"${row.typed}" ${verdict}`),
+        : h('span', { class: `rr-artist${row.artistHit ? ' hit' : ''}`, 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) }, `"${row.typed}" ${verdict}`),
       row.typed !== '' && h('span', { class: 'rr-override', 'data-override-for': name },
         btn('Count it', true, row.override === true), btn('Reject', false, row.override === false),
         row.override !== null && btn('Auto', null, false)));

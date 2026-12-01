@@ -26,6 +26,8 @@ export interface RevealRow {
   typed: string;
   /** What the matcher said on its own. */
   autoMatched: boolean;
+  /** Short host-facing reason when the matcher said no (featured only, or a name that is not on the song). */
+  artistNote?: string | null;
   override: boolean | null;
   /** Final: override if set, otherwise autoMatched. */
   artistHit: boolean;
@@ -46,11 +48,15 @@ export function isUsableYear(y: unknown): y is number {
 }
 
 /** Does the typed artist count? A host override beats the matcher. An empty guess never counts, even if overridden. */
-export function artistResult(typed: string, song: GameSong, override: boolean | null | undefined): { autoMatched: boolean; hit: boolean } {
+export function artistResult(
+  typed: string, song: GameSong, override: boolean | null | undefined,
+): { autoMatched: boolean; hit: boolean; note: string | null } {
   const text = (typed ?? '').trim();
-  const autoMatched = text !== '' && matchArtist(text, song).matched;
-  if (text === '') return { autoMatched: false, hit: false };
-  return { autoMatched, hit: override == null ? autoMatched : override };
+  if (text === '') return { autoMatched: false, hit: false, note: null };
+  const m = matchArtist(text, song);
+  const note = m.reason === 'featured-only' ? 'Only a featured artist'
+    : m.reason === 'wrong-name' ? `Not on the song: ${m.wrong.join(', ')}` : null;
+  return { autoMatched: m.matched, hit: override == null ? m.matched : override, note };
 }
 
 /**
@@ -68,10 +74,10 @@ export function buildReveal(
     const a = byPlayer.get(playerId);
     const year = a && isUsableYear(a.year) ? a.year : null;
     const typed = (a?.artist ?? '').trim();
-    const { autoMatched, hit } = artistResult(typed, song, a?.override);
+    const { autoMatched, hit, note } = artistResult(typed, song, a?.override);
     const s = scoreClosestYearRound(year, song.year, hit);
     return {
-      playerId, year, distance: s.distance, yearPoints: s.yearPoints, typed, autoMatched,
+      playerId, year, distance: s.distance, yearPoints: s.yearPoints, typed, autoMatched, artistNote: note,
       override: a?.override ?? null, artistHit: hit, artistPoints: s.artistPoints,
       total: kind === 'sudden_death' ? 0 : s.total,
     };

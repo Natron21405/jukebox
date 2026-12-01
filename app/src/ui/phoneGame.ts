@@ -2,7 +2,7 @@ import { CONFIG, ordinal, rankOf, yearRangeOf, type RevealRow } from '../logic';
 import { phoneView, sendAnswer, winnerOf, type PhoneView } from '../game';
 import type { MyState, PhoneSession, PlayerRow, PublicRoomState, StoredSeat } from '../net';
 import { h, show } from './dom';
-import { answerBlock, type RevealedSong } from './answerBlock';
+import { answerBlock, artistNoteLine, type RevealedSong } from './answerBlock';
 import { createYearPicker, type YearPicker } from './yearPicker';
 
 export interface PhoneGameDeps {
@@ -218,6 +218,8 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     }
     if (row && row.typed) {
       lines.push(h('p', { class: 'result-line', 'data-artist-hit': String(row.artistHit) }, row.artistHit ? `Artist ✓ ${row.typed}` : `Artist ✗ ${row.typed}`));
+      const note = state.round?.kind === 'sudden_death' ? null : artistNoteLine(row.artistNote, row.artistHit);
+      if (note) lines.push(note);
     }
     const sudden = state.round?.kind === 'sudden_death';
     return screen('result',

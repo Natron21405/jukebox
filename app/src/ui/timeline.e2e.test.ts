@@ -139,6 +139,10 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
       expect(q(hostRoot, '.lb-row[data-player=Ana] [data-mark=artist]')!.getAttribute('data-ok')).toBe('true');
       expect(q(hostRoot, '.reveal-row[data-player=Ana] [data-artist-hit]')!.getAttribute('data-artist-hit')).toBe('true');
       expect(q(hostRoot, '.lb-row[data-player=Ben] [data-mark=artist]')!.getAttribute('data-ok')).toBe('false');
+      // On the host screen the reason is only a tooltip, not extra text on the row.
+      expect(q(hostRoot, '.reveal-row[data-player=Ben] [data-artist-hit]')!.getAttribute('title')).toBe('Not on the song: someone else');
+      expect(q(hostRoot, '.reveal-row[data-player=Ana] [data-artist-hit]')!.hasAttribute('title')).toBe(false);
+      expect(q(hostRoot, '.rr-note')).toBeNull();
 
       // Phones: result feedback, the right year, and the new card highlighted for those who placed it.
       await until(() => phones.every((p) => q(p, '[data-stage=result]') !== null), `round ${roundNo} phone results`);
@@ -152,6 +156,9 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
         expect(p.querySelectorAll('.tl-card.newest').length).toBe(right ? 1 : 0);
         expect(p.querySelectorAll('[data-card-year]').length).toBe(expectedCards[i] + (right ? 1 : 0));
         expect(q(p, '[data-artist-hit]')!.getAttribute('data-artist-hit')).toBe(i === 0 ? 'true' : 'false');
+        // The player always sees why a guess was rejected; a right guess shows no reason.
+        const note = q(p, '.result-note');
+        if (i === 0) expect(note).toBeNull(); else expect(note!.textContent).toBe('Not on the song: someone else');
       }
     }
 

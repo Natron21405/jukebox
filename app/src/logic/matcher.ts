@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 
-/** What the matcher needs from a song. featuredArtists is accepted but deliberately never used. */
+/** What the matcher needs from a song. Featured artists are neutral: naming one never helps or hurts. */
 export interface ArtistInfo {
   artists: readonly string[];
   artistAliases?: readonly string[];
@@ -10,12 +10,17 @@ export interface ArtistInfo {
 }
 
 export type MatchKind = 'exact' | 'typo' | 'alias' | 'surname';
+/** Why a guess failed: it named something not on the song, only named featured artists, or named nothing recognisable. */
+export type MatchReason = 'wrong-name' | 'featured-only' | 'no-match';
 export interface MatchResult {
   matched: boolean;
   kind: MatchKind | null;
+  reason: MatchReason | null;
+  /** Parts of the guess that are not on the song at all (normalised text). Any of these fails the guess. */
+  wrong: string[];
 }
 
-const NO: MatchResult = { matched: false, kind: null };
+const NO: MatchResult = { matched: false, kind: null, reason: 'no-match', wrong: [] };
 
 /** Lowercase, strip accents and punctuation, "&" = "and", drop a leading "the", collapse spaces. */
 export function normalizeName(input: string): string {
@@ -89,29 +94,105 @@ function surnameOf(rawName: string, info: ArtistInfo): string | null {
   return last.length >= CONFIG.matcher.minSurnameLength ? last : null;
 }
 
-/** Does the typed guess count as one of the song's main artists? Featured artists never count. */
+/** Words that join names in a guess ("A and B", "A feat. B", "A x B"). Known credits are claimed first, so a name that contains one still works. */
+const JOINER_WORDS = new Set(['and', 'feat', 'featuring', 'ft', 'with', 'vs', 'versus', 'x']);
+const BREAK = ',';
+
+/** Split a guess into lowercase words, with "," standing for any of , / + ; (which separate names). */
+function tokenize(raw: string): string[] {
+  const s = raw
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/['’`]/g, '')
+    .replace(/[,/+;]/g, ' , ')
+    .replace(/[^\p{L}\p{N},]+/gu, ' ')
+    .trim();
+  return s ? s.split(' ') : [];
+}
+
+interface KnownName { name: string; alias: boolean }
+interface Hit { role: 'main' | 'featured'; kind: MatchKind }
+
+/**
+ * Does the typed guess count? The guess may name several artists ("A, B", "A & B", "A feat. C").
+ * Rule: at least one main artist is named AND nothing is named that is not on the song.
+ * Featured artists are neutral: they never help and never hurt. Credited names are claimed first
+ * (longest first), so names that contain "&", "and", "," or "/" stay in one piece.
+ */
 export function matchArtist(guess: string, info: ArtistInfo): MatchResult {
-  const g = normalizeName(guess);
-  if (!g) return NO;
+  const words = tokenize(guess);
+  if (!words.some((w) => w !== BREAK)) return NO;
 
-  const fullNames = info.artists.map(normalizeName).filter(Boolean);
-  if (info.artists.length > 1) fullNames.push(normalizeName(info.artists.join(' and ')));
-  for (const name of fullNames) {
-    const r = compareNames(g, name);
-    if (r) return { matched: true, kind: r };
+  const mains: KnownName[] = [];
+  for (const a of info.artists) {
+    const n = normalizeName(a);
+    if (n) mains.push({ name: n, alias: false });
   }
-
-  for (const alias of info.artistAliases ?? []) {
-    if (compareNames(g, normalizeName(alias))) return { matched: true, kind: 'alias' };
+  if (info.artists.length > 1) mains.push({ name: normalizeName(info.artists.join(' and ')), alias: false });
+  for (const a of info.artistAliases ?? []) {
+    const n = normalizeName(a);
+    if (n) mains.push({ name: n, alias: true });
   }
+  const featured: KnownName[] = [];
+  for (const a of info.featuredArtists ?? []) {
+    const n = normalizeName(a);
+    if (n) featured.push({ name: n, alias: false });
+  }
+  const mainSurnames = info.artists.map((a) => surnameOf(a, info)).filter((x): x is string => !!x);
+  const featuredSurnames = (info.featuredArtists ?? []).map((a) => surnameOf(a, info)).filter((x): x is string => !!x);
 
-  if (!g.includes(' ')) {
-    for (const artist of info.artists) {
-      const surname = surnameOf(artist, info);
-      if (surname && compareNames(g, surname)) return { matched: true, kind: 'surname' };
+  const find = (names: KnownName[], text: string): MatchKind | null => {
+    for (const k of names) {
+      const r = compareNames(text, k.name);
+      if (r) return k.alias ? 'alias' : r;
     }
+    return null;
+  };
+
+  const classify = (span: string[]): Hit | null => {
+    if (span[span.length - 1] === BREAK) return null;
+    const text = span.filter((w) => w !== BREAK).join(' ').replace(/^the (?=.)/, '');
+    if (!text) return null;
+    const m = find(mains, text);
+    if (m) return { role: 'main', kind: m };
+    const f = find(featured, text);
+    if (f) return { role: 'featured', kind: f };
+    if (!text.includes(' ')) {
+      if (mainSurnames.some((s) => compareNames(text, s))) return { role: 'main', kind: 'surname' };
+      if (featuredSurnames.some((s) => compareNames(text, s))) return { role: 'featured', kind: 'surname' };
+    }
+    return null;
+  };
+
+  const hits: Hit[] = [];
+  const wrong: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length) wrong.push(run.join(' '));
+    run = [];
+  };
+  let i = 0;
+  while (i < words.length) {
+    const w = words[i];
+    if (w === BREAK) { flush(); i++; continue; }
+    let claimed = false;
+    for (let j = words.length; j > i; j--) {
+      const hit = classify(words.slice(i, j));
+      if (hit) { flush(); hits.push(hit); i = j; claimed = true; break; }
+    }
+    if (claimed) continue;
+    if (JOINER_WORDS.has(w) || (w === 'the' && run.length === 0)) { flush(); i++; continue; }
+    run.push(w);
+    i++;
   }
-  return NO;
+  flush();
+
+  const main = hits.find((h) => h.role === 'main');
+  if (main && wrong.length === 0) return { matched: true, kind: main.kind, reason: null, wrong };
+  const reason: MatchReason = wrong.length ? 'wrong-name' : hits.length ? 'featured-only' : 'no-match';
+  return { matched: false, kind: null, reason, wrong };
 }
 
 export function isArtistMatch(guess: string, info: ArtistInfo): boolean {

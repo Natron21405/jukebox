@@ -23,6 +23,8 @@ export interface TimelineRevealRow {
   correct: boolean;
   typed: string;
   autoMatched: boolean;
+  /** Short host-facing reason when the matcher said no (featured only, or a name that is not on the song). */
+  artistNote?: string | null;
   override: boolean | null;
   /** Final: override if set, otherwise autoMatched. Counts for the tiebreak only, and not in sudden death. */
   artistHit: boolean;
@@ -60,8 +62,8 @@ export function buildTimelineReveal(
   const rows = players.map((p): TimelineRevealRow => {
     const a = byPlayer.get(p.id);
     const typed = (a?.artist ?? '').trim();
-    const { autoMatched, hit } = artistResult(typed, song, a?.override);
-    const base = { playerId: p.id, typed, autoMatched, override: a?.override ?? null };
+    const { autoMatched, hit, note } = artistResult(typed, song, a?.override);
+    const base = { playerId: p.id, typed, autoMatched, artistNote: note, override: a?.override ?? null };
     if (kind === 'sudden_death') {
       const year = a && isUsableYear(a.year) ? a.year : null;
       timelines[p.id] = [...p.timeline];

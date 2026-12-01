@@ -166,6 +166,7 @@ h1, h2, p { margin: 0; }
 .rr-artist { color: var(--bad); }
 .rr-artist.none { color: var(--muted); }
 .rr-artist.hit { color: var(--good); }
+.rr-artist[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .rr-override { display: flex; gap: 6px; }
 .rr-total { font-size: 1.5rem; font-weight: 900; color: var(--accent); margin-left: auto; }
 .scoreboard { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: place; }

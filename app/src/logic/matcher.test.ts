@@ -90,7 +90,7 @@ describe('matching behaviour (made-up artists)', () => {
   });
   it('aliases match like full names, including small typos', () => {
     const info = solo('Katherine Zephyr', { artistAliases: ['Kat Z'] });
-    expect(matchArtist('kat z', info)).toEqual({ matched: true, kind: 'alias' });
+    expect(matchArtist('kat z', info)).toMatchObject({ matched: true, kind: 'alias' });
     expect(isArtistMatch('katz', info)).toBe(true);
     expect(isArtistMatch('kat', info)).toBe(false);
   });
@@ -112,6 +112,86 @@ describe('matching behaviour (made-up artists)', () => {
     expect(matchArtist('zed quartz', solo('Zed Quartz')).kind).toBe('exact');
     expect(matchArtist('zed quarts', solo('Zed Quartz')).kind).toBe('typo');
     expect(matchArtist('quartz', solo('Zed Quartz')).kind).toBe('surname');
-    expect(matchArtist('nope', solo('Zed Quartz'))).toEqual({ matched: false, kind: null });
+    expect(matchArtist('nope', solo('Zed Quartz'))).toMatchObject({ matched: false, kind: null });
+  });
+});
+
+describe('multi-artist guesses (made-up songs)', () => {
+  const collab: ArtistInfo = { artists: ['Alpha Vance', 'Beta Rook'], featuredArtists: ['Gamma Lund'] };
+  const solofeat: ArtistInfo = { artists: ['Zed Quartz'], featuredArtists: ['Gamma Lund'] };
+  const rows: Array<[string, ArtistInfo, boolean]> = [
+    // rule 1: either main artist is enough
+    ['alpha vance', collab, true],
+    ['beta rook', collab, true],
+    ['rook', collab, true],
+    ['alpha vance & beta rook', collab, true],
+    ['Beta Rook and Alpha Vance', collab, true],
+    ['alpha vance, beta rook', collab, true],
+    ['alpha vance / beta rook', collab, true],
+    ['alpha vance + beta rook', collab, true],
+    // rule 2: a featured artist alone never counts
+    ['gamma lund', collab, false],
+    ['lund', collab, false],
+    ['gamma lund', solofeat, false],
+    // featured next to a main artist is fine, in any style
+    ['zed quartz feat. gamma lund', solofeat, true],
+    ['zed quartz ft gamma lund', solofeat, true],
+    ['zed quartz featuring Gamma Lund', solofeat, true],
+    ['zed quartz & gamma lund', solofeat, true],
+    ['gamma lund and zed quartz', solofeat, true],
+    ['zed quartz, gamma lund', solofeat, true],
+    ['zed quartz x gamma lund', solofeat, true],
+    ['zed quartz with gamma lund', solofeat, true],
+    ['alpha vance, gamma lund', collab, true],
+    // rule 3: any name that is not on the song fails, even with a right one
+    ['alpha vance, delta moss', collab, false],
+    ['delta moss and alpha vance', collab, false],
+    ['alpha vance & beta rook & delta moss', collab, false],
+    ['zed quartz & delta moss', solofeat, false],
+    ['zed quartz delta', solofeat, false],
+    ['delta moss', collab, false],
+    ['delta moss', solofeat, false],
+    // typos still work inside a list
+    ['alpa vance, bata rook', collab, true],
+    ['zed quarts feat gamma lunnd', solofeat, true],
+    // stray words fail (strict), but a leading "the" is ignored
+    ['i think zed quartz', solofeat, false],
+    ['zed quartz maybe', solofeat, false],
+    ['the zed quartz', solofeat, true],
+    ['the velvet comets', solo('Velvet Comets'), true],
+    // nothing useful
+    ['and', solofeat, false],
+    [', ,', solofeat, false],
+    ['x', solofeat, false],
+  ];
+  it.each(rows)('%s -> %s', (typed, info, expected) => {
+    expect(isArtistMatch(typed, info)).toBe(expected);
+  });
+
+  it('names that contain joiners stay in one piece', () => {
+    const band = solo('Salt & Pepper Kids', { featuredArtists: ['Gamma Lund'] });
+    expect(isArtistMatch('salt and pepper kids', band)).toBe(true);
+    expect(isArtistMatch('Salt & Pepper Kids feat. Gamma Lund', band)).toBe(true);
+    expect(isArtistMatch('salt', band)).toBe(false);
+    const commas = solo('Earth, Wind & Smoke');
+    expect(isArtistMatch('earth wind and smoke', commas)).toBe(true);
+    expect(isArtistMatch('Earth, Wind & Smoke', commas)).toBe(true);
+    expect(isArtistMatch('acdc and zed quartz', { artists: ['AC/DC', 'Zed Quartz'] })).toBe(true);
+    expect(isArtistMatch('ac/dc', { artists: ['AC/DC', 'Zed Quartz'] })).toBe(true);
+    expect(isArtistMatch('x', solo('X'))).toBe(true);
+  });
+
+  it('aliases work inside a list', () => {
+    const info = solo('Katherine Zephyr', { artistAliases: ['Kat Z'], featuredArtists: ['Gamma Lund'] });
+    expect(isArtistMatch('kat z feat gamma lund', info)).toBe(true);
+    expect(isArtistMatch('kat z, delta moss', info)).toBe(false);
+  });
+
+  it('explains why a guess failed', () => {
+    expect(matchArtist('gamma lund', solofeat)).toMatchObject({ matched: false, reason: 'featured-only', wrong: [] });
+    expect(matchArtist('zed quartz, delta moss', solofeat)).toMatchObject({ matched: false, reason: 'wrong-name', wrong: ['delta moss'] });
+    expect(matchArtist('delta moss', solofeat)).toMatchObject({ matched: false, reason: 'wrong-name' });
+    expect(matchArtist('zed quartz', solofeat)).toMatchObject({ matched: true, reason: null, wrong: [] });
+    expect(matchArtist('', solofeat)).toMatchObject({ matched: false, reason: 'no-match' });
   });
 });

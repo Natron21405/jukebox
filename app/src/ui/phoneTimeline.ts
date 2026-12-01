@@ -2,7 +2,7 @@ import { CONFIG, ordinal, rankOf, slotLabel, yearRangeOf } from '../logic';
 import { sendTimelineAnswer, timelinePhoneView, winnerOf, type TimelinePhoneView, type TimelineReveal } from '../game';
 import type { MyState, PlayerRow, PublicRoomState } from '../net';
 import { h, show } from './dom';
-import { answerBlock } from './answerBlock';
+import { answerBlock, artistNoteLine } from './answerBlock';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 import { cardRow, createTimelinePicker, type TimelinePicker } from './timelinePicker';
 import { createYearPicker, type YearPicker } from './yearPicker';
@@ -223,6 +223,8 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     }
     if (row && row.typed && !sudden) {
       lines.push(h('p', { class: 'result-line', 'data-artist-hit': String(row.artistHit) }, row.artistHit ? `Artist ✓ ${row.typed}` : `Artist ✗ ${row.typed}`));
+      const note = artistNoteLine(row.artistNote, row.artistHit);
+      if (note) lines.push(note);
     }
     const newest = (c: { songId?: string }) => !!reveal && !sudden && !!row?.correct && c.songId === reveal.song.id;
     return screen('result',

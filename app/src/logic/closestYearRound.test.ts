@@ -18,7 +18,7 @@ describe('artistResult', () => {
   it('lets the host override beat the matcher, but never for an empty guess', () => {
     expect(artistResult('Zorblat Quartet', song, null).hit).toBe(true);
     expect(artistResult('Zorblat Quartet', song, false).hit).toBe(false);
-    expect(artistResult('totally off', song, true)).toEqual({ autoMatched: false, hit: true });
+    expect(artistResult('totally off', song, true)).toMatchObject({ autoMatched: false, hit: true });
     expect(artistResult('  ', song, true).hit).toBe(false);
   });
   it('never accepts a featured artist', () => {
@@ -50,7 +50,7 @@ describe('buildReveal', () => {
 
 describe('applyOverride', () => {
   const base = buildReveal(song, 'normal', ['a', 'b'], [
-    { playerId: 'a', year: 1990, artist: 'Zorblat Qrtet X' },
+    { playerId: 'a', year: 1990, artist: 'Zorblat Trio' },
     { playerId: 'b', year: 1990, artist: 'Zorblat Quartet' },
   ]);
   it('adds the bonus when accepted and takes it back when rejected', () => {

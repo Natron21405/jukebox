@@ -1,10 +1,16 @@
-import { CONFIG, normalizeSettings, topBoard, type GameSong, type RevealRow } from '../logic';
+import {
+  CONFIG, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, statsFor, type GameSong, type GameStats, type RevealRow,
+} from '../logic';
 import {
   ClosestYearGame, gamePhase, suddenDeathContenders, winnerOf, type ClosestYearReveal, type NextRound,
 } from '../game';
 import type { HostSession, HostState, PlayerRow, PublicRoomState } from '../net';
-import { h, show, withTimeout, type Child } from './dom';
-import { leaderboardList, type RoundMark } from './leaderboard';
+import { h, show, withTimeout } from './dom';
+import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
+import {
+  MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
+  pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead, DECIDED_BY,
+} from './hostScreens';
 import { exhaustedPanel } from './songTools';
 import { noteAttrs } from './answerBlock';
 
@@ -12,6 +18,9 @@ import { noteAttrs } from './answerBlock';
 export interface ClipPlayer {
   play(url: string): Promise<void>;
   stop(): void;
+  /** Pause where it is (host Pause); `resume` plays on from the same spot. Optional so simple test players still fit. */
+  pause?(): void;
+  resume?(): Promise<void>;
   /** Called when the clip cannot be loaded or played. */
   onError(fn: () => void): void;
 }
@@ -23,6 +32,8 @@ export function htmlClipPlayer(): ClipPlayer {
   return {
     async play(url) { if (a.src !== url) a.src = url; a.currentTime = 0; await a.play(); },
     stop() { a.pause(); },
+    pause() { a.pause(); },
+    async resume() { await a.play(); },
     onError(fn) { fail = fn; },
   };
 }
@@ -34,10 +45,12 @@ export interface HostGameDeps {
   player: ClipPlayer;
   rng?: () => number;
   now?: () => number;
-  /** Small join strip (room code), shown on every game screen. */
-  joinStrip: () => Node;
+  /** The room code, shown on the game screens ("Room KQRT"). */
+  code: string;
   /** Back to the lobby. */
   onLobby: () => void;
+  /** The host ended the game from the paused card (the room is gone). */
+  onEnded?: () => void;
 }
 export interface HostGame {
   /** Feed every public room update. */
@@ -50,7 +63,7 @@ export interface HostGame {
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /**
- * Closest Year on the big screen: plays the clip, runs the countdown, ends the round when everyone has locked in or
+ * Closest Year on the host screen: plays the clip, runs the countdown, ends the round when everyone has locked in or
  * time is up, then shows the reveal and the scoreboard. All state lives in the room, so a refresh picks up where it was.
  */
 export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame {
@@ -70,9 +83,15 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   let playingRound = '';
   let needTap = false;
   let clipFailed = false;
+  let clipPaused = false; // the host paused this round's clip; Resume carries on from the same spot
+  let ending = false;
   let tick: ReturnType<typeof setInterval> | undefined;
   let countdownEl: HTMLElement | null = null;
   let progressEl: HTMLElement | null = null;
+  let waveEl: HTMLElement | null = null;
+  let stats: GameStats | null = null;
+  let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
+  let statsKey = '';
   let loading: Promise<void> | null = null;
   let ackOver = false; // the host has looked at the last round's answer and moved on to the final results
 
@@ -109,7 +128,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   function onPublic(s: PublicRoomState) {
     pub = s;
     if (s.room.mode !== 'closest_year' || s.room.status === 'lobby') { stopTick(); lastKey = ''; return; }
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.locked.length}|${s.players.map((p) => `${p.score}${p.connected ? 1 : 0}`).join(',')}`;
+    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.round?.ends_at ?? ''}|${s.round?.paused_remaining_ms ?? ''}|${s.locked.length}|${s.players.map((p) => `${p.score}${p.connected ? 1 : 0}`).join(',')}`;
     if (key === lastKey) return;
     lastKey = key;
     void ensureGame().then(async () => { await reload(); startTick(); void autoEnd(); void repair(); }).catch(() => { notice = 'The song list could not be loaded. Trying again…'; draw(); retryLater(); });
@@ -129,7 +148,19 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   }
   async function autoEnd() {
     if (!game || stopped) return;
-    try { if (await game.checkAutoEnd()) await reload(); } catch { /* try again on the next tick */ }
+    try { if (await game.checkAutoEnd(fresher)) await reload(); } catch { /* try again on the next tick */ }
+  }
+  /**
+   * Every tick reads the room anyway (checkAutoEnd). If that read shows a different set of locks for the round on
+   * screen (a player took theirs back with Change answer, and the event never arrived), draw from it.
+   */
+  function fresher(s: HostState) {
+    if (stopped || !hs || !s.round || s.round.id !== hs.round?.id || gamePhase(s) !== 'listening') return;
+    const ids = (x: HostState) => [...x.locked_player_ids].sort().join(',');
+    if (ids(s) === ids(hs) && isPaused(s.round) === isPaused(hs.round)) return;
+    seq++; // a reload already in flight is older than this read
+    hs = s;
+    draw();
   }
   function startTick() {
     if (tick) return;
@@ -138,15 +169,16 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   function stopTick() { clearInterval(tick); tick = undefined; }
 
   function secondsLeft(): number | null {
-    const ends = hs?.round?.ends_at;
-    return ends ? Math.max(0, Math.ceil((Date.parse(ends) - now()) / 1000)) : null;
+    const ms = timeLeftMs(hs?.round, now());
+    return ms === null ? null : Math.ceil(ms / 1000);
   }
   function paintTimers() {
+    const left = secondsLeft();
     if (countdownEl) {
-      const s = secondsLeft();
-      countdownEl.textContent = s === null ? '' : String(s);
-      countdownEl.classList.toggle('low', s !== null && s <= 10);
+      countdownEl.textContent = left === null ? '' : String(left);
+      countdownEl.setAttribute('aria-label', left === null ? '' : `${left} seconds left`);
     }
+    paintCountdownWave(waveEl, left, roundSeconds(hs));
     if (progressEl && hs) { const p = game ? game.progress(hs) : ClosestYearGame.progress(hs); progressEl.textContent = `${p.locked} of ${p.expected} locked in`; }
   }
 
@@ -157,6 +189,20 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     if (r.status === 'exhausted') exhausted = { resetWouldHelp: r.resetWouldHelp };
   });
   const skip = () => guarded(async () => { await game?.skipRound(); });
+  const pause = (on: boolean) => guarded(async () => { await game?.setPaused(on); });
+  // End game (from the paused card): close the room for everyone. Phones show "The host ended the game".
+  async function endGame() {
+    if (busy || ending) return;
+    ending = true; busy = true; notice = '';
+    try {
+      await withTimeout(session.deleteRoom(true), CONFIG.net.actionTimeoutSeconds * 1000);
+      stopped = true; stopTick(); player.stop();
+      deps.onEnded?.();
+    } catch {
+      notice = 'That did not work. Check the connection and try again.';
+      draw();
+    } finally { busy = false; ending = false; }
+  }
   const endNow = () => guarded(async () => { await game?.endRound(); });
   const override = (playerId: string, v: boolean | null) => guarded(async () => { await game?.setArtistOverride(playerId, v); });
   const resetPlayed = () => guarded(async () => { await session.resetPlayed(); });
@@ -187,152 +233,169 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   }
 
   // ------------------------------------------------------------------ pieces
-  const scoreboard = (players: readonly PlayerRow[], gained?: Map<string, number>, highlight?: string | null) => {
-    const sorted = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-    return h('ol', { class: 'scoreboard', 'data-scoreboard': String(sorted.length) },
-      ...sorted.map((p) => h('li', { class: `score-row${p.id === highlight ? ' winner' : ''}`, 'data-player': p.name, 'data-score': String(p.score) },
-        h('span', { class: 'sb-name' }, p.name),
-        gained && (gained.get(p.id) ?? 0) > 0 && h('span', { class: 'sb-gain' }, `+${gained.get(p.id)}`),
-        h('span', { class: 'sb-score' }, p.score))));
+  const mode = 'closest_year' as const;
+  const closeWithin = Math.max(...CONFIG.closestYear.pointsTable.map((r) => r.maxDistance));
+  const roundsPlayed = (s: HostState) => (typeof s.room.settings.roundsPlayed === 'number' ? (s.room.settings.roundsPlayed as number) : 0);
+  /** "ROUND 4 / 15" while playing (the round in progress), the round just played on the reveal. */
+  const roundTag = (s: HostState) => {
+    const total = normalizeSettings(s.room.settings).rounds;
+    return `ROUND ${Math.min(roundsPlayed(s) + (gamePhase(s) === 'reveal' ? 0 : 1), total)} / ${total}`;
   };
-
-  const roundLabel = (s: HostState) => {
-    const st = normalizeSettings(s.room.settings);
-    const sudden = s.round?.kind === 'sudden_death';
-    const played = typeof s.room.settings.roundsPlayed === 'number' ? (s.room.settings.roundsPlayed as number) : 0;
-    return sudden ? 'Sudden death' : `Round ${Math.min(played + (gamePhase(s) === 'reveal' ? 0 : 1), st.rounds)} of ${st.rounds}`;
-  };
-
-  const frame = (stage: string, s: HostState, ...kids: Array<Node | null | false>) =>
-    h('main', { class: 'screen host game', 'data-stage': stage },
-      h('header', { class: 'game-head' }, h('span', { class: 'round-label', 'data-round-label': '' }, roundLabel(s)), deps.joinStrip()),
-      ...kids,
-      exhausted && exhaustedPanel(exhausted.resetWouldHelp, () => void resetPlayed()),
-      notice && h('p', { class: 'notice', role: 'alert' }, notice));
+  const alerts = () => [
+    exhausted && h('div', { class: 'stage-alert exhausted' }, exhaustedPanel(exhausted.resetWouldHelp, () => void resetPlayed())),
+    notice && stageNotice(notice),
+  ];
 
   function betweenScreen(s: HostState) {
     const contenders = suddenDeathContenders(s.room.settings);
-    const first = !s.room.settings.roundsPlayed;
-    const names = s.players.filter((p) => contenders.includes(p.id)).map((p) => p.name);
-    return frame('between', s,
-      h('section', { class: 'stage-center' },
-        contenders.length > 0
-          ? h('p', { class: 'lead' }, `Sudden death: ${names.join(' and ')} are tied`)
-          : h('p', { class: 'lead' }, first ? 'Everyone ready? Phones out.' : 'Next song coming up'),
-        h('button', { class: 'btn primary huge', 'data-action': 'next', disabled: busy ? true : null, onclick: () => void next() },
-          first && contenders.length === 0 ? 'Play first song' : 'Play next song')),
-      scoreboard(s.players));
+    if (contenders.length > 0) {
+      const tied = s.players.filter((p) => contenders.includes(p.id));
+      return suddenDeathView({
+        mode, code: deps.code, busy, onNext: () => void next(),
+        contenders: tied.map((p) => ({ name: p.name, stat: `${p.score} pts` })),
+        rule: `One more song. Only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song.`,
+      }, ...alerts());
+    }
+    const first = roundsPlayed(s) === 0;
+    const st = normalizeSettings(s.room.settings);
+    return betweenView({
+      stageTag: roundTag(s), stageRest: MODE_NAME[mode], code: deps.code, players: s.players, busy, onNext: () => void next(),
+      line: first ? 'Everyone ready? Phones out.' : 'Next song coming up',
+      sub: first ? `${st.rounds} rounds · ${st.roundSeconds} seconds a song · guess the year and the artist` : '',
+      buttonLabel: first ? 'Play first song' : 'Play next song',
+    }, ...alerts());
   }
 
   function listeningScreen(s: HostState) {
-    const p = game ? game.progress(s) : ClosestYearGame.progress(s);
-    countdownEl = h('div', { class: 'countdown-big', 'data-countdown': '', 'aria-live': 'off' });
-    progressEl = h('p', { class: 'progress', 'data-progress': '' }, `${p.locked} of ${p.expected} locked in`);
+    const parts = listeningParts();
+    countdownEl = parts.countdownEl; waveEl = parts.waveEl; progressEl = parts.progressEl;
     const sudden = s.round?.kind === 'sudden_death';
-    return frame('listening', s,
-      h('section', { class: 'stage-center' },
-        h('p', { class: 'lead' }, sudden ? 'Sudden death: guess the year' : 'What year is this song from?'),
-        countdownEl, progressEl,
-        needTap && h('button', { class: 'btn primary huge', 'data-action': 'play', onclick: playClip }, 'Tap to play the song'),
-        clipFailed && h('p', { class: 'notice', role: 'alert', 'data-clip': 'failed' }, 'The clip would not play.'),
-        h('div', { class: 'row-actions' },
-          clipFailed && h('button', { class: 'btn primary', 'data-action': 'skip', onclick: () => void skip() }, 'Skip this song'),
-          !clipFailed && h('button', { class: 'btn ghost', 'data-action': 'replay', onclick: playClip }, 'Replay clip'),
-          h('button', { class: 'btn ghost', 'data-action': 'end-now', onclick: () => void endNow() }, 'End round now'))),
-      scoreboard(s.players));
+    const contenders = suddenDeathContenders(s.room.settings);
+    return listeningView({
+      stageTag: sudden ? 'SUDDEN DEATH' : roundTag(s), stageRest: MODE_NAME[mode], sudden,
+      players: s.players, expectedIds: sudden && contenders.length ? contenders : s.players.map((p) => p.id),
+      lockedIds: new Set(s.locked_player_ids), ...parts,
+      needTap, clipFailed, onPlay: playClip, onSkip: () => void skip(),
+      tools: [pauseButton(() => void pause(true), busy || isPaused(s.round))], // stays in place under the paused card, as drawn
+    }, ...alerts(), isPaused(s.round) && pausedOverlay({
+      secondsLeft: secondsLeft(), busy, onResume: () => void pause(false), onEnd: () => void endGame(),
+    }));
   }
 
   function closedScreen(s: HostState) {
-    return frame('closed', s, h('section', { class: 'stage-center' }, h('p', { class: 'lead' }, 'Counting up the scores…'),
-      h('button', { class: 'btn primary', 'data-action': 'end-now', onclick: () => void endNow() }, 'Show the answer')));
+    return closedView({ stageTag: roundTag(s), stageRest: MODE_NAME[mode], code: deps.code, line: 'Counting up the scores…', onShow: () => void endNow() }, ...alerts());
   }
 
-  /** Host-only artist check: what was typed, the verdict, and the override buttons. Not part of the leaderboard. */
-  function checkLine(row: RevealRow, name: string) {
-    const verdict = row.artistHit ? 'Artist ✓' : 'Artist ✗';
-    const btn = (label: string, v: boolean | null, on: boolean) => h('button', {
-      class: `btn small ${on ? 'primary' : 'ghost'}`, 'data-override': String(v), 'aria-pressed': String(on),
-      onclick: () => void override(row.playerId, v),
-    }, label);
-    return h('li', { class: 'reveal-row', 'data-player': name, 'data-total': String(row.total) },
-      h('span', { class: 'rr-name' }, name),
-      h('span', { class: 'rr-year', 'data-year-guess': row.year === null ? '' : String(row.year) }, row.year === null ? 'No year' : String(row.year)),
-      row.typed === ''
-        ? h('span', { class: 'rr-artist none', 'data-artist-hit': 'false' }, 'No artist typed')
-        : h('span', { class: `rr-artist${row.artistHit ? ' hit' : ''}`, 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) }, `"${row.typed}" ${verdict}`),
-      row.typed !== '' && h('span', { class: 'rr-override', 'data-override-for': name },
-        btn('Count it', true, row.override === true), btn('Reject', false, row.override === false),
-        row.override !== null && btn('Auto', null, false)));
+  /** The artist cell: the typed guess with the matcher's pass / no pass, and the host's override buttons on every typed guess. */
+  function artistCell(row: RevealRow | undefined, sudden: boolean) {
+    if (sudden) return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': 'none' }, h('span', { class: 'typed none' }, '—'));
+    if (!row || row.typed === '') {
+      return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': 'none', 'data-artist-hit': 'false' }, h('span', { class: 'typed none' }, 'No artist'));
+    }
+    return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
+      icon(row.artistHit ? 'correct' : 'miss', 24, row.artistHit ? 'r-correct' : 'r-miss'),
+      h('span', { class: 'typed', title: row.typed }, `“${row.typed}”`),
+      row.artistHit && h('span', { class: 'plus' }, `+${CONFIG.artistBonus}`),
+      overrideButtons(row.playerId, row.override, override));
   }
 
   function revealScreen(s: HostState) {
     const rv = s.round!.reveal as ClosestYearReveal;
-    const byId = new Map(s.players.map((p) => [p.id, p]));
     const sudden = rv.kind === 'sudden_death';
-    const checks = rv.rows.filter((r) => r.typed !== '' || r.year !== null).sort((a, b) => (byId.get(a.playerId)?.name ?? '').localeCompare(byId.get(b.playerId)?.name ?? ''));
-    const marks = new Map<string, RoundMark>(rv.rows.map((r) => [r.playerId, {
-      ...(sudden ? { note: r.year === null ? 'no answer' : r.distance === 0 ? 'spot on' : `off by ${r.distance}` } : { points: r.total }),
-      artist: sudden || r.typed === '' ? 'none' : r.artistHit ? 'hit' : 'miss',
-    }]));
-    const board = topBoard('closestYear', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })));
+    const rowsById = new Map(rv.rows.map((r) => [r.playerId, r]));
+    const people = sudden ? s.players.filter((p) => rowsById.has(p.id)) : s.players;
+    const board = rankBoard('closestYear', people.map((p) => ({ id: p.id, name: p.name, total: p.score })));
+    const head = tableHead([['#', 40], ['Player', 150], ['Year guess', 316], ['Artist guess', 468], ['Round', 90, true], ['Total', 100, true]]);
+    const rows = board.map((b) => {
+      const r = rowsById.get(b.id);
+      const kind = yearResult(r?.year == null ? null : r.distance, closeWithin);
+      const pts = r?.total ?? 0;
+      return h('div', {
+        class: 'lb-row', role: 'row', 'data-player': b.name, 'data-rank': String(b.rank), 'data-total': String(b.total), 'data-round': String(pts),
+      },
+        h('span', { class: `c-rank${b.rank === 1 ? ' top' : ''}` }, String(b.rank)),
+        h('span', { class: 'c-name', style: 'width:150px', title: b.name }, b.name),
+        h('span', { class: 'c-guess', 'data-year-guess': r?.year == null ? '' : String(r.year) }, r?.year == null ? '—' : String(r.year)),
+        h('span', { class: 'c-result', 'data-mark': 'year', 'data-ok': kind },
+          resultMark(kind, 24), kind !== 'none' && h('span', { class: 'off' }, r!.distance === 0 ? 'exact' : `off by ${r!.distance}`)),
+        artistCell(r, sudden),
+        h('span', { class: `c-num${pts > 0 ? '' : ' zero'}`, style: 'width:90px', 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),
+        h('span', { class: 'c-num', style: 'width:100px' }, String(b.total)));
+    });
     const o = rv.outcome;
     const label = o.status === 'continue' ? 'Next song' : o.status === 'suddenDeath' ? 'Sudden death' : 'Final results';
-    const art = rv.song.artworkUrl;
-    return frame('reveal', s,
-      h('section', { class: 'reveal-card' },
-        art && h('img', { class: 'artwork', src: art, alt: '', width: 160, height: 160 }),
-        h('div', { class: 'reveal-text' },
-          h('p', { class: 'label' }, 'The answer'),
-          h('p', { class: 'answer-year', 'data-answer-year': String(rv.song.year) }, String(rv.song.year)),
-          h('p', { class: 'answer-song', 'data-answer-song': '' }, `${rv.song.title}`),
-          h('p', { class: 'answer-artist' }, [...rv.song.artists, ...rv.song.featuredArtists.map((a) => `feat. ${a}`)].join(', '))),
-        h('button', { class: 'btn primary huge reveal-next', 'data-action': 'next', disabled: busy ? true : null,
-          onclick: () => { if (o.status === 'winner') void finish(); else void next(); } }, label)),
-      leaderboardList('closestYear', board, marks),
-      sudden && h('p', { class: 'hint' }, 'Sudden death does not change scores.'),
-      !sudden && checks.length > 0 && checksPanel(checks.length,
-        h('h2', {}, `Check artist and year guesses (${checks.length})`),
-        h('ul', { class: 'reveal-rows' }, ...checks.map((r) => checkLine(r, byId.get(r.playerId)?.name ?? '?')))));
-  }
-
-  /** The artist (and year) check list under the answer. Always open, so the host can correct a guess at a glance. */
-  function checksPanel(count: number, ...kids: Child[]) {
-    return h('section', { class: 'artist-checks', 'data-artist-checks': String(count) }, ...kids);
+    const roundLabel = sudden ? `Sudden death · ${MODE_NAME[mode]}` : `Round ${rv.roundsPlayed} / ${rv.roundsTotal} · ${MODE_NAME[mode]}`;
+    return revealView({
+      stageClass: 'reveal-cy', top: revealTop(rv.song, roundLabel), head, rows, count: rows.length, label, busy,
+      onNext: () => {
+        if (o.status === 'winner') void finish();
+        else if (o.status === 'suddenDeath') { suddenIntro = s.round!.id; draw(); } // show who is tied before the tiebreak song
+        else void next();
+      },
+    }, ...alerts());
   }
 
   function overScreen(s: HostState) {
     const w = winnerOf(s.room.settings);
-    const winner = s.players.find((p) => p.id === w?.winnerId);
-    const tie = w?.decidedBy && w.decidedBy !== 'score' ? w.decidedBy : '';
-    return h('main', { class: 'screen host game', 'data-stage': 'over' },
-      h('header', { class: 'game-head' }, h('span', { class: 'round-label' }, 'Game over'), deps.joinStrip()),
-      h('section', { class: 'stage-center' },
-        winner ? h('p', { class: 'winner-line', 'data-winner': winner.name }, `${winner.name} wins!`) : h('p', { class: 'winner-line' }, 'That is the game'),
-        tie && h('p', { class: 'hint' }, `Decided by ${tie}`)),
-      scoreboard(s.players, undefined, winner?.id ?? null),
-      h('div', { class: 'row-actions' },
-        h('button', { class: 'btn primary huge', 'data-action': 'play-again', onclick: () => void again() }, 'Play again'),
-        h('button', { class: 'btn ghost', 'data-action': 'back-to-lobby', onclick: () => deps.onLobby() }, 'Back to lobby')),
-      notice && h('p', { class: 'notice', role: 'alert' }, notice));
+    const stats = loadStats(s);
+    const ranked = rankBoard('closestYear', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })));
+    const order = w ? [...ranked.filter((r) => r.id === w.winnerId), ...ranked.filter((r) => r.id !== w.winnerId)] : ranked;
+    const rankOfRow = (r: (typeof ranked)[number]) => (w && r.id !== w.winnerId && r.rank === 1 ? 2 : r.rank);
+    const st = (id: string) => (stats ? statsFor(stats, id) : null);
+    const total = stats?.rounds ?? roundsPlayed(s);
+    const win = order[0] && w ? order[0] : null;
+    const ws = win ? st(win.id) : null;
+    const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
+    return overView({
+      mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} rounds`,
+      winner: win ? {
+        name: win.name, score: `${win.total} ${win.total === 1 ? 'point' : 'points'}`,
+        stats: ws ? `${plural(ws.exact, 'exact year')} · ${ws.artists} of ${total} artists` : '',
+        decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
+      } : null,
+      podium: order.slice(1, 3).map((r) => ({ place: rankOfRow(r), name: r.name, score: pts(r.total) })),
+      cols: ['Exact', 'Artists', 'Total'],
+      rows: order.map((r) => ({ id: r.id, name: r.name, rank: rankOfRow(r), total: String(r.total), a: st(r.id) ? String(st(r.id)!.exact) : '', b: st(r.id) ? `${st(r.id)!.artists}/${total}` : '' })),
+      winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
+    }, ...alerts());
+  }
+
+  /** End-of-game stats come from the stored reveals of this game; read once per finished game, then redraw. */
+  function loadStats(s: HostState): GameStats | null {
+    const key = `${s.room.game_no}|${roundsPlayed(s)}|${s.round?.id ?? ''}`;
+    if (statsKey === key) return stats;
+    statsKey = key; stats = null;
+    void session.rounds(s.room.game_no).then((rounds) => {
+      if (statsKey !== key || stopped) return;
+      stats = gameStats(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
+      draw();
+    }).catch(() => { if (statsKey === key) statsKey = ''; });
+    return null;
   }
 
   // ------------------------------------------------------------------ draw
   function draw() {
     if (stopped || !hs || hs.room.mode !== 'closest_year') return;
-    countdownEl = null; progressEl = null;
+    countdownEl = null; progressEl = null; waveEl = null;
     const phase = gamePhase(hs);
-    if (phase !== 'listening') { player.stop(); playingRound = ''; needTap = false; clipFailed = false; }
+    if (phase !== 'listening') { player.stop(); playingRound = ''; needTap = false; clipFailed = false; clipPaused = false; }
     let node: Node;
     switch (phase) {
       case 'over': node = !ackOver && hs.round?.status === 'revealed' && hs.round.reveal ? revealScreen(hs) : overScreen(hs); break;
-      case 'reveal': node = revealScreen(hs); break;
+      case 'reveal': node = suddenIntro === hs.round?.id ? betweenScreen(hs) : revealScreen(hs); break;
       case 'listening': node = listeningScreen(hs); break;
       case 'closed': node = closedScreen(hs); break;
       default: node = betweenScreen(hs);
     }
-    show(root, node);
+    keepScroll(root, () => show(root, node));
     paintTimers();
-    if (phase === 'listening' && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; playClip(); }
+    if (phase === 'listening' && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipPaused = false; playClip(); }
+    // Pause stops the clip where it is; Resume plays on from there.
+    if (phase === 'listening' && hs.round && playingRound === hs.round.id) {
+      const paused = isPaused(hs.round);
+      if (paused && !clipPaused) { clipPaused = true; if (player.pause) player.pause(); else player.stop(); }
+      else if (!paused && clipPaused) { clipPaused = false; if (player.resume) void player.resume().catch(() => undefined); else playClip(); }
+    }
   }
 
   return {

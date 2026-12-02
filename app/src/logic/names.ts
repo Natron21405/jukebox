@@ -30,3 +30,15 @@ export function decideJoin(seats: readonly Seat[], name: string): JoinDecision {
   if (seats.length >= CONFIG.maxPlayers) return { kind: 'rejected', reason: 'full' };
   return { kind: 'new' };
 }
+
+/**
+ * A free-looking alternative for a taken name, as the Join screen offers it ("Sam is taken. Try Sam2?"):
+ * a trailing number goes up by one, otherwise a 2 is added. Kept within the name length limit.
+ */
+export function suggestName(name: string, maxLength = CONFIG.maxNameLength): string {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  const m = /^(.*?)(\d+)$/.exec(clean);
+  const base = m ? m[1] : clean;
+  const n = m ? String(Number(m[2]) + 1) : '2';
+  return `${base.slice(0, Math.max(0, maxLength - n.length))}${n}`;
+}

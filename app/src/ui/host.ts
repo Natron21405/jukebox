@@ -1,5 +1,6 @@
 import {
-  CONFIG, MODE_LABELS, checkCanStart, normalizeSettings, stepSetting, type GameMode, type LobbySettings,
+  ALL_DECADES, CONFIG, MODE_LABELS, checkCanStart, chosenDecades, decadeLabel, normalizeSettings, stepSetting, toggleDecade,
+  type GameMode, type LobbySettings,
 } from '../logic';
 import {
   HostSession, clearOldHostStorage, createHostRoom, loadPublicState, watchRoom,
@@ -7,6 +8,7 @@ import {
 } from '../net';
 import type { GameSong } from '../logic';
 import { h, show } from './dom';
+import { hostStage, icon, wave } from './kit';
 import { createHostGame, htmlClipPlayer, type ClipPlayer, type HostGame } from './hostGame';
 import { createHostTimeline } from './hostTimeline';
 import { openSongsScreen } from './hostSongs';
@@ -24,6 +26,8 @@ export interface HostDeps {
   player?: ClipPlayer;
   now?: () => number;
   rng?: () => number;
+  /** After End game (the room is gone). Defaults to the home page. */
+  onEnded?: () => void;
 }
 export interface HostApp {
   stop(): Promise<void>;
@@ -39,13 +43,8 @@ async function defaultLoadPool(): Promise<GameSong[]> {
   return Array.isArray(data) ? data : data.songs;
 }
 
-const MODE_BLURB: Record<GameMode, (s: LobbySettings) => string> = {
-  timeline: (s) => `Everyone builds their own timeline and places every song. First to ${s.targetCards} cards wins.`,
-  closest_year: (s) => `Everyone guesses the year of every song. ${s.rounds} rounds, closest guesses score most.`,
-};
-
 /**
- * The host (big screen) side of the lobby: create a room, show the code and QR, list players, choose the mode and
+ * The host side of the lobby: create a room, show the code and QR, list players, choose the mode and
  * settings, remove players, start. Everything it shows is rebuilt from the database, so a refresh restores it.
  */
 export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<HostApp> {
@@ -55,6 +54,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let stops: Array<() => unknown> = [];
   let error = '';
   let kickArmed: string | null = null;
+  let kickMode = false; // "Kick a player" shows a remove button on every chip
   let kickTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let songs: { close(): void } | null = null; // the Songs screen, while it is open
@@ -99,57 +99,56 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   // ------------------------------------------------------------------ screens
   // Shown while the room is being made, and again only if that fails (so there is always a way to retry or leave).
   function renderStarting(message = '', retry = false) {
-    show(root, h('main', { class: 'screen host center', 'data-page': 'host' },
-      homeLink(),
-      h('h1', { class: 'logo' }, 'Host a game'),
-      message
-        ? h('p', { class: 'notice', role: 'alert' }, message)
-        : h('p', { class: 'lead' }, 'Setting up your game…'),
-      retry && h('button', { class: 'btn primary huge', 'data-action': 'create', onclick: () => void create() }, 'Try again'),
-    ));
+    show(root, hostStage({ class: 'starting', 'data-page': 'host' },
+      h('div', { class: 'stage-top' }, h('span', {}, h('span', { class: 'tag' }, 'JUKEBOX'), ' · Host a game'), homeLink()),
+      h('section', { class: 'stage-center' },
+        wave('hero', message ? 'idle' : ''),
+        message
+          ? h('p', { class: 'big-line', role: 'alert' }, message)
+          : h('p', { class: 'big-line' }, 'Setting up your game…'),
+        retry && h('button', { class: 'hbtn primary', 'data-action': 'create', onclick: () => void create() }, 'Try again'))));
   }
-  const homeLink = () => h('a', { class: 'back-link', href: HOME_HASH, 'data-action': 'home' }, '← Home');
-
-  function joinStrip(code: string, small: boolean) {
-    const url = joinUrl(deps.pageUrl(), code);
-    return h('div', { class: small ? 'join-strip' : 'join-card' },
-      h('div', { class: 'join-text' },
-        h('div', { class: 'join-line' }, 'Join on your phone at'),
-        h('div', { class: 'join-address' }, joinAddressText(deps.pageUrl())),
-        h('div', { class: 'join-line' }, 'Room code'),
-        h('div', { class: 'room-code', 'data-room-code': code, 'aria-label': `Room code ${code.split('').join(' ')}` }, code),
-      ),
-      !small && qrElement(url),
-    );
-  }
-
-  const nameHue = (n: string) => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-  const initialOf = (n: string) => (n.trim()[0] ?? '?').toUpperCase();
+  const homeLink = () => h('a', { class: 'hbtn quiet', href: HOME_HASH, 'data-action': 'home' }, icon('home', 24), 'Home');
 
   function playerItem(p: PlayerRow) {
     const armed = kickArmed === p.id;
-    return h('li', { class: `player${p.connected ? '' : ' away'}`, 'data-player': p.name },
-      h('span', { class: 'avatar', style: `--hue:${nameHue(p.name)}`, 'aria-hidden': 'true' }, initialOf(p.name),
-        h('span', { class: `dot ${p.connected ? 'on' : 'off'}` })),
-      h('span', { class: 'player-info' },
-        h('span', { class: 'player-name', title: p.name }, p.name),
-        !p.connected && h('span', { class: 'player-status' }, 'Reconnecting…'),
-      ),
-      h('button', {
-        class: `btn small kick ${armed ? 'danger' : 'ghost'}`, 'data-action': 'kick',
+    return h('li', { class: `pchip${p.connected ? '' : ' dim'}`, 'data-player': p.name },
+      icon(p.connected ? 'joined' : 'waiting', 28),
+      h('span', { class: 'pname player-name', title: p.name }, p.name),
+      !p.connected && !kickMode && h('span', { class: 'away-word' }, 'away'),
+      kickMode && h('button', {
+        class: `kick-x${armed ? ' armed' : ''}`, 'data-action': 'kick',
         'aria-label': armed ? `Tap again to remove ${p.name}` : `Remove ${p.name}`,
         onclick: () => kick(p),
-      }, armed ? 'Remove?' : '✕'),
+      }, armed ? 'Remove?' : icon('x', 20)),
     );
   }
 
+  /** A setting in the bar: label, then − value + in one pill. */
   function stepper(label: string, key: keyof LobbySettings, value: number, suffix = '') {
-    return h('div', { class: 'stepper', 'data-setting': key },
-      h('span', { class: 'stepper-label' }, label),
-      h('button', { class: 'btn step', 'aria-label': `Less: ${label}`, onclick: () => void changeSetting(key, -1) }, '−'),
-      h('span', { class: 'stepper-value' }, `${value}${suffix}`),
-      h('button', { class: 'btn step', 'aria-label': `More: ${label}`, onclick: () => void changeSetting(key, 1) }, '+'),
-    );
+    const range = CONFIG.lobby[key];
+    return h('div', { class: 'setting', 'data-setting': key },
+      h('span', { class: 'setting-label' }, label),
+      h('span', { class: 'pill' },
+        h('button', { class: 'pill-btn', 'aria-label': `Less: ${label}`, disabled: value <= range.min ? true : null, onclick: () => void changeSetting(key, -1) }, '−'),
+        h('span', { class: 'pill-value stepper-value' }, `${value}${suffix}`),
+        h('button', { class: 'pill-btn', 'aria-label': `More: ${label}`, disabled: value >= range.max ? true : null, onclick: () => void changeSetting(key, 1) }, '+')));
+  }
+
+  function decadesSetting(settings: Record<string, unknown>) {
+    const chosen = chosenDecades(settings);
+    return h('div', { class: 'setting', 'data-setting': 'decades' },
+      h('span', { class: 'setting-label' }, 'Decades'),
+      h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Decades to include' },
+        ...ALL_DECADES.map((d) => {
+          const on = chosen.includes(d);
+          const onlyOne = on && chosen.length === 1;
+          return h('button', {
+            class: `decade-btn${on ? ' on' : ''}`, 'data-decade': String(d), 'aria-pressed': String(on),
+            'aria-label': `${decadeLabel(d)}${onlyOne ? ', at least one decade must stay on' : ''}`,
+            onclick: () => { if (!onlyOne) void act(() => session!.updateRoom({ settings: { decades: toggleDecade(chosen, d) } })); },
+          }, `${String(d).slice(2)}s`);
+        })));
   }
 
   function lobbyView(s: PublicRoomState) {
@@ -157,39 +156,48 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     const settings = normalizeSettings(s.room.settings);
     const check = checkCanStart(s.players);
     const players = [...s.players].sort((a, b) => a.joined_at.localeCompare(b.joined_at));
+    const away = players.filter((p) => !p.connected).length;
+    const address = joinAddressText(deps.pageUrl());
     const modeButton = (m: GameMode) => h('button', {
-      class: `seg${m === mode ? ' on' : ''}`, 'data-mode': m, 'aria-pressed': String(m === mode),
+      class: `mode-btn${m === mode ? ' on' : ''}`, 'data-mode': m, 'aria-pressed': String(m === mode),
       onclick: () => { if (m !== mode) void act(() => session!.updateRoom({ mode: m })); },
-    }, MODE_LABELS[m]);
+    }, m === mode && icon('tick', 24, 'ic-accent'), MODE_LABELS[m]);
+    if (players.length === 0 && kickMode) kickMode = false;
 
-    return h('main', { class: 'screen host lobby' },
-      homeLink(),
-      joinStrip(s.room.code, false),
-      h('section', { class: 'players-panel' },
-        h('h2', {}, `Players `, h('span', { class: 'count', 'data-count': String(players.length) }, `${players.length} / ${CONFIG.maxPlayers}`)),
-        players.length === 0
-          ? h('p', { class: 'empty' }, 'Waiting for players. Scan the code or type it in.')
-          : h('ul', { class: 'players' }, ...players.map(playerItem)),
-      ),
-      h('section', { class: 'settings-panel' },
-        h('div', { class: 'segmented', role: 'group', 'aria-label': 'Game mode' }, modeButton('timeline'), modeButton('closest_year')),
-        h('p', { class: 'blurb' }, MODE_BLURB[mode](settings)),
-        h('div', { class: 'steppers' },
-          mode === 'timeline'
-            ? stepper('Cards to win', 'targetCards', settings.targetCards)
-            : stepper('Rounds', 'rounds', settings.rounds),
-          stepper('Seconds per song', 'roundSeconds', settings.roundSeconds),
-        ),
-      ),
-      h('section', { class: 'start-panel' },
-        error && h('p', { class: 'notice', role: 'alert' }, error),
-        h('button', {
-          class: 'btn primary huge', 'data-action': 'start', disabled: check.ok ? null : true,
-          onclick: () => void act(() => games![mode].start()),
-        }, 'Start game'),
-        !check.ok && h('p', { class: 'hint' }, check.reason),
-        h('button', { class: 'btn ghost', 'data-action': 'open-songs', onclick: openSongs }, 'Song settings'),
-      ),
+    return hostStage({ class: 'lobby', 'data-page': 'host', 'data-stage': 'lobby' },
+      h('div', { class: 'lobby-top' },
+        h('div', { class: 'code-block' },
+          h('div', { class: 'code-label' }, 'Room code'),
+          h('div', { class: `room-code-big${(s.room.code.match(/[MW]/g) ?? []).length >= 2 ? ' wide' : ''}`, role: 'text', 'data-room-code': s.room.code, 'aria-label': `Room code ${s.room.code.split('').join(' ')}` }, s.room.code),
+          h('div', { class: `join-at${address.length > 22 ? ' long' : ''}` }, 'Join at ', h('b', {}, address))),
+        h('div', { class: 'qr-block' }, qrElement(joinUrl(deps.pageUrl(), s.room.code)), h('span', {}, 'or scan')),
+        h('div', { class: 'lobby-actions' },
+          h('div', { class: 'mode-switch', role: 'group', 'aria-label': 'Game mode' }, modeButton('closest_year'), modeButton('timeline')),
+          h('button', {
+            class: 'hbtn primary start', 'data-action': 'start', disabled: check.ok ? null : true,
+            onclick: () => void act(() => games![mode].start()),
+          }, check.ok ? icon('play', 32) : null, check.ok ? 'Start game' : check.reason))),
+      h('div', { class: 'settings-bar' },
+        stepper('Timer', 'roundSeconds', settings.roundSeconds, ' s'),
+        mode === 'timeline'
+          ? stepper('Cards to win', 'targetCards', settings.targetCards)
+          : stepper('Rounds', 'rounds', settings.rounds),
+        decadesSetting(s.room.settings)),
+      h('div', { class: 'players-head' },
+        h('div', { class: 'title' },
+          h('h2', {}, 'Players'),
+          h('span', { class: 'count', 'data-count': String(players.length) }, `${players.length} joined · ${away} away`)),
+        h('div', { class: 'tools' },
+          h('button', { class: 'hbtn quiet', 'data-action': 'open-songs', onclick: openSongs }, 'Song settings'),
+          players.length > 0 && h('button', {
+            class: 'hbtn quiet', 'data-action': 'kick-mode', 'aria-pressed': String(kickMode),
+            onclick: () => { kickMode = !kickMode; kickArmed = null; render(); },
+          }, icon('kick', 26), kickMode ? 'Done' : 'Kick a player'),
+          homeLink())),
+      players.length === 0
+        ? h('p', { class: 'pempty' }, 'Waiting for players. Scan the code or type it in at the address above.')
+        : h('ul', { class: 'pgrid players' }, ...players.map(playerItem)),
+      error && h('p', { class: 'stage-alert', role: 'alert' }, error),
     );
   }
 
@@ -219,8 +227,9 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     const gameDeps = {
       session, player: deps.player ?? htmlClipPlayer(), now: deps.now, rng: deps.rng,
       loadPool: deps.loadPool ?? defaultLoadPool,
-      joinStrip: () => joinStrip(creds.code, true),
+      code: creds.code,
       onLobby: () => void act(() => session!.newGame()), // a clean lobby: the finished game's rounds, scores and results are gone
+      onEnded: () => void ended(),
     };
     games = { closest_year: createHostGame(root, gameDeps), timeline: createHostTimeline(root, gameDeps) };
     try {
@@ -237,10 +246,19 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     }
   }
 
+  /** End game from the paused card: the room is already deleted, so let go of it and go home. */
+  async function ended() {
+    games?.closest_year.stop(); games?.timeline.stop(); games = null;
+    await teardown();
+    session = null; state = null;
+    if (stopped) return;
+    if (deps.onEnded) deps.onEnded(); else location.hash = HOME_HASH;
+  }
+
   async function create() {
     renderStarting();
     try {
-      const creds = await createHostRoom(backend, 'timeline', normalizeSettings({}) as unknown as Record<string, unknown>);
+      const creds = await createHostRoom(backend, 'closest_year', normalizeSettings({}) as unknown as Record<string, unknown>);
       if (stopped) return; // the host left before the room was ready; it expires on its own
       await open(creds);
     } catch {

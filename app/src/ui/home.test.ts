@@ -17,7 +17,8 @@ describe('home page', () => {
     expect(join.getAttribute('href')).toBe(JOIN_HASH);
     expect(parseRoute(host.getAttribute('href')!)).toEqual({ page: 'host' });
     expect(parseRoute(join.getAttribute('href')!)).toEqual({ page: 'phone', code: '' });
-    expect(root.querySelectorAll('.steps li').length).toBeGreaterThan(0);
+    expect(root.querySelectorAll('.home-card').length).toBe(2);
+    expect(root.textContent).not.toMatch(/\bTV\b|big screen/i);
     await app.stop();
   });
 });

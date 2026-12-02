@@ -118,6 +118,9 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
     async getRoom(id) { const r = rooms.get(id); return r ? clone(r.row) : null; },
     async getPlayers(roomId) { return clone(roomPlayers(roomId)); },
     async getLatestRound(roomId) { const r = latest(roomId); return r ? clone(r.row) : null; },
+    async getRounds(roomId, gameNo) {
+      return clone(roomRounds(roomId).filter((r) => r.row.game_no === gameNo).sort((a, b) => a.row.round_no - b.row.round_no).map((r) => r.row));
+    },
     async getLocks(roundId) { return clone(locks.filter((l) => l.round_id === roundId)); },
 
     async subscribe(roomId, onChange) {
@@ -222,6 +225,38 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       return { ok: true, locked: next.locked };
     },
 
+    async unlockAnswer(token, roundId) {
+      const p = playerBySeat(token);
+      if (!p) return { ok: false, reason: 'no-seat' };
+      const r = rounds.get(roundId);
+      if (!r || r.row.room_id !== p.room_id) return { ok: false, reason: 'no-round' };
+      if (r.row.status !== 'open') return { ok: false, reason: 'round-closed' };
+      const row = answers.find((x) => x.round_id === roundId && x.player_id === p.id);
+      if (row) row.locked = false;
+      // No event, like the real project: Supabase Realtime does not deliver a DELETE through a filtered subscription
+      // (checked against the project). The host re-reads the locks every tick; phones catch up on their next re-read.
+      const i = locks.findIndex((l) => l.round_id === roundId && l.player_id === p.id);
+      if (i >= 0) locks.splice(i, 1);
+      return { ok: true };
+    },
+
+    async renamePlayer(token, name, maxNameLength) {
+      const p = playerBySeat(token);
+      if (!p) return { ok: false, reason: 'no-seat' };
+      if (rooms.get(p.room_id)?.row.status !== 'lobby') return { ok: false, reason: 'not-lobby' };
+      // Same cleaning and key as join_room / the generated name_key column.
+      const clean = name.trim().replace(/\s+/g, ' ');
+      const key = clean.toLowerCase();
+      if (key === '') return { ok: false, reason: 'empty' };
+      if (key.length > Math.min(maxNameLength, 20)) return { ok: false, reason: 'too-long' };
+      const keyOf = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (key !== keyOf(p.name) && roomPlayers(p.room_id).some((x) => x.id !== p.id && keyOf(x.name) === key)) {
+        return { ok: false, reason: 'taken' }; // connected or not: an away seat keeps its name
+      }
+      if (clean !== p.name) setPlayer(p, { name: clean });
+      return { ok: true, name: clean };
+    },
+
     async hostGetState(roomId, token): Promise<HostState> {
       const room = host(roomId, token);
       const r = latest(roomId);
@@ -265,11 +300,30 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       const row: RoundRow = {
         id: uid(), room_id: roomId, game_no: room.row.game_no, round_no: room.row.round_no, kind: a.kind ?? 'normal',
         status: 'open', started_at: nowIso(), ends_at: new Date(clock + (a.seconds ?? 40) * 1000).toISOString(), reveal: null,
+        paused_remaining_ms: null,
       };
       rounds.set(row.id, { row, songId: a.songId });
       history.push({ songId: a.songId, roomId, game: room.row.game_no });
       emit(roomId, { table: 'rounds', event: 'INSERT', row: clone(row) });
       return clone({ ...row, song_id: a.songId });
+    },
+    async hostPauseRound(roomId, token, roundId, paused) {
+      const room = host(roomId, token);
+      const r = rounds.get(roundId);
+      if (!r || r.row.room_id !== roomId || r.row.status !== 'open') return null;
+      const held = r.row.paused_remaining_ms ?? null;
+      if (paused && held === null) {
+        const end = r.row.ends_at ? Date.parse(r.row.ends_at) : clock;
+        r.row.paused_remaining_ms = Math.max(0, Math.floor(end - clock));
+        r.row.ends_at = null;
+        emit(roomId, { table: 'rounds', event: 'UPDATE', row: clone(r.row) });
+      } else if (!paused && held !== null) {
+        r.row.ends_at = new Date(clock + held).toISOString();
+        r.row.paused_remaining_ms = null;
+        emit(roomId, { table: 'rounds', event: 'UPDATE', row: clone(r.row) });
+      }
+      touch(room);
+      return clone(r.row);
     },
     async hostCloseRound(roomId, token, roundId, status = 'closed') {
       const room = host(roomId, token);
@@ -347,7 +401,9 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       for (const r of roomRounds(roomId)) rounds.delete(r.row.id);
       for (const p of roomPlayers(roomId)) { players.delete(p.id); seats.delete(p.id); }
       for (let i = locks.length - 1; i >= 0; i--) if (locks[i].room_id === roomId) locks.splice(i, 1);
+      const gone = rooms.get(roomId);
       rooms.delete(roomId);
+      if (gone) emit(roomId, { table: 'rooms', event: 'DELETE', row: clone(gone.row) });
     },
   };
   return api;

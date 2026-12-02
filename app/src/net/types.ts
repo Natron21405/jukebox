@@ -40,6 +40,8 @@ export interface RoundRow {
   started_at: string;
   ends_at: string | null;
   reveal: unknown | null;
+  /** Set while the host has paused the round: the time it had left (ends_at is null then). Missing on old rows. */
+  paused_remaining_ms?: number | null;
 }
 
 export interface LockRow {
@@ -81,6 +83,13 @@ export type JoinRaw =
   | { ok: false; reason: JoinFailReason };
 
 export type SubmitRaw = { ok: true; locked: boolean } | { ok: false; reason: 'no-seat' | 'no-round' | 'round-closed' | 'already-locked' };
+
+/** Change answer: take back a lock while the round is open. */
+export type UnlockRaw = { ok: true } | { ok: false; reason: 'no-seat' | 'no-round' | 'round-closed' };
+
+export type RenameFailReason = 'no-seat' | 'not-lobby' | 'empty' | 'too-long' | 'taken';
+/** Change name in the lobby. `name` is the cleaned name as stored. */
+export type RenameRaw = { ok: true; name: string } | { ok: false; reason: RenameFailReason };
 
 export interface CreatedRoom {
   room_id: string;

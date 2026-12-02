@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOverride, buildReveal, everyoneLocked, isUsableYear, timerExpired, artistResult, type GameSong } from './closestYearRound';
+import { applyOverride, buildReveal, everyoneLocked, isPaused, isUsableYear, timeLeftMs, timerExpired, artistResult, type GameSong } from './closestYearRound';
 
 const song: GameSong = { id: 'x-001', title: 'Made Up Tune', artists: ['Zorblat Quartet'], featuredArtists: ['Guest Person'], year: 1990 };
 
@@ -79,6 +79,26 @@ describe('everyoneLocked', () => {
     expect(everyoneLocked(ps, ['a'], ['a'])).toBe(true);
     expect(everyoneLocked(ps, [], ['c'])).toBe(false);
     expect(everyoneLocked([], [])).toBe(false);
+  });
+});
+
+describe('timeLeftMs / isPaused', () => {
+  const end = new Date(10_000).toISOString();
+  it('counts down to ends_at and never goes below zero', () => {
+    expect(timeLeftMs({ ends_at: end }, 4_000)).toBe(6_000);
+    expect(timeLeftMs({ ends_at: end }, 12_000)).toBe(0);
+    expect(isPaused({ ends_at: end })).toBe(false);
+  });
+  it('is frozen at the stored time while paused, whatever the clock says', () => {
+    const r = { ends_at: null, paused_remaining_ms: 12_000 };
+    expect(isPaused(r)).toBe(true);
+    expect(timeLeftMs(r, 0)).toBe(12_000);
+    expect(timeLeftMs(r, 99_999)).toBe(12_000);
+    expect(timerExpired(r.ends_at, 99_999)).toBe(false);
+  });
+  it('has no time without a round or a timer', () => {
+    expect(timeLeftMs(null, 0)).toBeNull();
+    expect(timeLeftMs({ ends_at: null }, 0)).toBeNull();
   });
 });
 

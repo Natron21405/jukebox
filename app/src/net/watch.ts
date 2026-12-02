@@ -64,13 +64,16 @@ export async function watchRoom(
   backend: Backend,
   roomId: string,
   onState: (s: PublicRoomState) => void,
-  opts: { resyncSeconds?: number } = {},
+  opts: { resyncSeconds?: number; onGone?: () => void } = {},
 ): Promise<Unsubscribe> {
   let state: PublicRoomState | null = null;
   let version = 0;
   let stopped = false;
   const queued: Change[] = [];
+  let gone = false;
+  const roomGone = () => { if (!gone && !stopped) { gone = true; opts.onGone?.(); } };
   const unsub = await backend.subscribe(roomId, (c) => {
+    if (c.table === 'rooms' && c.event === 'DELETE' && c.row?.id === roomId) { roomGone(); return; }
     if (!state) { queued.push(c); return; }
     version++;
     state = applyChange(state, c);
@@ -88,6 +91,7 @@ export async function watchRoom(
     const seen = version;
     try {
       const fresh = await loadPublicState(backend, roomId);
+      if (!fresh && !stopped) { if ((await backend.getRoom(roomId)) === null) roomGone(); return; } // the host ended the game
       if (stopped || !fresh || seen !== version) return;
       if (JSON.stringify(fresh) !== JSON.stringify(state)) { version++; state = fresh; onState(fresh); }
     } catch { /* offline: the next tick tries again */ } finally { resyncing = false; }

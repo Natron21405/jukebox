@@ -1,5 +1,5 @@
 import {
-  CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, normalizeSettings,
+  CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
   resolveSuddenDeathRound, startingPairKey, timelineOutcome, timerExpired,
   type Card, type GameSong, type LobbySettings, type Outcome, type Rng, type TimelineRevealPayload,
 } from '../logic';
@@ -134,12 +134,23 @@ export class TimelineGame {
   }
 
   /** Call on every lock-in and on a timer tick. Reveals the round when everyone expected has locked in or time is up. */
-  async checkAutoEnd(): Promise<TimelineReveal | null> {
+  async checkAutoEnd(onState?: (s: HostState) => void): Promise<TimelineReveal | null> {
     const s = await this.d.session.state();
+    onState?.(s); // the screen keeps its lock count fresh from this read (a withdrawn lock may never arrive as an event)
     if (gamePhase(s) !== 'listening' || !s.round) return null;
+    if (isPaused(s.round)) return null; // nothing ends while the host has paused the round
     const early = everyoneLocked(TimelineGame.expected(s, this.waitingFor(s)), s.locked_player_ids, null, this.waitingFor(s));
     if (!early && !timerExpired(s.round.ends_at, this.now(), CONFIG.host.closeGraceMs)) return null;
     return this.endRound();
+  }
+
+  /** Pause (true) or resume (false) the open round. Resume continues from the time that was left. */
+  setPaused(paused: boolean): Promise<boolean> {
+    return this.serial(async () => {
+      const s = await this.d.session.state();
+      if (gamePhase(s) !== 'listening' || !s.round || isPaused(s.round) === paused) return false;
+      return (await this.d.session.pauseRound(s.round.id, paused)) != null;
+    });
   }
 
   /** Close the round, place every card, publish the reveal and the new timelines. Safe to call twice. */

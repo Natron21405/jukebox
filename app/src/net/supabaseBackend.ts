@@ -1,6 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from './backend';
-import type { AnswerRow, Change, HostState, JoinRaw, LockRow, MyState, PlayerRow, RoomRow, RoundRow, SubmitRaw } from './types';
+import type { AnswerRow, Change, HostState, JoinRaw, LockRow, MyState, PlayerRow, RenameRaw, RoomRow, RoundRow, SubmitRaw, UnlockRaw } from './types';
 
 /** Backend over a real Supabase project: reads are plain selects, writes are RPC calls (see supabase/migrations). */
 export function createSupabaseBackend(sb: SupabaseClient): Backend {
@@ -44,6 +44,10 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       );
       return d[0] ?? null;
     },
+    getRounds: (roomId, gameNo) => rows<RoundRow[]>(
+      sb.from('rounds').select('*').eq('room_id', roomId).eq('game_no', gameNo).order('round_no', { ascending: true }),
+      'getRounds',
+    ),
     getLocks: (roundId) => rows<LockRow[]>(sb.from('round_locks').select('*').eq('round_id', roundId), 'getLocks'),
 
     async subscribe(roomId, onChange) {
@@ -87,6 +91,8 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
         p_seat_token: token, p_round: roundId, p_slot: a.slot ?? null, p_year: a.year ?? null,
         p_artist: a.artist ?? '', p_lock: a.lock ?? false,
       }),
+    unlockAnswer: (token, roundId) => rpc<UnlockRaw>('unlock_answer', { p_seat_token: token, p_round: roundId }),
+    renamePlayer: (token, name, max) => rpc<RenameRaw>('rename_player', { p_seat_token: token, p_name: name, p_max_name: max }),
 
     hostGetState: (room, token) => rpc<HostState>('host_get_state', { p_room: room, p_token: token }),
     hostGetAnswers: (room, token, round) => rpc<AnswerRow[]>('host_get_answers', { p_room: room, p_token: token, p_round: round }),
@@ -94,6 +100,8 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       rpc<RoomRow>('host_update_room', { p_room: room, p_token: token, p_mode: patch.mode ?? null, p_status: patch.status ?? null, p_settings: patch.settings ?? null }),
     hostStartRound: (room, token, a) =>
       rpc('host_start_round', { p_room: room, p_token: token, p_song_id: a.songId, p_kind: a.kind ?? 'normal', p_seconds: a.seconds ?? 40 }),
+    hostPauseRound: (room, token, round, paused) =>
+      rpc('host_pause_round', { p_room: room, p_token: token, p_round: round, p_paused: paused }),
     hostCloseRound: (room, token, round, status = 'closed') =>
       rpc('host_close_round', { p_room: room, p_token: token, p_round: round, p_status: status }),
     hostRevealRound: (room, token, round, reveal, players) =>

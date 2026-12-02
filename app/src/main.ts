@@ -16,12 +16,36 @@ let current: { stop(): Promise<void>; hosting?(): boolean } | null = null;
 async function route() {
   const old = current; current = null;
   if (old) await old.stop();
+  // Dev only: the host screens on fake data (src/dev/hostPreview.ts). Never part of a production build.
+  const dev = import.meta.env.DEV ? /^#\/dev-host\/?(\d*)/.exec(location.hash) : null;
+  if (dev) {
+    const { mountHostPreview } = await import('./dev/hostPreview');
+    current = await mountHostPreview(root, Number(dev[1] || 20));
+    return;
+  }
+  // Dev only: the phone screens on fake data, with the host hidden in the same page (src/dev/phonePreview.ts).
+  const devPhone = import.meta.env.DEV ? /^#\/dev-phone\/?(\d*)/.exec(location.hash) : null;
+  if (devPhone) {
+    const { mountPhonePreview } = await import('./dev/phonePreview');
+    current = await mountPhonePreview(root, Number(devPhone[1] || 11));
+    return;
+  }
   const r = parseRoute(location.hash);
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
   current = r.page === 'home' ? mountHome(root)
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href })
-    : await mountPhone(root, { backend, kv, initialCode: r.code });
+    : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
   window.scrollTo(0, 0);
+}
+
+/** Was this page load a reload? A reloaded phone goes straight back to its seat; a fresh visit asks "Welcome back?" first. */
+function freshLoadWasReload(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === 'reload' || nav?.type === 'back_forward';
+  } catch {
+    return true;
+  }
 }
 
 window.addEventListener('hashchange', () => { void route(); });

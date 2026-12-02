@@ -1,10 +1,11 @@
-import { CONFIG, MODE_LABELS, cleanRoomCode, normalizeSettings, type GameMode } from '../logic';
+import { CONFIG, cleanRoomCode, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
 import {
-  JOIN_MESSAGES, joinGame, leaveSeat, resumeSeat, startPhoneSession, watchRoom,
+  JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom,
   type Backend, type KV, type PhoneSession, type PublicRoomState, type StoredSeat,
 } from '../net';
 import { h, show } from './dom';
-import { HOME_HASH } from './route';
+import { icon, wave } from './kit';
+import { bigButton, brandMark, errorLine, heroMessage, phoneScreen, topRow, youChip } from './phoneKit';
 import { createPhoneGame, type PhoneGame } from './phoneGame';
 import { createPhoneTimeline } from './phoneTimeline';
 
@@ -13,123 +14,379 @@ export interface PhoneDeps {
   kv: KV;
   /** Code from the join link (`#/join/ABCD`), if any. */
   initialCode: string;
+  /**
+   * Ask "Welcome back, Sam" before taking a remembered seat (a fresh visit). Off for a page reload, so a phone that
+   * reloads itself mid-game (or that a player refreshes) goes straight back in.
+   */
+  confirmRejoin?: boolean;
+  /** Reload the page ("Reload and rejoin" on the Reconnecting screen). */
+  reload?: () => void;
 }
 export interface PhoneApp { stop(): Promise<void> }
 
+const MODE_NAME: Record<GameMode, string> = { closest_year: 'Closest Year', timeline: 'Timeline' };
+
 /**
- * The phone side of the lobby: type the code and a name, then wait for the host. A refresh restores the seat from
- * the remembered token, and if the host removes this player the phone goes back to the join form.
+ * The phone outside a round: Join (D-PhoneJoin, F-PhoneJoinError), the lobby wait (E-PhoneLobby), the host ended or
+ * removed you (F-PhoneHostEnded) and the Reconnecting cover (F-PhoneReconnecting). In a game, the mode's own screens
+ * (phoneGame.ts, phoneTimeline.ts) draw. A refresh restores the seat from the remembered token.
  */
 export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<PhoneApp> {
   const { backend, kv } = deps;
   let session: PhoneSession | null = null;
   let unwatch: (() => unknown) | null = null;
+  let unconn: (() => void) | null = null;
   let state: PublicRoomState | null = null;
   let seat: StoredSeat | null = null;
   let stopped = false;
   // One screen set per mode; each draws only while the room is in its own mode and not in the lobby.
   let games: Record<GameMode, PhoneGame> | null = null;
   const inGame = (s: PublicRoomState | null) => !!s && s.room.status !== 'lobby';
+  // The Change name form is open (lobby only). Room updates leave it alone, so typing is never interrupted.
+  let renaming = false;
+
+  // The Reconnecting cover lives beside the root, so the game screens can keep drawing underneath it.
+  const cover = h('div', { class: 'ph-cover', 'data-reconnecting': '' });
+  cover.hidden = true;
+  root.after(cover);
+  let downTimer: ReturnType<typeof setTimeout> | undefined;
 
   const endSession = async () => {
     const s = session, u = unwatch;
     games?.closest_year.stop(); games?.timeline.stop(); games = null;
+    unconn?.(); unconn = null;
+    clearTimeout(downTimer); cover.hidden = true;
     session = null; unwatch = null; state = null; seat = null;
     if (u) await Promise.resolve(u()).catch(() => undefined);
     if (s) await s.stop().catch(() => undefined);
   };
 
   // ------------------------------------------------------------------ join form
+  const brandTop = () => h('div', { class: 'ph-logo' }, wave('logo'), h('div', { class: 'ph-logo-name' }, 'Jukebox'), h('div', { class: 'ph-logo-tag' }, 'Guess the year. Name the artist.'));
+
   /** Built once per visit, so typing is never interrupted by a re-render. */
-  function renderJoin(message = '', prefill?: { code?: string; name?: string }) {
+  function renderJoin(opts: { codeError?: string; nameError?: string; prefill?: { code?: string; name?: string } } = {}) {
+    const len = CONFIG.lobby.roomCodeLength;
     const code = h('input', {
-      class: 'field code-field', id: 'code', name: 'code', type: 'text', inputmode: 'text', autocomplete: 'off',
-      autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', maxlength: CONFIG.lobby.roomCodeLength,
-      placeholder: 'ABCD', value: prefill?.code ?? deps.initialCode, 'aria-label': 'Room code',
+      class: 'code-input', id: 'code', name: 'code', type: 'text', inputmode: 'text', autocomplete: 'off',
+      autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', maxlength: len,
+      value: cleanRoomCode(opts.prefill?.code ?? deps.initialCode), 'aria-describedby': 'code-msg',
     });
+    const boxes = Array.from({ length: len }, () => h('div', { class: 'code-box' }));
     const name = h('input', {
-      class: 'field', id: 'name', name: 'name', type: 'text', autocomplete: 'off', autocapitalize: 'words',
-      maxlength: CONFIG.maxNameLength, placeholder: 'Your name', value: prefill?.name ?? '', 'aria-label': 'Your name',
+      class: 'ph-input name-input', id: 'name', name: 'name', type: 'text', autocomplete: 'off', autocapitalize: 'words', autocorrect: 'off',
+      spellcheck: 'false', maxlength: CONFIG.maxNameLength, placeholder: 'e.g. Sam', value: opts.prefill?.name ?? '', 'aria-describedby': 'name-msg',
     });
-    const msg = h('p', { class: 'notice', role: 'alert', 'data-message': 'join' }, message);
-    msg.hidden = !message;
-    const btn = h('button', { class: 'btn primary huge', type: 'submit', 'data-action': 'join' }, 'Join');
+    const codeHint = h('div', { class: 'ph-field-hint' }, 'It’s on the host’s screen.');
+    const codeMsg = h('div', { class: 'ph-msg', id: 'code-msg', 'data-message': 'code' });
+    const nameMsg = h('div', { class: 'ph-msg name-msg', id: 'name-msg', 'data-message': 'name' });
+    const btn = bigButton('Join game', { type: 'submit', 'data-action': 'join' });
 
-    code.addEventListener('input', () => { const c = cleanRoomCode(code.value); if (c !== code.value) code.value = c; });
+    // An error stays until the field it is about changes.
+    let codeBad: string | null = null; // the code that failed
+    let nameBad: string | null = null; // the name that was taken
+    let busy = false;
 
-    const say = (text: string) => { msg.textContent = text; msg.hidden = !text; };
-    const form = h('form', { class: 'join-form', novalidate: true },
-      h('label', { class: 'label', for: 'code' }, 'Room code'), code,
-      h('label', { class: 'label', for: 'name' }, 'Your name'), name,
-      msg, btn,
-    );
+    const paint = () => {
+      const c = code.value;
+      const err = codeBad !== null && c === codeBad;
+      boxes.forEach((b, i) => {
+        b.textContent = c.charAt(i);
+        b.classList.toggle('next', document.activeElement === code && !err && i === Math.min(c.length, len - 1));
+        b.classList.toggle('bad', err);
+      });
+      code.setAttribute('aria-invalid', String(err));
+      codeHint.hidden = !codeMsg.hidden;
+      if (busy) return;
+      const nm = name.value.trim();
+      const reason = c.length < len ? 'Enter the room code'
+        : err ? 'Fix the room code'
+        : nm === '' ? 'Add your name'
+        : nameBad !== null && nameKey(nm) === nameKey(nameBad) ? 'Pick another name'
+        : '';
+      btn.disabled = reason !== '';
+      btn.textContent = reason || 'Join game';
+    };
+    const sayCode = (msg: string | Array<string | Node> | null) => {
+      codeMsg.replaceChildren();
+      codeMsg.hidden = !msg;
+      if (msg) codeMsg.append(errorLine(Array.isArray(msg) ? h('span', {}, ...msg) : msg));
+    };
+    const sayName = (msg: string | null, suggestion?: string) => {
+      nameMsg.replaceChildren();
+      nameMsg.hidden = !msg;
+      if (!msg) return;
+      nameMsg.append(errorLine(msg, {}, suggestion ? h('button', {
+        class: 'ph-suggest', type: 'button', 'data-action': 'use-suggestion',
+        onclick: () => { name.value = suggestion; sayName(null); paint(); name.focus(); },
+      }, `Use ${suggestion}`) : null));
+    };
+
+    code.addEventListener('input', () => {
+      const c = cleanRoomCode(code.value).slice(0, len);
+      if (c !== code.value) code.value = c;
+      if (codeBad !== null && c !== codeBad) { codeBad = null; sayCode(null); }
+      paint();
+      if (c.length === len && !name.value) name.focus();
+    });
+    for (const ev of ['focus', 'blur']) code.addEventListener(ev, paint);
+    name.addEventListener('input', () => {
+      if (nameBad !== null && nameKey(name.value) !== nameKey(nameBad)) { nameBad = null; sayName(null); }
+      paint();
+    });
+
+    const form = h('form', { class: 'ph-join', novalidate: true },
+      h('div', { class: 'ph-join-fields' },
+        h('label', { class: 'ph-field-label', for: 'code' }, 'Room code'),
+        h('div', { class: 'code-boxes' }, h('div', { class: 'code-box-row', 'aria-hidden': 'true' }, ...boxes), code),
+        codeHint, codeMsg,
+        h('label', { class: 'ph-field-label name-label', for: 'name' }, 'Your name'),
+        name, nameMsg),
+      h('div', { class: 'ph-foot' }, btn));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       void (async () => {
-        if (cleanRoomCode(code.value).length < CONFIG.lobby.roomCodeLength) {
-          say(`The room code is ${CONFIG.lobby.roomCodeLength} letters. It is on the big screen.`);
-          return;
-        }
-        say(''); btn.disabled = true; btn.textContent = 'Joining…';
+        const c = cleanRoomCode(code.value);
+        if (c.length < len || !name.value.trim() || busy) { paint(); return; }
+        busy = true; btn.disabled = true; btn.textContent = 'Joining…';
         try {
-          const r = await joinGame(backend, kv, { code: code.value, name: name.value });
+          const r = await joinGame(backend, kv, { code: c, name: name.value });
           if (stopped) return;
-          if (!r.ok) { say(r.message || JOIN_MESSAGES[r.reason]); btn.disabled = false; btn.textContent = 'Join'; return; }
-          await enter(r.seat);
+          busy = false;
+          if (r.ok) { await enter(r.seat); return; }
+          if (r.reason === 'no-room') { codeBad = c; sayCode(['No game uses ', h('b', {}, c), '. Check the code on the host’s screen.']); }
+          else if (r.reason === 'full') { codeBad = c; sayCode(JOIN_MESSAGES.full); }
+          else if (r.reason === 'taken') {
+            nameBad = name.value;
+            const clean = name.value.trim().replace(/\s+/g, ' ');
+            const next = suggestName(clean);
+            sayName(`${clean} is taken. Try ${next}?`, next);
+          } else sayName(r.message || JOIN_MESSAGES[r.reason]);
+          paint();
         } catch {
-          say('Could not reach the game. Check your connection and try again.');
-          btn.disabled = false; btn.textContent = 'Join';
+          busy = false;
+          sayName('Could not reach the game. Check your connection and try again.');
+          paint();
         }
       })();
     });
 
-    show(root, h('main', { class: 'screen phone', 'data-page': 'join' },
-      h('a', { class: 'back-link', href: HOME_HASH, 'data-action': 'home' }, '← Home'),
-      h('h1', { class: 'logo small' }, 'Join a game'),
-      h('p', { class: 'lead' }, 'Type the room code from the big screen, and a name for yourself.'),
-      form,
-    ));
+    show(root, h('main', { class: 'screen phone ph join', 'data-page': 'join' }, brandTop(), form));
+    sayCode(opts.codeError ?? null);
+    if (opts.codeError) codeBad = code.value;
+    sayName(opts.nameError ?? null);
+    paint();
   }
 
-  // ------------------------------------------------------------------ in the room
+  // ------------------------------------------------------------------ rejoin prompt
+  function renderRejoin(found: StoredSeat) {
+    show(root, h('main', { class: 'screen phone ph join', 'data-page': 'rejoin' },
+      brandTop(),
+      h('div', { class: 'ph-body' }, h('div', { class: 'ph-center' },
+        heroMessage(null, `Welcome back, ${found.name}`, `Room ${found.code} is still going.`))),
+      h('footer', { class: 'ph-foot' },
+        h('button', {
+          class: 'pbtn quiet', type: 'button', 'data-action': 'not-me',
+          onclick: () => { void backend.seatPing(found.seatToken, false).catch(() => undefined); leaveSeat(kv); renderJoin({ prefill: { code: found.code } }); },
+        }, `Not ${found.name}? Join as someone else`),
+        bigButton(`Rejoin as ${found.name}`, { 'data-action': 'rejoin' }, 'primary', () => void enter(found)))));
+  }
+
+  // ------------------------------------------------------------------ in the room (lobby)
+  /** The lobby header, the "You're in" hero and the Game card (shared by the waiting screen and the Change name form). */
+  function seatTop(s: PublicRoomState | null, me: StoredSeat) {
+    const set = s ? normalizeSettings(s.room.settings) : null;
+    const mode = (s?.room.mode ?? 'closest_year') as GameMode;
+    const detail = set && (mode === 'timeline'
+      ? `First to ${set.targetCards} cards · ${set.roundSeconds} sec to answer · place it + artist`
+      : `${set.rounds} rounds · ${set.roundSeconds} sec to answer · year + artist`);
+    return {
+      head: [topRow(brandMark(), `ROOM ${me.code}`)],
+      hero: heroMessage(icon('joined', 72), `You’re in, ${me.name}`, 'Keep an eye on the host’s screen. The game starts soon.', { 'data-you': me.name }),
+      game: s && h('section', { class: 'ph-card ph-game', 'aria-label': 'Game settings' },
+        h('div', { class: 'ph-card-label muted' }, 'Game'),
+        h('div', { class: 'ph-game-mode', 'data-mode': mode }, MODE_NAME[mode]),
+        h('div', { class: 'ph-card-note plain' }, detail)),
+    };
+  }
+
   function renderSeat() {
     if (!seat) return;
     const s = state;
-    const lobby = !s || s.room.status === 'lobby';
-    const others = s ? s.players.filter((p) => p.id !== seat!.playerId) : [];
-    show(root, h('main', { class: 'screen phone center' },
-      h('p', { class: 'label' }, `Room ${seat.code}`),
-      h('h1', { class: 'you', 'data-you': seat.name }, seat.name),
-      h('p', { class: 'lead waiting', 'data-state': 'waiting' }, 'You are in. Waiting for the host to start…'),
-      s && h('p', { class: 'hint' },
-        others.length === 0 ? 'You are the first one here.' : `${others.length} other ${others.length === 1 ? 'player' : 'players'} here`),
-      s && lobby && h('p', { class: 'hint' },
-        `${MODE_LABELS[s.room.mode as GameMode]}: ${s.room.mode === 'timeline'
-          ? `first to ${normalizeSettings(s.room.settings).targetCards} cards`
-          : `${normalizeSettings(s.room.settings).rounds} rounds`}`),
-      h('button', { class: 'btn ghost', 'data-action': 'leave', onclick: () => void leave() }, 'Leave'),
-    ));
+    if (renaming) {
+      if (!s || s.room.status === 'lobby') return; // the form stays as it is
+      renaming = false;
+    }
+    const me = seat;
+    const here = s ? s.players.filter((p) => p.connected || p.id === me.playerId) : [];
+    const top = seatTop(s, me);
+    const lobby = s?.room.status === 'lobby';
+    show(root, phoneScreen('lobby', {
+      attrs: { 'data-state': 'waiting' },
+      head: top.head,
+      body: [
+        top.hero,
+        top.game,
+        s && h('section', { class: 'ph-card ph-players', 'aria-label': 'Players' },
+          h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label muted' }, 'Players'), h('span', { class: 'ph-card-note plain', 'data-count': String(here.length) }, `${here.length} here`)),
+          h('div', { class: 'ph-name-chips' }, ...here.map((p) => h('span', { class: `ph-name-chip${p.id === me.playerId ? ' you' : ''}`, 'data-player': p.name },
+            p.id === me.playerId ? `${p.name} (you)` : p.name)))),
+      ],
+      foot: [
+        // Feature F: names can change only while the room is in the lobby.
+        lobby && bigButton('Change name', { 'data-action': 'change-name' }, 'secondary', () => { renaming = true; renderRename(); }),
+        h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'leave', onclick: () => void leave() }, 'Leave room'),
+      ],
+    }));
   }
 
-  async function backToJoin(message: string, keep?: { code?: string; name?: string }) {
+  /**
+   * Change name (feature F, E-PhoneLobby): the Players card makes way for a "New name" field with the Join screen's
+   * look and errors ("Sam is taken. Try Sam2?" + Use Sam2). Save is pinned at the bottom, Cancel under it.
+   */
+  function renderRename() {
+    if (!seat) return;
+    const me = seat;
+    const top = seatTop(state, me);
+    const input = h('input', {
+      class: 'ph-input name-input', id: 'new-name', name: 'new-name', type: 'text', autocomplete: 'off', autocapitalize: 'words',
+      autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: CONFIG.maxNameLength, value: me.name, 'aria-describedby': 'rename-msg',
+    });
+    const msg = h('div', { class: 'ph-msg name-msg', id: 'rename-msg', 'data-message': 'rename' });
+    msg.hidden = true;
+    const save = bigButton('Save', { 'data-action': 'save-name' });
+    const cancel = bigButton('Cancel', { 'data-action': 'cancel-rename' }, 'secondary', () => { renaming = false; renderSeat(); });
+    let bad: string | null = null; // the name that was taken
+    let busy = false;
+
+    const paint = () => {
+      if (busy) return;
+      const nm = input.value.trim();
+      const reason = nm === '' ? 'Add your name' : bad !== null && nameKey(nm) === nameKey(bad) ? 'Pick another name' : '';
+      save.disabled = reason !== '';
+      save.textContent = reason || 'Save';
+    };
+    const say = (text: string | null, suggestion?: string) => {
+      msg.replaceChildren();
+      msg.hidden = !text;
+      if (!text) return;
+      msg.append(errorLine(text, {}, suggestion ? h('button', {
+        class: 'ph-suggest', type: 'button', 'data-action': 'use-suggestion',
+        onclick: () => { input.value = suggestion; bad = null; say(null); paint(); input.focus(); },
+      }, `Use ${suggestion}`) : null));
+    };
+    input.addEventListener('input', () => {
+      if (bad !== null && nameKey(input.value) !== nameKey(bad)) { bad = null; say(null); }
+      paint();
+    });
+
+    const submit = async () => {
+      if (busy || save.disabled || !seat) return;
+      busy = true; save.disabled = true; save.textContent = 'Saving…';
+      try {
+        const r = await renameSeat(backend, kv, seat, input.value);
+        if (stopped || !renaming) return;
+        busy = false;
+        if (r.ok) { renaming = false; renderSeat(); return; }
+        if (r.reason === 'no-seat') { renaming = false; void gone('check'); return; }
+        if (r.reason === 'not-lobby') { renaming = false; renderSeat(); return; } // the game started meanwhile
+        if (r.reason === 'taken') {
+          bad = input.value;
+          const clean = input.value.trim().replace(/\s+/g, ' ');
+          const next = suggestName(clean);
+          say(`${clean} is taken. Try ${next}?`, next);
+        } else say(r.message);
+      } catch {
+        busy = false;
+        say('Could not reach the game. Check your connection and try again.');
+      }
+      paint();
+    };
+    save.addEventListener('click', () => void submit());
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void submit(); } });
+
+    show(root, phoneScreen('lobby', {
+      attrs: { 'data-state': 'renaming' },
+      head: top.head,
+      body: [
+        top.hero,
+        top.game,
+        h('section', { class: 'ph-rename', 'aria-label': 'Change name' },
+          h('label', { class: 'ph-field-label', for: 'new-name' }, 'New name'),
+          input, msg),
+      ],
+      foot: [save, cancel],
+    }));
+    paint();
+    input.focus();
+  }
+
+  // ------------------------------------------------------------------ the room is gone, or you were removed
+  function renderEnded(kind: 'ended' | 'kicked', code: string, name: string) {
+    show(root, phoneScreen('ended', {
+      attrs: { 'data-page': 'ended', 'data-ended': kind },
+      head: [topRow(brandMark(), '')],
+      body: [kind === 'ended'
+        ? heroMessage(icon('ended', 88, 'ic-muted'), 'The host ended the game', `Room ${code} is closed. Thanks for playing!`)
+        : heroMessage(icon('ended', 88, 'ic-muted'), 'The host removed you from the room', 'You can join again with a different name.')],
+      foot: bigButton('Join another game', { 'data-action': 'join-another' }, 'primary',
+        () => renderJoin(kind === 'kicked' ? { prefill: { code, name: '' } } : {})),
+    }));
+  }
+
+  async function gone(kind: 'ended' | 'kicked' | 'check') {
+    if (!seat) return;
+    const { code, name, roomId } = seat;
+    let k = kind;
+    if (k === 'check') k = (await backend.getRoom(roomId).catch(() => undefined)) === null ? 'ended' : 'kicked';
     await endSession();
     leaveSeat(kv);
-    if (!stopped) renderJoin(message, keep);
+    if (!stopped) renderEnded(k, code, name);
   }
 
   async function leave() {
     const keep = seat ? { code: seat.code } : undefined;
-    await backToJoin('', keep);
+    await endSession();
+    leaveSeat(kv);
+    if (!stopped) renderJoin({ prefill: keep });
   }
 
+  // ------------------------------------------------------------------ reconnecting
+  function paintCover() {
+    if (!seat) return;
+    const me = state?.players.find((p) => p.id === seat!.playerId);
+    const stat = !me ? '' : state!.room.mode === 'timeline' ? `${me.timeline.length}/${normalizeSettings(state!.room.settings).targetCards} cards` : `${me.score} pts`;
+    cover.replaceChildren(phoneScreen('reconnecting', {
+      head: [topRow(youChip(seat.name, stat), `ROOM ${seat.code}`)],
+      body: [heroMessage(wave('phone', 'idle'), 'Reconnecting…', 'Your seat and score are saved. Keep this page open and it will catch up on its own.')],
+      foot: [
+        h('div', { class: 'ph-field-hint center' }, 'Still stuck after a few seconds?'),
+        bigButton('Reload and rejoin', { 'data-action': 'reload' }, 'secondary', () => (deps.reload ?? (() => location.reload()))()),
+      ],
+    }));
+  }
+  function onConnection(ok: boolean) {
+    clearTimeout(downTimer);
+    if (ok) {
+      if (!cover.hidden) {
+        cover.hidden = true;
+        if (inGame(state)) void games?.[state!.room.mode as GameMode]?.refresh();
+      }
+      return;
+    }
+    downTimer = setTimeout(() => { if (!stopped && seat) { paintCover(); cover.hidden = false; } }, CONFIG.net.reconnectingAfterSeconds * 1000);
+  }
+
+  // ------------------------------------------------------------------ room updates
   function onState(next: PublicRoomState) {
     if (stopped || !seat) return;
-    // The host removed this player: the seat is gone.
+    // This seat is gone: the host removed the player, or ended the game (then the room is gone too).
     if (state && state.players.some((p) => p.id === seat!.playerId) && !next.players.some((p) => p.id === seat!.playerId)) {
-      void backToJoin('The host removed you from the room. You can join again with another name.', { code: seat.code, name: seat.name });
+      void gone('check');
       return;
     }
     state = next;
+    if (inGame(next)) renaming = false; // a started game closes the Change name form
     games?.closest_year.onPublic(next);
     games?.timeline.onPublic(next);
     if (!inGame(next) || !games) renderSeat(); // in a game, the game's own screens draw themselves
@@ -140,14 +397,16 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     seat = found;
     renderSeat();
     session = await startPhoneSession(backend, found);
+    unconn = session.onConnection?.(onConnection) ?? null;
+    const onLeave = () => void leave();
     games = {
-      closest_year: createPhoneGame(root, { phone: session, seat: found }),
-      timeline: createPhoneTimeline(root, { phone: session, seat: found }),
+      closest_year: createPhoneGame(root, { phone: session, seat: found, onLeave }),
+      timeline: createPhoneTimeline(root, { phone: session, seat: found, onLeave }),
     };
     try {
-      unwatch = await watchRoom(backend, found.roomId, onState);
+      unwatch = await watchRoom(backend, found.roomId, onState, { onGone: () => void gone('ended') });
     } catch {
-      await backToJoin('That room has ended.', { code: found.code });
+      await gone('ended');
     }
   }
 
@@ -155,18 +414,27 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     if (document.visibilityState !== 'visible' || !seat) return;
     if (inGame(state)) void games?.[state!.room.mode as GameMode]?.refresh();
     void backend.getMyState(seat.seatToken).then((m) => {
-      if (!m && seat && !stopped) void backToJoin('You are no longer in that room.', { code: seat.code, name: seat.name });
+      if (!m && seat && !stopped) void gone('check');
     }).catch(() => undefined);
   };
   document.addEventListener('visibilitychange', onVisible);
 
-  // Start: put a remembered seat straight back, otherwise show the join form.
-  show(root, h('main', { class: 'screen phone center' }, h('p', { class: 'lead' }, 'Loading…')));
+  // Start: put a remembered seat straight back (or ask first, on a fresh visit), otherwise show the join form.
+  show(root, h('main', { class: 'screen phone ph center' }, h('p', { class: 'ph-text' }, 'Loading…')));
   try {
-    const resumed = await resumeSeat(backend, kv, deps.initialCode);
-    if (resumed) await enter(resumed.seat); else renderJoin();
+    const remembered = kv.getItem(SEAT_KEY);
+    const resumed = await resumeSeat(backend, kv, cleanRoomCode(deps.initialCode));
+    if (resumed && deps.confirmRejoin) renderRejoin(resumed.seat);
+    else if (resumed) await enter(resumed.seat);
+    else if (remembered && !kv.getItem(SEAT_KEY)) {
+      // The seat this phone remembered is gone: that game has ended.
+      let old: { code?: string; name?: string } = {};
+      try { old = JSON.parse(remembered) as typeof old; } catch { /* ignore */ }
+      if (!deps.initialCode || cleanRoomCode(deps.initialCode) === old.code) renderJoin({ codeError: 'That game has ended. Check the code on the host’s screen.', prefill: { code: old.code, name: old.name } });
+      else renderJoin();
+    } else renderJoin();
   } catch {
-    renderJoin('Could not reach the game. Check your connection and try again.');
+    renderJoin({ nameError: 'Could not reach the game. Check your connection and try again.' });
   }
 
   return {
@@ -174,6 +442,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       stopped = true;
       document.removeEventListener('visibilitychange', onVisible);
       await endSession();
+      cover.remove();
     },
   };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
+import { CONFIG } from '../logic';
 import { createFakeBackend } from '../net';
 import { memoryKV } from '../net';
 import { mountHost, type HostApp } from './host';
@@ -35,9 +36,9 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     await tick(); // the host page makes its game as soon as it opens
     return { root, app, backend, kv };
   }
-  async function startPhone(backend: ReturnType<typeof createFakeBackend>, kv = memoryKV(), code = '') {
+  async function startPhone(backend: ReturnType<typeof createFakeBackend>, kv = memoryKV(), code = '', confirmRejoin = false) {
     const root = newRoot();
-    const app = track(await mountPhone(root, { backend, kv, initialCode: code }));
+    const app = track(await mountPhone(root, { backend, kv, initialCode: code, confirmRejoin }));
     return { root, app, kv };
   }
   async function submitJoin(root: HTMLElement, code: string, name: string) {
@@ -78,11 +79,25 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     // A fourth phone cannot take a name that is in use, and is told so in plain words.
     const dup = await startPhone(backend, memoryKV(), code);
     await submitJoin(dup.root, code, 'Bo');
-    const msg = q(dup.root, '[data-message=join]')!;
+    const msg = q(dup.root, '[data-message=name]')!;
     expect(msg.hidden).toBe(false);
-    expect(msg.textContent).toMatch(/already taken/i);
+    expect(msg.textContent).toContain('Bo is taken. Try Bo2?');
+    expect(q(dup.root, '[data-action=join]')!.textContent).toBe('Pick another name'); // disabled, with the reason
+    expect((q(dup.root, '[data-action=join]') as HTMLButtonElement).disabled).toBe(true);
     expect(q(dup.root, '[data-state=waiting]')).toBeNull();
     expect(names(host.root)).toHaveLength(3);
+    // "Use Bo2" fills the suggestion in, and that name joins.
+    q(dup.root, '[data-action=use-suggestion]')!.click();
+    expect(q<HTMLInputElement>(dup.root, '#name')!.value).toBe('Bo2');
+    expect(q(dup.root, '[data-message=name]')!.hidden).toBe(true);
+    q<HTMLFormElement>(dup.root, 'form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await tick();
+    expect(q(dup.root, '[data-state=waiting]')).not.toBeNull();
+    await tick();
+    expect(names(host.root).sort()).toEqual(['Ann', 'Bo', 'Bo2', 'Cy']);
+    await dup.app.stop();
+    await tick();
+    expect(names(host.root).filter((n) => n === 'Bo')).toHaveLength(1);
 
     // Refresh phone "Bo": stop the page, mount again with the same browser storage. Same seat, no new player.
     const bo = phones[1];
@@ -92,7 +107,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(reopened.root, '[data-you]')!.getAttribute('data-you')).toBe('Bo');
     expect(q(reopened.root, '[data-state=waiting]')).not.toBeNull();
     expect(q(reopened.root, '#name')).toBeNull(); // no join form: it went straight back to its seat
-    expect(names(host.root).sort()).toEqual(['Ann', 'Bo', 'Cy']);
+    expect(names(host.root).sort()).toEqual(['Ann', 'Bo', 'Bo2', 'Cy']); // Bo2 closed the page: still listed, as away
   });
 
   it('a refreshed host page starts a brand new game; nothing about the old one is remembered', async () => {
@@ -175,6 +190,11 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
   it('changes the win target in Timeline mode and stays inside the allowed range', async () => {
     const { root } = await startHost();
     await tick();
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true'); // the default, shown first
+    expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');
+    expect(q(root, '[data-setting=targetCards]')).toBeNull();
+    q(root, '[data-mode=timeline]')!.click();
+    await tick();
     const read = () => Number(q(root, '[data-setting=targetCards] .stepper-value')!.textContent);
     const before = read();
     q(root, '[data-setting=targetCards] [aria-label^="More"]')!.click();
@@ -185,7 +205,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(read()).toBeLessThanOrEqual(20);
   });
 
-  it('player rows keep the name whole on one line: avatar initial, name element with a title, kick button', async () => {
+  it('player chips keep the name whole on one line: name element with a title; Kick a player shows a remove button', async () => {
     const backend = createFakeBackend();
     const host = await startHost(backend);
     await tick();
@@ -196,8 +216,10 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const row = q(host.root, '[data-player=Annabelle]')!;
     expect(q(row, '.player-name')!.textContent).toBe('Annabelle');
     expect(q(row, '.player-name')!.getAttribute('title')).toBe('Annabelle');
-    expect(q(row, '.avatar')!.textContent).toBe('A');
-    expect(q(row, '[data-action=kick]')).not.toBeNull();
+    expect(q(row, '[data-action=kick]')).toBeNull(); // hidden until the host asks to kick
+    q(host.root, '[data-action=kick-mode]')!.click();
+    await tick();
+    expect(q(host.root, '[data-player=Annabelle] [data-action=kick]')).not.toBeNull();
   });
 
   it('kicks a player with a two-tap confirm; their phone returns to the join form and the name is free', async () => {
@@ -212,6 +234,8 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     await tick();
 
     const kickBtn = () => q(host.root, '[data-player=Bo] [data-action=kick]')!;
+    q(host.root, '[data-action=kick-mode]')!.click();
+    await tick();
     kickBtn().click(); // first tap only arms it
     await tick();
     expect(names(host.root)).toContain('Bo');
@@ -219,8 +243,12 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     kickBtn().click();
     await tick();
     expect(names(host.root)).toEqual(['Ann']);
+    await tick();
+    expect(q(bo.root, '[data-ended=kicked]')).not.toBeNull();
+    expect(bo.root.textContent).toMatch(/host removed you/i);
+    q(bo.root, '[data-action=join-another]')!.click(); // back to the join form, code filled in
     expect(q(bo.root, '#name')).not.toBeNull();
-    expect(q(bo.root, '[data-message=join]')!.textContent).toMatch(/removed/i);
+    expect(q<HTMLInputElement>(bo.root, '#code')!.value).toBe(code);
 
     const again = await startPhone(backend, memoryKV(), code);
     await submitJoin(again.root, code, 'Bo');
@@ -253,8 +281,149 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const backend = createFakeBackend();
     const p = await startPhone(backend);
     await submitJoin(p.root, 'AB', 'Zed');
-    expect(q(p.root, '[data-message=join]')!.textContent).toMatch(/4 letters/);
+    // A short code cannot be sent: the button says why.
+    q(p.root, '#code')!.dispatchEvent(new Event('input'));
+    expect(q(p.root, '[data-action=join]')!.textContent).toBe('Enter the room code');
+    expect((q(p.root, '[data-action=join]') as HTMLButtonElement).disabled).toBe(true);
     await submitJoin(p.root, 'ZZZZ', 'Zed');
-    expect(q(p.root, '[data-message=join]')!.textContent).toMatch(/can't find that room/i);
+    const msg = q(p.root, '[data-message=code]')!;
+    expect(msg.hidden).toBe(false);
+    expect(msg.textContent).toBe('No game uses ZZZZ. Check the code on the host’s screen.');
+    expect(p.root.querySelectorAll('.code-box.bad').length).toBe(4);
+    expect(q(p.root, '[data-action=join]')!.textContent).toBe('Fix the room code');
+    // Typing a different code clears the error.
+    q<HTMLInputElement>(p.root, '#code')!.value = 'ZZZY';
+    q(p.root, '#code')!.dispatchEvent(new Event('input'));
+    expect(q(p.root, '[data-message=code]')!.hidden).toBe(true);
+    expect(q(p.root, '[data-action=join]')!.textContent).toBe('Join game');
+  });
+
+  it('a fresh visit asks "Welcome back" before taking the remembered seat; "Not you?" goes to the join form', async () => {
+    const backend = createFakeBackend();
+    const host = await startHost(backend);
+    const code = roomCode(host.root);
+    const kv = memoryKV();
+    const first = await startPhone(backend, kv, code);
+    await submitJoin(first.root, code, 'Bo');
+    await first.app.stop();
+    const again = await startPhone(backend, kv, code, true);
+    await tick();
+    expect(again.root.textContent).toContain('Welcome back, Bo');
+    q(again.root, '[data-action=rejoin]')!.click();
+    await tick();
+    expect(q(again.root, '[data-you]')!.getAttribute('data-you')).toBe('Bo');
+    await again.app.stop();
+    const third = await startPhone(backend, kv, code, true);
+    await tick();
+    q(third.root, '[data-action=not-me]')!.click();
+    expect(q(third.root, '#name')).not.toBeNull();
+    expect(q<HTMLInputElement>(third.root, '#code')!.value).toBe(code);
+  });
+
+  it('the host ends the room: phones show "The host ended the game"', async () => {
+    const backend = createFakeBackend();
+    const host = await startHost(backend);
+    const code = roomCode(host.root);
+    const p = await startPhone(backend, memoryKV(), code);
+    await submitJoin(p.root, code, 'Ann');
+    const creds = backend.hostCredsFor(code);
+    await backend.hostDeleteRoom(creds.roomId, creds.hostToken);
+    await tick();
+    expect(q(p.root, '[data-ended=ended]')).not.toBeNull();
+    expect(p.root.textContent).toContain(`Room ${code} is closed`);
+    q(p.root, '[data-action=join-another]')!.click();
+    expect(q(p.root, '#code')).not.toBeNull();
+  });
+
+  it('a dropped connection shows "Reconnecting…" after a moment, and it goes away when the line is back', async () => {
+    const before = { ...CONFIG.net };
+    CONFIG.net.reconnectingAfterSeconds = 0.03;
+    CONFIG.net.offlineProbeSeconds = 0.02;
+    try {
+      const backend = createFakeBackend();
+      const host = await startHost(backend);
+      const code = roomCode(host.root);
+      let down = false;
+      const ping = backend.seatPing.bind(backend);
+      backend.seatPing = (t, c) => (down ? Promise.reject(new Error('offline')) : ping(t, c));
+      const p = await startPhone(backend, memoryKV(), code);
+      await submitJoin(p.root, code, 'Ann');
+      const cover = () => document.querySelector<HTMLElement>('[data-reconnecting]')!;
+      down = true;
+      window.dispatchEvent(new Event('offline'));
+      await new Promise((r) => setTimeout(r, 80));
+      expect(cover().hidden).toBe(false);
+      expect(cover().textContent).toContain('Reconnecting…');
+      expect(cover().querySelector('[data-action=reload]')).not.toBeNull();
+      down = false;
+      await new Promise((r) => setTimeout(r, 80)); // the next probe gets through
+      expect(cover().hidden).toBe(true);
+    } finally {
+      Object.assign(CONFIG.net, before);
+    }
+  });
+
+  it('Change name in the lobby: taken names get a suggestion, the host list updates live, a refresh keeps the new name', async () => {
+    const backend = createFakeBackend();
+    const host = await startHost(backend);
+    const code = roomCode(host.root);
+    const kv = memoryKV();
+    const sam = await startPhone(backend, kv, code);
+    await submitJoin(sam.root, code, 'Sam');
+    const ana = await startPhone(backend, memoryKV(), code);
+    await submitJoin(ana.root, code, 'Ana');
+    await tick();
+    expect(names(host.root).sort()).toEqual(['Ana', 'Sam']);
+
+    // Cancel leaves everything as it was.
+    q(sam.root, '[data-action=change-name]')!.click();
+    expect(q(sam.root, '[data-state=renaming]')).not.toBeNull();
+    expect(q<HTMLInputElement>(sam.root, '#new-name')!.value).toBe('Sam');
+    expect(q(sam.root, '.ph-players')).toBeNull(); // the form takes the Players card's place
+    q(sam.root, '[data-action=cancel-rename]')!.click();
+    expect(q(sam.root, '[data-state=waiting]')).not.toBeNull();
+
+    // A name in use: the Join screen's error and suggestion.
+    q(sam.root, '[data-action=change-name]')!.click();
+    const input = q<HTMLInputElement>(sam.root, '#new-name')!;
+    input.value = 'ana';
+    input.dispatchEvent(new Event('input'));
+    q(sam.root, '[data-action=save-name]')!.click();
+    await tick();
+    const msg = q(sam.root, '[data-message=rename]')!;
+    expect(msg.hidden).toBe(false);
+    expect(msg.textContent).toContain('ana is taken. Try ana2?');
+    expect(q(sam.root, '[data-action=save-name]')!.textContent).toBe('Pick another name');
+    // A player joining while the form is open does not wipe what is typed.
+    const cy = await startPhone(backend, memoryKV(), code);
+    await submitJoin(cy.root, code, 'Cy');
+    await tick();
+    expect(q(sam.root, '#new-name')).toBe(input);
+    q(sam.root, '[data-action=use-suggestion]')!.click();
+    expect(input.value).toBe('ana2');
+    q(sam.root, '[data-action=save-name]')!.click();
+    await tick();
+
+    // Saved: the phone says hello with the new name, the host's grid has it without a refresh.
+    expect(q(sam.root, '[data-state=waiting]')).not.toBeNull();
+    expect(q(sam.root, '.ph-title')!.textContent).toBe('You’re in, ana2');
+    expect(q(sam.root, '.ph-name-chip.you')!.textContent).toBe('ana2 (you)');
+    await tick();
+    expect(names(host.root).sort()).toEqual(['Ana', 'Cy', 'ana2']);
+    expect(JSON.parse(kv.getItem('jukebox.seat')!).name).toBe('ana2');
+
+    // A refresh keeps the new name; the old one is free for someone new.
+    await sam.app.stop();
+    const again = await startPhone(backend, kv, code);
+    await tick();
+    expect(q(again.root, '.ph-title')!.textContent).toBe('You’re in, ana2');
+    const late = await startPhone(backend, memoryKV(), code);
+    await submitJoin(late.root, code, 'Sam');
+    expect(q(late.root, '[data-state=waiting]')).not.toBeNull();
+
+    // Once the game starts there is no Change name.
+    q(host.root, '[data-action=start]')!.click();
+    await tick(30);
+    expect(q(again.root, '[data-action=change-name]')).toBeNull();
   });
 });

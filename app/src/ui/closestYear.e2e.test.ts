@@ -102,7 +102,7 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
     await until(() => q(hostRoot, '[data-stage=reveal]') !== null, 'host reveal');
     const year = Number(q(hostRoot, '[data-answer-year]')!.getAttribute('data-answer-year'));
     expect(POOL.map((s) => s.year)).toContain(year);
-    // One list only: the leaderboard (3 players, so all 3 rows). The old two lists are gone.
+    // One list only: the full leaderboard (3 players, so all 3 rows).
     expect(q(hostRoot, '[data-leaderboard]')!.getAttribute('data-leaderboard')).toBe('3');
     expect(hostRoot.querySelectorAll('.lb-row').length).toBe(3);
     expect(q(hostRoot, '[data-scoreboard]')).toBeNull();
@@ -116,24 +116,26 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
       expect(q(p, '[data-answer-artist]')!.textContent).toContain(song.artists[0]);
     }
 
-    // Borderline artist control: reject, then count, one player's typed guess.
-    // The check panel is always open (no toggle to press), and the Next button sits in the answer box at the top.
-    expect(q(hostRoot, '.artist-checks')).not.toBeNull();
+    // One table: every player's year guess with its result, the artist guess, round points and total.
+    // The Next button sits at the bottom right of the reveal.
     expect(hostRoot.querySelector('details')).toBeNull();
-    expect(q(hostRoot, '.reveal-card [data-action=next]')).not.toBeNull();
-    // The host's check panel lists every player's year guess too, and has no override control for the year.
+    expect(q(hostRoot, '[data-stage=reveal] .stage-foot [data-action=next]')).not.toBeNull();
     ['Ana', 'Ben', 'Cy'].forEach((n, i) => {
-      expect(q(hostRoot, `.reveal-row[data-player=${n}] [data-year-guess]`)!.getAttribute('data-year-guess')).toBe(String(1989 + i));
+      expect(q(hostRoot, `.lb-row[data-player=${n}] [data-year-guess]`)!.getAttribute('data-year-guess')).toBe(String(1989 + i));
+      expect(q(hostRoot, `.lb-row[data-player=${n}] [data-mark=year]`)).not.toBeNull();
     });
-    expect(hostRoot.querySelectorAll('.reveal-row [data-override]').length).toBe(3 * 2); // Count it / Reject for each typed artist, nothing for years
-    const row = q(hostRoot, '.reveal-row[data-player=Cy]')!;
-    const before = Number(row.getAttribute('data-total'));
-    q(row, '[data-override=true]')!.click();
-    await until(() => Number(q(hostRoot, '.reveal-row[data-player=Cy]')!.getAttribute('data-total')) === before + 2, 'override counted (+2)');
-    await until(() => Number(q(hostRoot, '.lb-row[data-player=Cy]')!.getAttribute('data-total')) >= before + 2, 'leaderboard total follows the override');
-    expect(q(hostRoot, '.lb-row[data-player=Cy] [data-mark=artist]')!.getAttribute('data-ok')).toBe('true');
-    expect(q(hostRoot, '.artist-checks .reveal-row[data-player=Cy]'), 'the check panel stays after a redraw').not.toBeNull();
-    q(hostRoot, '.reveal-row[data-player=Cy] [data-override=auto]')?.click();
+    // Every typed artist guess has the host's override: Count it / Reject (Auto appears once overridden). Nothing for years.
+    expect(hostRoot.querySelectorAll('.lb-row [data-override]').length).toBe(3 * 2);
+    expect(q(hostRoot, '.lb-row [data-mark=year] [data-override]')).toBeNull();
+    const row = () => q(hostRoot, '.lb-row[data-player=Cy]')!;
+    const before = Number(row().getAttribute('data-total'));
+    const roundBefore = Number(row().getAttribute('data-round'));
+    q(row(), '[data-override=true]')!.click();
+    await until(() => Number(row().getAttribute('data-round')) === roundBefore + 2, 'override counted (+2)');
+    await until(() => Number(row().getAttribute('data-total')) >= before + 2, 'total follows the override');
+    expect(q(row(), '[data-mark=artist]')!.getAttribute('data-ok')).toBe('true');
+    expect(q(row(), '[data-override=true]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(row(), '[data-override=auto]'), 'Auto hands it back to the matcher').not.toBeNull();
     await wait(30);
     await until(() => q(phones[2], '[data-points]')?.getAttribute('data-points') === String(before + 2), 'phone sees the override');
 

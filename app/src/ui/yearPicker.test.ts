@@ -95,4 +95,23 @@ describe('year picker component', () => {
     vi.advanceTimersByTime(5000);
     expect(p.value()).toBe(v);
   });
+
+  it('stays dim until touched; a saved answer starts lit; decade buttons light only once touched', () => {
+    const p = createYearPicker({ range: RANGE });
+    expect(p.touched()).toBe(false);
+    expect(p.el.querySelector('.year-readout')!.classList.contains('untouched')).toBe(true);
+    expect(p.el.querySelector('.decade-chip.on')).toBeNull();
+    p.el.querySelector<HTMLButtonElement>('[data-chip="80s"]')!.click();
+    expect(p.touched()).toBe(true);
+    expect(p.el.querySelector('.year-readout')!.classList.contains('untouched')).toBe(false);
+    expect(p.el.querySelector('.decade-chip.on')!.getAttribute('data-chip')).toBe('80s');
+    expect(createYearPicker({ range: RANGE, initial: 1999, touched: true }).touched()).toBe(true);
+  });
+
+  it('a first touch that lands on the same year still counts as an answer', () => {
+    const seen: number[] = [];
+    const p = createYearPicker({ range: RANGE, initial: 1985, onChange: (y) => seen.push(y) });
+    p.el.querySelector<HTMLButtonElement>('[data-chip="80s"]')!.click(); // the 80s jump lands on 1985
+    expect(seen).toEqual([1985]);
+  });
 });

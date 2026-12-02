@@ -1,8 +1,16 @@
-import { CONFIG, ordinal, rankOf, yearRangeOf, type RevealRow } from '../logic';
-import { phoneView, sendAnswer, winnerOf, type PhoneView } from '../game';
+import { CONFIG, isPaused, normalizeSettings, ordinal, placeChange, rankOf, timeLeftMs, yearRangeOf } from '../logic';
+import { ClosestYearGame, phoneView, sendAnswer, type ClosestYearReveal, type PhoneView } from '../game';
 import type { MyState, PhoneSession, PlayerRow, PublicRoomState, StoredSeat } from '../net';
 import { h, show } from './dom';
-import { answerBlock, artistNoteLine, type RevealedSong } from './answerBlock';
+import { yearResult } from './kit';
+import {
+  artistInput, bigButton, card, errorLine, paintLockProgress, phoneScreen, placeMove, resultRow, songCard, youSaid,
+  type PhoneTimer,
+} from './phoneKit';
+import {
+  changeAnswerFoot, closeWithin, countingScreen, gameOverScreen, hostReady, liveHead, lockedScreen, quietHead, roundTimer, suddenNote, syncTiming,
+  timesUpScreen, waitingScreen, watchScreen, type Ctx,
+} from './phoneShared';
 import { createYearPicker, type YearPicker } from './yearPicker';
 
 export interface PhoneGameDeps {
@@ -10,6 +18,8 @@ export interface PhoneGameDeps {
   seat: StoredSeat;
   /** Wall clock in ms (injected so tests control the countdown). */
   now?: () => number;
+  /** "Leave game" on the game-over screen. */
+  onLeave?: () => void;
 }
 export interface PhoneGame {
   /** Feed every public room update here; the phone re-reads its own state only when the round or room changes. */
@@ -19,11 +29,10 @@ export interface PhoneGame {
   stop(): void;
 }
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-
 /**
- * The Closest Year screens on a phone: waiting, the answer screen (year picker + artist box + Lock In), locked in,
- * and the result. It redraws only when the stage or round changes, so typing and dragging are never interrupted.
+ * The Closest Year screens on a phone (mockups D-PhoneYear, E-PhoneLockedYear, E-PhoneResultYear,
+ * F-PhoneResultArtistOnly, F-PhoneTimesUp, F-PhoneSuddenDeathPlay/Watch, E-PhoneGameOver). It redraws only when the
+ * stage or round changes, so typing and dragging are never interrupted.
  */
 export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGame {
   const { phone, seat } = deps;
@@ -37,13 +46,22 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   let drawn = '';
   let lastYear: number | null = null; // this player's last guess, so the next round starts where they left off
   let picker: YearPicker | null = null;
+  let timer: PhoneTimer | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let cutoffTimer: ReturnType<typeof setTimeout> | undefined;
-  let tick: ReturnType<typeof setInterval> | undefined;
-  let draft: { roundId: string; year: number; artist: string } | null = null;
-  let localLock: { roundId: string; year: number; artist: string } | null = null;
+  let draft: { roundId: string; year: number | null; artist: string } | null = null;
+  // The game just ended: the last round's result shows first, until "See final standings" is tapped.
+  let finalSeen = '';
+  let localLock: { roundId: string; year: number | null; artist: string } | null = null;
+  // Re-arms the answer screen's time-up cut-off after a pause or resume moved the end of the round.
+  let rearm: (() => void) | null = null;
 
-  const clearTimers = () => { clearTimeout(saveTimer); clearTimeout(cutoffTimer); clearInterval(tick); tick = undefined; picker?.destroy(); picker = null; };
+  const clearTimers = () => {
+    clearTimeout(saveTimer); clearTimeout(cutoffTimer); rearm = null;
+    timer?.stop(); timer = null;
+    picker?.destroy(); picker = null;
+  };
+  const ctx = (state: MyState): Ctx => ({ mode: 'closest_year', seat, my: state, pub, now, liveRound: () => my?.round });
 
   // ------------------------------------------------------------------ data
   async function refresh() {
@@ -53,6 +71,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     if (!next) { retryLater(); return; } // never stay on an old screen because one read failed
     my = next;
     draw();
+    rearm?.(); // the fresh read may carry a new end time (a pause or resume whose event was missed)
   }
 
   /** A read failed: forget what we last drew so the same room state is handled again shortly. */
@@ -67,6 +86,15 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     if (s.room.mode !== 'closest_year' || s.room.status === 'lobby') { lastKey = ''; drawn = ''; my = null; clearTimers(); return; }
     const key = `${s.room.status}|${s.room.game_no}|${s.room.mode}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.players.find((p) => p.id === seat.playerId)?.score ?? ''}`; // my score changes when the host overrides an artist
     if (key !== lastKey) { lastKey = key; void refresh(); }
+    if (syncTiming(my?.round, s.round)) rearm?.(); // the host paused or resumed: the timer follows on its own
+    paintProgress();
+  }
+
+  /** The "N of M locked in" line on the locked screen follows every lock-in. */
+  function paintProgress() {
+    if (!pub || !root.querySelector('[data-lock-progress]')) return;
+    const p = ClosestYearGame.progress({ room: pub.room, players: pub.players, locked_player_ids: pub.locked ?? [] });
+    paintLockProgress(root, p.locked, p.expected);
   }
 
   // ------------------------------------------------------------------ sending
@@ -81,86 +109,79 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   };
 
   // ------------------------------------------------------------------ screens
-  const header = (view: PhoneView, extra?: Node | null) => h('div', { class: 'phone-head' },
-    h('span', { class: 'you-small', 'data-you': seat.name }, seat.name),
-    extra,
-    h('span', { class: 'score-chip', 'data-score': String(view.score) }, plural(view.score, 'pt')),
-  );
-
-  function secondsLeft(): number | null {
-    const ends = my?.round?.ends_at;
-    return ends ? Math.max(0, Math.ceil((Date.parse(ends) - now()) / 1000)) : null;
-  }
-  function countdownEl() {
-    const el = h('span', { class: 'countdown', 'data-countdown': '' });
-    const paint = () => { const s = secondsLeft(); el.textContent = s === null ? '' : `${s}s`; el.classList.toggle('low', s !== null && s <= 10); };
-    paint();
-    clearInterval(tick);
-    tick = setInterval(paint, 500);
-    return el;
+  function lockedScreenFor(state: MyState, year: number | null, artist: string) {
+    const c = ctx(state);
+    timer = roundTimer(c);
+    const sudden = state.round?.kind === 'sudden_death';
+    const roundId = state.round!.id;
+    const node = lockedScreen(c, timer, [
+      { label: 'Year', value: year === null ? '' : String(year), big: true, attrs: { 'data-locked-year': String(year ?? '') } },
+      ...(sudden ? [] : [{ label: 'Artist', value: artist.trim() }]),
+    ], changeAnswerFoot(() => changeAnswer(roundId, year, sudden ? '' : artist)));
+    return node;
   }
 
-  function screen(stage: string, ...kids: Array<Node | null | false>) {
-    return h('main', { class: 'screen phone game', 'data-stage': stage }, ...kids);
+  /**
+   * Change answer (feature A): take the lock back and reopen the answer screen with the same year and artist, the
+   * timer still running. If the round closed meanwhile, the normal locked / results flow carries on.
+   */
+  async function changeAnswer(roundId: string, year: number | null, artist: string): Promise<'ok' | 'closed' | 'failed'> {
+    let r;
+    try { r = await phone.unlock(roundId); } catch { return 'failed'; }
+    if (stopped) return 'ok';
+    if (!r.ok) {
+      if (r.reason !== 'round-closed') return 'failed';
+      void refresh();
+      return 'closed';
+    }
+    localLock = null;
+    if (my && my.round?.id === roundId) {
+      const base = my.answer ?? { round_id: roundId, player_id: seat.playerId, slot: null, artist_override: null };
+      my = { ...my, answer: { ...base, year, artist_guess: artist, locked: false } };
+    }
+    drawn = ''; draw();
+    void refresh();
+    return 'ok';
   }
 
-  function waitingScreen(view: PhoneView) {
-    return screen('waiting',
-      header(view),
-      h('div', { class: 'big-message' },
-        h('p', { class: 'lead' }, 'Get ready for the next song…'),
-        h('p', { class: 'hint' }, 'Listen to the big screen.')),
-    );
-  }
-
-  function watchingScreen(view: PhoneView) {
-    return screen('watching', header(view), h('div', { class: 'big-message' },
-      h('p', { class: 'lead' }, 'Sudden death!'),
-      h('p', { class: 'hint' }, 'Only the tied players guess this one. Watch the big screen.')));
-  }
-
-  function lockedScreen(view: PhoneView, year: number | null, artist: string, timeUp: boolean) {
-    return screen('locked',
-      header(view, timeUp ? null : countdownEl()),
-      h('div', { class: 'big-message' },
-        h('p', { class: 'locked-badge' }, timeUp ? 'Time is up' : 'Locked in ✓'),
-        h('p', { class: 'locked-year', 'data-locked-year': String(year ?? '') }, year === null ? 'No year' : String(year)),
-        artist && h('p', { class: 'locked-artist' }, `Artist: ${artist}`),
-        h('p', { class: 'hint' }, timeUp ? 'Waiting for the results…' : 'Waiting for the others…')),
-    );
-  }
-
-  function answerScreen(view: PhoneView, state: MyState) {
+  /** D-PhoneYear (and F-PhoneSuddenDeathPlay): the year card, the artist card, and Lock in pinned at the bottom. */
+  function answerScreen(state: MyState) {
+    const c = ctx(state);
     const round = state.round!;
+    const sudden = round.kind === 'sudden_death';
     const range = yearRangeOf(state.room.settings);
     const roundId = round.id;
     const saved = state.answer;
-    const startAt = saved?.year ?? lastYear;
-    const startArtist = saved?.artist_guess ?? '';
-    draft = { roundId, year: 0, artist: startArtist };
+    const savedYear = saved?.year ?? null;
+    const startArtist = sudden ? '' : saved?.artist_guess ?? '';
+    draft = { roundId, year: savedYear ?? lastYear, artist: startArtist };
+
+    const lockBtn = bigButton('', { 'data-action': 'lock' });
+    const artist = sudden ? null : artistInput(startArtist);
+    const paintLock = () => {
+      if (lockBtn.dataset.busy) return;
+      const ready = !!picker?.touched();
+      lockBtn.disabled = !ready;
+      lockBtn.textContent = !ready ? 'Pick a year to lock in'
+        : sudden ? `Lock in ${picker!.value()}`
+        : `Lock in ${picker!.value()} · ${artist!.value.trim() || 'no artist'}`;
+    };
 
     picker = createYearPicker({
-      range, initial: startAt,
-      onChange: (y) => { draft!.year = y; lastYear = y; scheduleSave(); },
+      range, initial: savedYear ?? lastYear, touched: savedYear !== null || lastYear !== null, // a year carried over from the last guess is an answer
+      onChange: (y) => { draft!.year = y; lastYear = y; paintLock(); scheduleSave(); },
     });
-    draft.year = picker.value();
+    artist?.addEventListener('input', () => { draft!.artist = artist.value; paintLock(); scheduleSave(); });
 
-    const artist = h('input', {
-      class: 'field', id: 'artist', name: 'artist', type: 'text', autocomplete: 'off', autocapitalize: 'words',
-      autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: 100, value: startArtist,
-      placeholder: 'Artist (optional, +2 points)', 'aria-label': 'Artist, optional', 'data-role': 'artist',
-    });
-    artist.addEventListener('input', () => { draft!.artist = artist.value; scheduleSave(); });
-
-    const message = h('p', { class: 'notice', role: 'alert', 'data-message': 'answer' });
+    const message = errorLine('', { 'data-message': 'answer' });
     message.hidden = true;
-    const lockBtn = h('button', { class: 'btn primary huge', type: 'button', 'data-action': 'lock' }, 'Lock in');
+    paintLock();
 
     lockBtn.addEventListener('click', () => {
-      if (!draft) return;
-      const d = { ...draft, year: picker!.value(), artist: artist.value };
+      if (!draft || !picker?.touched()) return;
+      const d = { ...draft, year: picker.value(), artist: artist?.value ?? '' };
       draft = d;
-      lockBtn.disabled = true; lockBtn.textContent = 'Locking in…';
+      lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Locking in…';
       message.hidden = true;
       void (async () => {
         let r;
@@ -174,104 +195,107 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
         } else if (r && !r.ok && r.reason === 'round-closed') {
           void refresh();
         } else {
-          message.textContent = 'That did not go through. Check your connection and tap Lock in again.';
+          message.querySelector('.ph-error-text')!.textContent = 'That did not go through. Check your connection and tap Lock in again.';
           message.hidden = false;
-          lockBtn.disabled = false; lockBtn.textContent = 'Lock in';
+          delete lockBtn.dataset.busy;
+          paintLock();
         }
       })();
     });
 
     // Time is up: freeze the screen and send the latest pick at once (no waiting for the save pause), so a change in the
     // last moments still reaches the host before it closes the round (the host waits CONFIG.host.closeGraceMs).
-    const ends = round.ends_at ? Date.parse(round.ends_at) : null;
-    if (ends !== null) {
-      cutoffTimer = setTimeout(() => {
-        if (stopped || !draft || draft.roundId !== roundId) return;
-        picker?.disable(); artist.readOnly = true; artist.blur(); lockBtn.disabled = true; lockBtn.textContent = 'Time is up';
-        draft = { ...draft, year: picker!.value(), artist: artist.value };
-        lastYear = draft.year;
-        void save(false).catch(() => undefined);
-      }, Math.max(0, ends - now()));
-    }
+    // The shown year counts, including one carried over from the last round; only the neutral first-round start does not.
+    const cutoff = () => {
+      if (stopped || !draft || draft.roundId !== roundId || !picker) return;
+      picker.disable();
+      if (artist) { artist.readOnly = true; artist.blur(); }
+      lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Time is up';
+      draft = { ...draft, year: picker.touched() ? picker.value() : null, artist: artist?.value ?? '' };
+      if (draft.year !== null) lastYear = draft.year;
+      if (draft.year !== null || draft.artist.trim() !== '') void save(false).catch(() => undefined);
+    };
+    // Paused: no cut-off until the host resumes (rearm runs again then, with the new end time).
+    rearm = () => {
+      clearTimeout(cutoffTimer);
+      const live = my?.round?.id === roundId ? my.round : round;
+      const left = timeLeftMs(live, now());
+      if (left !== null && !isPaused(live)) cutoffTimer = setTimeout(cutoff, left);
+    };
+    rearm();
 
-    return screen('answer',
-      header(view, countdownEl()),
-      h('p', { class: 'label center-text' }, 'What year was this song released?'),
-      picker.el,
-      h('label', { class: 'label', for: 'artist' }, 'Who sings it?'),
-      artist,
-      message,
-      lockBtn,
-      h('p', { class: 'hint' }, 'Your pick is saved as you go. After you lock in it cannot be changed.'),
-    );
+    timer = roundTimer(c);
+    return phoneScreen('answer', {
+      head: liveHead(c, sudden ? 'Closest year wins' : 'Year + artist', timer),
+      body: [
+        card('Year', sudden ? 'closest wins' : `up to ${CONFIG.closestYear.pointsTable[0].points} pts`, picker.el),
+        artist
+          ? card('Artist', `+${CONFIG.artistBonus} pts`, artist, h('div', { class: 'ph-hint' }, 'Close spelling is fine.'))
+          : suddenNote(c),
+        message,
+      ],
+      foot: lockBtn,
+    });
   }
 
+  /** E-PhoneResultYear / F-PhoneResultArtistOnly. */
   function resultScreen(view: PhoneView, state: MyState) {
-    const reveal = state.round?.reveal as { song?: RevealedSong } | null;
-    const year = reveal?.song?.year;
-    const row: RevealRow | null = view.mine;
-    const lines: Node[] = [];
-    if (row && row.year !== null) {
-      lines.push(h('p', { class: 'result-line' }, `You said ${row.year}`, row.distance === 0 ? ' · spot on!' : ` · off by ${plural(row.distance ?? 0, 'year')}`));
-    } else {
-      lines.push(h('p', { class: 'result-line' }, 'You did not answer this one.'));
-    }
-    if (row && row.typed) {
-      lines.push(h('p', { class: 'result-line', 'data-artist-hit': String(row.artistHit) }, row.artistHit ? `Artist ✓ ${row.typed}` : `Artist ✗ ${row.typed}`));
-      const note = state.round?.kind === 'sudden_death' ? null : artistNoteLine(row.artistNote, row.artistHit);
-      if (note) lines.push(note);
-    }
+    const c = ctx(state);
+    const reveal = state.round?.reveal as ClosestYearReveal | null;
+    const row = view.mine;
     const sudden = state.round?.kind === 'sudden_death';
-    return screen('result',
-      header(view),
-      h('div', { class: 'big-message' },
-        year !== undefined && h('p', { class: 'label' }, 'The year was'),
-        year !== undefined && h('p', { class: 'locked-year', 'data-answer-year': String(year) }, String(year)),
-        answerBlock(reveal?.song),
-        ...lines,
-        sudden
-          ? h('p', { class: 'points' }, 'Sudden death: no points')
-          : h('p', { class: 'points', 'data-points': String(row?.total ?? 0) }, `+${plural(row?.total ?? 0, 'point')}`),
-        h('p', { class: 'hint' }, `Total: ${plural(view.score, 'point')}`),
-        ownRank(state),
-        view.over && finalLine(view, state)),
-    );
+    const played = reveal?.roundsPlayed ?? 0;
+    if (!row || (row.year === null && !row.typed.trim())) return timesUpScreen(c, played);
+
+    const yr = yearResult(row.year === null ? null : row.distance, closeWithin());
+    const yearRow = row.year === null
+      ? resultRow({ kind: 'none', label: 'Year', word: 'No year in time', points: '0', attrs: { 'data-mark': 'year' } })
+      : resultRow({
+        kind: yr, label: youSaid('Year', String(row.year)), word: yr === 'correct' ? 'Correct' : yr === 'close' ? 'Close' : 'Miss',
+        detail: row.distance === 0 ? 'exact year' : `off by ${row.distance}`,
+        points: sudden ? '' : row.yearPoints > 0 ? `+${row.yearPoints}` : '0', attrs: { 'data-mark': 'year', 'data-year-guess': String(row.year) },
+      });
+    const artistRow = sudden ? null : row.typed.trim()
+      ? resultRow({
+        kind: row.artistHit ? 'correct' : 'miss', label: youSaid('Artist', row.typed), word: row.artistHit ? 'Correct' : 'Miss',
+        detail: !row.artistHit && row.artistNote ? row.artistNote : undefined,
+        points: row.artistPoints > 0 ? `+${row.artistPoints}` : '0',
+        attrs: { 'data-artist-hit': String(row.artistHit), ...(row.artistNote && !row.artistHit ? { 'data-artist-note': row.artistNote } : {}) },
+      })
+      : resultRow({ kind: 'none', label: 'Artist', word: 'No artist', points: '0', attrs: { 'data-artist-hit': 'false' } });
+
+    return phoneScreen('result', {
+      head: quietHead(c, sudden ? 'Tiebreaker result' : 'Round result', 'Everyone’s answers are on the host’s screen', true, played),
+      body: [
+        songCard(reveal?.song),
+        h('section', { class: 'ph-card ph-result', 'aria-label': 'Your result' }, yearRow, artistRow),
+        sudden ? h('div', { class: 'ph-note-card' }, 'Sudden death scores no points. Closest year wins.') : standings(state, row.total, reveal),
+      ],
+      foot: finalFoot(state) ?? hostReady(),
+    });
   }
 
-  /** The player's own place, ties sharing, e.g. "You are 3rd of 12". */
-  function ownRank(state: MyState) {
-    const players: PlayerRow[] = pub?.players ?? [state.player];
-    const rank = rankOf('closestYear', players.map((p) => ({ id: p.id, name: p.name, total: p.score })), state.player.id);
-    return rank === null ? null : h('p', { class: 'own-rank', 'data-own-rank': String(rank) }, `You are ${ordinal(rank)} of ${players.length}`);
+  /** "This round +5" and "Total · place 32 · 2nd of 20, Up 2 places". */
+  function standings(state: MyState, gained: number, reveal: ClosestYearReveal | null) {
+    const list: PlayerRow[] = pub?.players ?? [state.player];
+    const board = list.map((p) => ({ id: p.id, name: p.name, total: p.score }));
+    const rank = rankOf('closestYear', board, state.player.id);
+    const got = new Map((reveal?.rows ?? []).map((r) => [r.playerId, { total: r.total }]));
+    return h('section', { class: 'ph-standings', 'aria-label': 'Standings' },
+      h('div', { class: 'ph-st-left' }, h('span', { class: 'ph-st-label' }, 'This round'),
+        h('span', { class: 'ph-st-gain', 'data-points': String(gained) }, `+${gained}`)),
+      h('div', { class: 'ph-st-right' }, h('span', { class: 'ph-st-label' }, 'Total · place'),
+        h('span', { class: 'ph-st-total' }, `${state.player.score}${rank ? ` · ${ordinal(rank)} ` : ''}`,
+          rank ? h('span', { class: 'of', 'data-own-rank': String(rank) }, `of ${list.length}`) : null),
+        // After the first round everyone started level, so "up / down N places" says nothing yet.
+        (reveal?.roundsPlayed ?? 0) > 1 ? placeMove(placeChange('closestYear', board, got, state.player.id)) : null));
   }
 
-  function finalLine(view: PhoneView, state: MyState) {
-    const players: PlayerRow[] = pub?.players ?? [state.player];
-    const sorted = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-    const win = winnerOf(state.room.settings);
-    const winner = players.find((p) => p.id === win?.winnerId);
-    const place = sorted.findIndex((p) => p.id === state.player.id) + 1;
-    const ord = place === 1 ? '1st' : place === 2 ? '2nd' : place === 3 ? '3rd' : `${place}th`;
-    return h('div', { class: 'final-line', 'data-final': '' },
-      h('p', { class: 'label' }, 'Game over'),
-      winner && h('p', { class: 'lead', 'data-winner': winner.name }, winner.id === state.player.id ? 'You won! 🎉' : `${winner.name} wins`),
-      h('p', { class: 'hint' }, `You finished ${ord} with ${plural(view.score, 'point')}. Waiting for the host to play again…`));
-  }
-
-  function overScreen(view: PhoneView, state: MyState) {
-    const players: PlayerRow[] = pub?.players ?? [state.player];
-    const sorted = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-    const win = winnerOf(state.room.settings);
-    const winner = players.find((p) => p.id === win?.winnerId);
-    const place = sorted.findIndex((p) => p.id === state.player.id) + 1;
-    return screen('over',
-      header(view),
-      h('div', { class: 'big-message' },
-        h('p', { class: 'label' }, 'Game over'),
-        winner && h('p', { class: 'locked-year', 'data-winner': winner.name }, winner.id === state.player.id ? 'You won! 🎉' : `${winner.name} wins`),
-        h('p', { class: 'lead' }, `You finished ${place === 1 ? '1st' : place === 2 ? '2nd' : place === 3 ? '3rd' : `${place}th`} with ${plural(view.score, 'point')}`),
-        h('p', { class: 'hint' }, 'Waiting for the host to play again…')),
-    );
+  /** The game ended on this round: "See final standings" instead of "Next song starts when the host is ready". */
+  function finalFoot(state: MyState) {
+    const id = state.round?.id;
+    if (state.room.status !== 'over' || !id) return null;
+    return bigButton('See final standings', { 'data-action': 'final' }, 'primary', () => { finalSeen = id; draw(); });
   }
 
   // ------------------------------------------------------------------ choose and draw
@@ -284,25 +308,29 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
 
     let stage: string = view.stage;
     const locallyLocked = localLock && round && localLock.roundId === round.id && stage === 'answer';
-    if (view.over && view.stage !== 'result') stage = 'over';
-    if (view.over && view.stage === 'result') stage = 'result';
-    if (locallyLocked) stage = 'locked';
-    const key = `${stage}|${view.over}|${round?.id ?? ''}|${view.score}|${stage === 'locked' ? round?.status : ''}|${view.mine ? view.mine.total : ''}`;
+    const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && (view.mine.year !== null || view.mine.typed.trim() !== '');
+    if (view.over) stage = finalResult ? 'result' : 'over';
+    else if (locallyLocked) stage = 'locked';
+    if (stage === 'locked' && round?.status === 'closed') stage = 'counting';
+    const key = `${stage}|${view.over}|${round?.id ?? ''}|${view.score}|${view.mine ? view.mine.total : ''}|${normalizeSettings(my.room.settings).rounds}`;
     if (key === drawn) return;
     drawn = key;
     clearTimers();
 
+    const c = ctx(my);
     let node: Node;
-    if (stage === 'over') node = overScreen(view, my);
+    if (stage === 'over') node = gameOverScreen(c, deps.onLeave, phone.rounds ? () => phone.rounds!(my!.room.game_no) : null);
     else if (stage === 'result') node = resultScreen(view, my);
-    else if (stage === 'watching') node = watchingScreen(view);
+    else if (stage === 'watching') node = watchScreen(c);
+    else if (stage === 'counting') node = countingScreen(c);
     else if (stage === 'locked') {
       const a = my.answer;
       const l = localLock;
-      node = lockedScreen(view, a?.locked ? a.year : l?.year ?? a?.year ?? null, a?.locked ? a.artist_guess : l?.artist ?? a?.artist_guess ?? '', round?.status === 'closed');
-    } else if (stage === 'answer' && round) node = answerScreen(view, my);
-    else node = waitingScreen(view);
+      node = lockedScreenFor(my, a?.locked ? a.year : l?.year ?? a?.year ?? null, a?.locked ? a.artist_guess : l?.artist ?? a?.artist_guess ?? '');
+    } else if (stage === 'answer' && round) node = answerScreen(my);
+    else node = waitingScreen(c);
     show(root, node);
+    paintProgress();
   }
 
   return {

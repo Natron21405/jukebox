@@ -7,3 +7,5 @@ data/work/
 .build/logs/
 .build/prompts/
 .DS_Store
+.build/smoke/
+.build/ab-test/

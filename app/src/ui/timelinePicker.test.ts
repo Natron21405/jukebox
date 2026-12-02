@@ -9,7 +9,8 @@ const slotBtn = (el: HTMLElement, n: number) => el.querySelector<HTMLButtonEleme
 describe('timeline picker', () => {
   it('shows every card in order with a gap before, between and after (n + 1 gaps)', () => {
     const p = createTimelinePicker({ timeline: tl(1975, 1980, 1990) });
-    expect([...p.el.querySelectorAll('[data-card-year]')].map((c) => c.textContent)).toEqual(['1975', '1980', '1990']);
+    expect([...p.el.querySelectorAll('[data-card-year]')].map((c) => c.getAttribute('data-card-year'))).toEqual(['1975', '1980', '1990']);
+    expect(p.el.querySelector('[data-card-year] .tl-title')!.textContent).toBe('Start card'); // a card with no song yet
     expect(p.el.querySelectorAll('[data-slot]').length).toBe(4);
     expect(p.value()).toBeNull();
     expect(slotBtn(p.el, 1).getAttribute('aria-label')).toBe('Between 1975 and 1980');
@@ -43,7 +44,8 @@ describe('timeline picker', () => {
     const line = [{ year: 1970 }, { year: 1975, songId: 'x' }, { year: 1980 }] as Card[];
     const row = cardRow(line, (c) => c.songId === 'x');
     expect(row.querySelectorAll('button').length).toBe(0);
-    expect(row.querySelector('.newest')!.textContent).toBe('1975');
+    expect(row.querySelector('.newest')!.getAttribute('data-card-year')).toBe('1975');
+    expect(row.querySelector('.newest .tl-new')!.textContent).toBe('NEW');
   });
 });
 

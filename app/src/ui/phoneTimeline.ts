@@ -1,19 +1,23 @@
-import { CONFIG, ordinal, rankOf, slotLabel, yearRangeOf } from '../logic';
-import { sendTimelineAnswer, timelinePhoneView, winnerOf, type TimelinePhoneView, type TimelineReveal } from '../game';
-import type { MyState, PlayerRow, PublicRoomState } from '../net';
+import { CONFIG, isPaused, normalizeSettings, slotLabel, slotRange, timeLeftMs, yearRangeOf, type Card } from '../logic';
+import { TimelineGame, sendTimelineAnswer, timelinePhoneView, type TimelinePhoneView, type TimelineReveal } from '../game';
+import type { MyState, PublicRoomState } from '../net';
 import { h, show } from './dom';
-import { answerBlock, artistNoteLine } from './answerBlock';
+import { icon, yearResult } from './kit';
+import {
+  artistInput, bigButton, card, errorLine, paintLockProgress, phoneScreen, resultRow, songCard, youSaid, type PhoneTimer,
+} from './phoneKit';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
-import { cardRow, createTimelinePicker, type TimelinePicker } from './timelinePicker';
+import {
+  changeAnswerFoot, closeWithin, countingScreen, gameOverScreen, hostReady, liveHead, lockedScreen, quietHead, roundTimer, roundsPlayed, syncTiming,
+  suddenNote, timesUpScreen, waitingScreen, watchScreen, type Ctx,
+} from './phoneShared';
+import { cardRow, createTimelinePicker, defaultTitle, type TimelinePicker, type TitleOf } from './timelinePicker';
 import { createYearPicker, type YearPicker } from './yearPicker';
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-
 /**
- * The Timeline screens on a phone: waiting, the answer screen (your own timeline with tappable gaps, an artist box,
- * Lock In), locked in, and the result. Sudden death asks for a year with the year picker instead. It redraws only
- * when the stage or round changes, so typing is never interrupted. A pick is saved as you go and can be changed
- * until Lock In (which is final) or until time is up.
+ * The Timeline screens on a phone (mockups D-PhoneTimeline, E-PhoneLockedTimeline, E-PhoneResultTimeline,
+ * F-PhoneSuddenDeathPlay/Watch, E-PhoneGameOver with cards). Sudden death asks for a year with the year picker. It
+ * redraws only when the stage or round changes, so typing is never interrupted. A pick is saved as you go.
  */
 export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): PhoneGame {
   const { phone, seat } = deps;
@@ -27,14 +31,27 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
   let drawn = '';
   let slotPicker: TimelinePicker | null = null;
   let yearPick: YearPicker | null = null;
+  let timer: PhoneTimer | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let cutoffTimer: ReturnType<typeof setTimeout> | undefined;
-  let tick: ReturnType<typeof setInterval> | undefined;
   let draft: { roundId: string; slot: number | null; year: number | null; artist: string } | null = null;
+  // The game just ended: the last round's result shows first, until "See final standings" is tapped.
+  let finalSeen = '';
   let localLock: { roundId: string; slot: number | null; year: number | null; artist: string } | null = null;
   let lastYear: number | null = null;
+  // Re-arms the answer screen's time-up cut-off after a pause or resume moved the end of the round.
+  let rearm: (() => void) | null = null;
+  // Titles of the songs already revealed this game (public), so earned cards read "1983  Glass Tides".
+  let titles = new Map<string, string>();
+  let titlesKey = '';
 
-  const clearTimers = () => { clearTimeout(saveTimer); clearTimeout(cutoffTimer); clearInterval(tick); tick = undefined; yearPick?.destroy(); yearPick = null; slotPicker = null; };
+  const clearTimers = () => {
+    clearTimeout(saveTimer); clearTimeout(cutoffTimer); rearm = null;
+    timer?.stop(); timer = null;
+    yearPick?.destroy(); yearPick = null; slotPicker = null;
+  };
+  const ctx = (state: MyState): Ctx => ({ mode: 'timeline', seat, my: state, pub, now, liveRound: () => my?.round });
+  const titleOf: TitleOf = (c) => (c.songId && titles.get(c.songId)) || defaultTitle(c);
 
   // ------------------------------------------------------------------ data
   async function refresh() {
@@ -44,6 +61,26 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     if (!next) { retryLater(); return; } // never stay on an old screen because one read failed
     my = next;
     draw();
+    rearm?.(); // the fresh read may carry a new end time (a pause or resume whose event was missed)
+    void loadTitles(next);
+  }
+
+  /** Read the revealed songs of this game once per round; fill the titles into whatever is on screen. */
+  async function loadTitles(state: MyState) {
+    const key = `${state.room.game_no}|${roundsPlayed(state.room.settings)}|${state.round?.status ?? ''}`;
+    if (!phone.rounds || key === titlesKey) return;
+    titlesKey = key;
+    const rounds = await phone.rounds(state.room.game_no).catch(() => null);
+    if (stopped || !rounds) return;
+    const next = new Map<string, string>();
+    for (const r of rounds) {
+      const song = (r.reveal as TimelineReveal | null)?.song;
+      if (song?.id && song.title) next.set(song.id, song.title);
+    }
+    if (next.size === titles.size && [...next].every(([k, v]) => titles.get(k) === v)) return;
+    titles = next;
+    if (slotPicker) slotPicker.retitle(titleOf); // the answer screen keeps its typing
+    else if (my && root.querySelector('[data-component=card-row]')) { drawn = ''; draw(); }
   }
 
   /** A read failed: forget what we last drew so the same room state is handled again shortly. */
@@ -59,6 +96,14 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     const me = s.players.find((p) => p.id === seat.playerId);
     const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${me?.timeline.length ?? ''}|${me?.artist_hits ?? ''}`; // artist hits change when the host overrides
     if (key !== lastKey) { lastKey = key; void refresh(); }
+    if (syncTiming(my?.round, s.round)) rearm?.(); // the host paused or resumed: the timer follows on its own
+    paintProgress();
+  }
+
+  function paintProgress() {
+    if (!pub || !root.querySelector('[data-lock-progress]')) return;
+    const p = TimelineGame.progress({ room: pub.room, players: pub.players, locked_player_ids: pub.locked ?? [] });
+    paintLockProgress(root, p.locked, p.expected);
   }
 
   // ------------------------------------------------------------------ sending
@@ -73,94 +118,94 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
   };
 
   // ------------------------------------------------------------------ screens
-  const header = (view: TimelinePhoneView, extra?: Node | null) => h('div', { class: 'phone-head' },
-    h('span', { class: 'you-small', 'data-you': seat.name }, seat.name),
-    extra,
-    h('span', { class: 'score-chip', 'data-cards': String(view.timeline.length) }, plural(view.timeline.length, 'card')),
-  );
+  const spaced = (range: string) => range.replace('–', ' – ');
 
-  function secondsLeft(): number | null {
-    const ends = my?.round?.ends_at;
-    return ends ? Math.max(0, Math.ceil((Date.parse(ends) - now()) / 1000)) : null;
-  }
-  function countdownEl() {
-    const el = h('span', { class: 'countdown', 'data-countdown': '' });
-    const paint = () => { const s = secondsLeft(); el.textContent = s === null ? '' : `${s}s`; el.classList.toggle('low', s !== null && s <= 10); };
-    paint();
-    clearInterval(tick);
-    tick = setInterval(paint, 500);
-    return el;
-  }
-  const screen = (stage: string, ...kids: Array<Node | null | false>) =>
-    h('main', { class: 'screen phone game timeline', 'data-stage': stage }, ...kids);
-
-  const waitingScreen = (view: TimelinePhoneView) => screen('waiting', header(view),
-    h('div', { class: 'big-message' },
-      h('p', { class: 'lead' }, view.timeline.length === 0 ? 'You are in for the next song…' : 'Get ready for the next song…'),
-      h('p', { class: 'hint' }, 'Listen to the big screen.')),
-    view.timeline.length > 0 && cardRow(view.timeline));
-
-  const watchingScreen = (view: TimelinePhoneView) => screen('watching', header(view), h('div', { class: 'big-message' },
-    h('p', { class: 'lead' }, 'Sudden death!'),
-    h('p', { class: 'hint' }, 'Only the tied players guess this one. Watch the big screen.')),
-    cardRow(view.timeline));
-
-  function lockedScreen(view: TimelinePhoneView, a: { slot: number | null; year: number | null; artist: string }, timeUp: boolean) {
+  function lockedScreenFor(view: TimelinePhoneView, state: MyState, a: { slot: number | null; year: number | null; artist: string }) {
+    const c = ctx(state);
+    timer = roundTimer(c);
     const sudden = view.input === 'year';
-    const what = sudden
-      ? (a.year === null ? 'No year' : String(a.year))
-      : (a.slot === null ? 'No placement' : slotLabel(view.timeline, a.slot));
-    return screen('locked',
-      header(view, timeUp ? null : countdownEl()),
-      h('div', { class: 'big-message' },
-        h('p', { class: 'locked-badge' }, timeUp ? 'Time is up' : 'Locked in ✓'),
-        h('p', { class: 'locked-slot', 'data-locked-slot': String(a.slot ?? ''), 'data-locked-year': String(a.year ?? '') }, what),
-        a.artist && h('p', { class: 'locked-artist' }, `Artist: ${a.artist}`),
-        h('p', { class: 'hint' }, timeUp ? 'Waiting for the results…' : 'Waiting for the others…')),
-      !sudden && cardRow(view.timeline));
+    const attrs = { 'data-locked-slot': String(a.slot ?? ''), 'data-locked-year': String(a.year ?? '') };
+    const roundId = state.round!.id;
+    return lockedScreen(c, timer, sudden
+      ? [{ label: 'Year', value: a.year === null ? '' : String(a.year), big: true, attrs }]
+      : [
+        { label: 'Goes between', value: a.slot === null ? '' : spaced(slotRange(view.timeline, a.slot)), attrs },
+        { label: 'Artist', value: a.artist.trim() },
+      ], changeAnswerFoot(() => changeAnswer(roundId, sudden ? { ...a, artist: '' } : a)));
   }
 
+  /**
+   * Change answer (feature A): take the lock back and reopen the answer screen with the same spot (or year) and artist,
+   * the timer still running. If the round closed meanwhile, the normal locked / results flow carries on.
+   */
+  async function changeAnswer(roundId: string, a: { slot: number | null; year: number | null; artist: string }): Promise<'ok' | 'closed' | 'failed'> {
+    let r;
+    try { r = await phone.unlock(roundId); } catch { return 'failed'; }
+    if (stopped) return 'ok';
+    if (!r.ok) {
+      if (r.reason !== 'round-closed') return 'failed';
+      void refresh();
+      return 'closed';
+    }
+    localLock = null;
+    if (my && my.round?.id === roundId) {
+      const base = my.answer ?? { round_id: roundId, player_id: seat.playerId, artist_override: null };
+      my = { ...my, answer: { ...base, slot: a.slot, year: a.year, artist_guess: a.artist, locked: false } };
+    }
+    drawn = ''; draw();
+    void refresh();
+    return 'ok';
+  }
+
+  /** D-PhoneTimeline: your timeline as a scrolling list of gaps; the artist card and Lock in pinned underneath. */
   function answerScreen(view: TimelinePhoneView, state: MyState) {
+    const c = ctx(state);
     const round = state.round!;
     const roundId = round.id;
     const sudden = view.input === 'year';
     const saved = state.answer;
-    const startArtist = saved?.artist_guess ?? '';
+    const startArtist = sudden ? '' : saved?.artist_guess ?? '';
     draft = { roundId, slot: null, year: null, artist: startArtist };
 
-    let picker: Node;
+    const lockBtn = bigButton('', { 'data-action': 'lock' });
+    const artist = sudden ? null : artistInput(startArtist);
+    const ready = () => (sudden ? !!yearPick?.touched() : slotPicker?.value() !== null && slotPicker?.value() !== undefined);
+    const paintLock = () => {
+      if (lockBtn.dataset.busy) return;
+      lockBtn.disabled = !ready();
+      lockBtn.textContent = !ready() ? (sudden ? 'Pick a year to lock in' : 'Pick a spot to lock in')
+        : sudden ? `Lock in ${yearPick!.value()}`
+        : `Lock in ${slotRange(view.timeline, slotPicker!.value()!)} · ${artist!.value.trim() || 'no artist'}`;
+    };
+
+    let picker: HTMLElement;
     if (sudden) {
+      const savedYear = saved?.year ?? null;
       yearPick = createYearPicker({
-        range: yearRangeOf(state.room.settings), initial: saved?.year ?? lastYear,
-        onChange: (y) => { draft!.year = y; lastYear = y; scheduleSave(); },
+        range: yearRangeOf(state.room.settings), initial: savedYear ?? lastYear, touched: savedYear !== null || lastYear !== null, // a year carried over from the last guess is an answer
+        onChange: (y) => { draft!.year = y; lastYear = y; paintLock(); scheduleSave(); },
       });
-      draft.year = yearPick.value();
+      draft.year = savedYear ?? lastYear;
       picker = yearPick.el;
     } else {
       slotPicker = createTimelinePicker({
-        timeline: view.timeline, initial: saved?.slot ?? null,
-        onChange: (s) => { draft!.slot = s; scheduleSave(); },
+        timeline: view.timeline, initial: saved?.slot ?? null, titleOf,
+        onChange: (s) => { draft!.slot = s; paintLock(); scheduleSave(); },
       });
       draft.slot = slotPicker.value();
       picker = slotPicker.el;
     }
+    artist?.addEventListener('input', () => { draft!.artist = artist.value; paintLock(); scheduleSave(); });
 
-    const artist = h('input', {
-      class: 'field', id: 'artist', name: 'artist', type: 'text', autocomplete: 'off', autocapitalize: 'words',
-      autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: 100, value: startArtist,
-      placeholder: sudden ? 'Artist (optional)' : 'Artist (optional, breaks ties)', 'aria-label': 'Artist, optional', 'data-role': 'artist',
-    });
-    artist.addEventListener('input', () => { draft!.artist = artist.value; scheduleSave(); });
-
-    const message = h('p', { class: 'notice', role: 'alert', 'data-message': 'answer' });
+    const message = errorLine('', { 'data-message': 'answer' });
     message.hidden = true;
-    const lockBtn = h('button', { class: 'btn primary huge', type: 'button', 'data-action': 'lock' }, 'Lock in');
+    paintLock();
 
     lockBtn.addEventListener('click', () => {
-      if (!draft) return;
-      const d = { ...draft, slot: slotPicker ? slotPicker.value() : null, year: yearPick ? yearPick.value() : null, artist: artist.value };
+      if (!draft || !ready()) return;
+      const d = { ...draft, slot: slotPicker ? slotPicker.value() : null, year: yearPick ? yearPick.value() : null, artist: artist?.value ?? '' };
       draft = d;
-      lockBtn.disabled = true; lockBtn.textContent = 'Locking in…';
+      lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Locking in…';
       message.hidden = true;
       void (async () => {
         let r;
@@ -173,106 +218,123 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
         } else if (r && !r.ok && r.reason === 'round-closed') {
           void refresh();
         } else {
-          message.textContent = 'That did not go through. Check your connection and tap Lock in again.';
+          message.querySelector('.ph-error-text')!.textContent = 'That did not go through. Check your connection and tap Lock in again.';
           message.hidden = false;
-          lockBtn.disabled = false; lockBtn.textContent = 'Lock in';
+          delete lockBtn.dataset.busy;
+          paintLock();
         }
       })();
     });
 
     // Time is up: freeze the screen and send the latest pick at once, so a last-moment change still reaches the host
     // before it closes the round (the host waits CONFIG.host.closeGraceMs).
-    const ends = round.ends_at ? Date.parse(round.ends_at) : null;
-    if (ends !== null) {
-      cutoffTimer = setTimeout(() => {
-        if (stopped || !draft || draft.roundId !== roundId) return;
-        yearPick?.disable(); slotPicker?.disable(); artist.readOnly = true; artist.blur(); lockBtn.disabled = true; lockBtn.textContent = 'Time is up';
-        draft = { ...draft, slot: slotPicker ? slotPicker.value() : null, year: yearPick ? yearPick.value() : null, artist: artist.value };
-        void save(false).catch(() => undefined);
-      }, Math.max(0, ends - now()));
-    }
+    const cutoff = () => {
+      if (stopped || !draft || draft.roundId !== roundId) return;
+      yearPick?.disable(); slotPicker?.disable();
+      if (artist) { artist.readOnly = true; artist.blur(); }
+      lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Time is up';
+      draft = { ...draft, slot: slotPicker ? slotPicker.value() : null, year: yearPick?.touched() ? yearPick.value() : null, artist: artist?.value ?? '' };
+      if (draft.slot !== null || draft.year !== null || draft.artist.trim() !== '') void save(false).catch(() => undefined);
+    };
+    // Paused: no cut-off until the host resumes (rearm runs again then, with the new end time).
+    rearm = () => {
+      clearTimeout(cutoffTimer);
+      const live = my?.round?.id === roundId ? my.round : round;
+      const left = timeLeftMs(live, now());
+      if (left !== null && !isPaused(live)) cutoffTimer = setTimeout(cutoff, left);
+    };
+    rearm();
 
-    return screen('answer',
-      header(view, countdownEl()),
-      h('p', { class: 'label center-text' }, sudden ? 'Sudden death: what year was this song released?' : 'Where does this song go in your timeline?'),
-      picker,
-      !sudden && h('p', { class: 'hint', 'data-slot-hint': '' }, 'Tap a + to place the song. You can change it until you lock in.'),
-      h('label', { class: 'label', for: 'artist' }, 'Who sings it?'),
-      artist,
-      message,
-      lockBtn,
-      h('p', { class: 'hint' }, 'Your pick is saved as you go. After you lock in it cannot be changed.'),
-    );
+    timer = roundTimer(c);
+    if (sudden) {
+      return phoneScreen('answer', {
+        head: liveHead(c, 'Closest year wins', timer),
+        body: [card('Year', 'closest wins', picker), suddenNote(c), message],
+        foot: lockBtn,
+      });
+    }
+    const node = phoneScreen('answer', {
+      cls: 'list',
+      head: liveHead(c, 'Place it', timer),
+      body: [picker, message],
+      foot: [
+        card('Artist', 'Tiebreaker · close spelling is fine', artist),
+        lockBtn,
+      ],
+    });
+    // Bring a saved choice into view once the screen is on the page.
+    requestAnimationFrame(() => node.querySelector('.tl-slot.chosen')?.scrollIntoView?.({ block: 'center' }));
+    return node;
   }
 
+  /** E-PhoneResultTimeline: Correct / Miss, the song, your timeline with the new card, the artist. */
   function resultScreen(view: TimelinePhoneView, state: MyState) {
+    const c = ctx(state);
     const reveal = state.round?.reveal as TimelineReveal | null;
-    const year = reveal?.song.year;
     const row = view.mine;
     const sudden = state.round?.kind === 'sudden_death';
-    const lines: Node[] = [];
+    const played = reveal?.roundsPlayed ?? roundsPlayed(state.room.settings);
+    if (!row || (sudden ? row.year === null : row.slot === null && !row.typed.trim())) return timesUpScreen(c, played);
+    const head = quietHead(c, sudden ? 'Tiebreaker result' : 'Round result', 'Everyone’s answers are on the host’s screen', true, played);
+
     if (sudden) {
-      lines.push(h('p', { class: 'result-line' }, row && row.year !== null
-        ? `You said ${row.year}${row.distance === 0 ? ' · spot on!' : ` · off by ${plural(row.distance ?? 0, 'year')}`}`
-        : 'You did not answer this one.'));
-    } else if (row) {
-      lines.push(h('p', { class: `result-verdict ${row.correct ? 'right' : 'wrong'}`, 'data-correct': String(row.correct) },
-        row.correct ? 'Correct! The card is yours.' : row.slot === null ? 'No placement. No card this time.' : 'Not quite. No card this time.'));
-    } else {
-      lines.push(h('p', { class: 'result-line' }, 'You sat this one out.'));
+      const yr = yearResult(row.year === null ? null : row.distance, closeWithin());
+      return phoneScreen('result', {
+        head,
+        body: [
+          songCard(reveal?.song),
+          h('section', { class: 'ph-card ph-result', 'aria-label': 'Your result' }, resultRow({
+            kind: yr, label: youSaid('Year', String(row.year)), word: yr === 'correct' ? 'Correct' : yr === 'close' ? 'Close' : 'Miss',
+            detail: row.distance === 0 ? 'exact year' : `off by ${row.distance}`, points: '', attrs: { 'data-mark': 'year' },
+          })),
+          h('div', { class: 'ph-note-card' }, 'Closest year wins the tiebreaker.'),
+        ],
+        foot: finalFoot(state) ?? hostReady(),
+      });
     }
-    if (row && row.typed && !sudden) {
-      lines.push(h('p', { class: 'result-line', 'data-artist-hit': String(row.artistHit) }, row.artistHit ? `Artist ✓ ${row.typed}` : `Artist ✗ ${row.typed}`));
-      const note = artistNoteLine(row.artistNote, row.artistHit);
-      if (note) lines.push(note);
-    }
-    const newest = (c: { songId?: string }) => !!reveal && !sudden && !!row?.correct && c.songId === reveal.song.id;
-    return screen('result',
-      header(view),
-      h('div', { class: 'big-message' },
-        year !== undefined && h('p', { class: 'label' }, 'The year was'),
-        year !== undefined && h('p', { class: 'locked-year', 'data-answer-year': String(year) }, String(year)),
-        answerBlock(reveal?.song),
-        ...lines,
-        h('p', { class: 'hint' }, `${plural(view.timeline.length, 'card')} in your timeline · ${plural(view.artistHits, 'artist hit')}`),
-        ownRank(state)),
-      cardRow(view.timeline, newest),
-      view.over && finalLine(view, state));
+
+    const isNew = (cd: Card) => !!reveal && row.correct && cd.songId === reveal.song.id;
+    // Where the player put it, read on the timeline as it was before this round's card went in.
+    const before = view.timeline.filter((cd) => !isNew(cd));
+    const where = row.slot === null ? null : slotLabel(before, row.slot);
+    const verdict = row.slot === null
+      ? { kind: 'none' as const, word: 'No placement', line: 'Time ran out before you picked a spot' }
+      : row.correct
+        ? { kind: 'correct' as const, word: 'Correct', line: `You placed it ${lowerFirst(where!)}` }
+        : { kind: 'miss' as const, word: 'Miss', line: `You placed it ${lowerFirst(where!)}` };
+    const target = normalizeSettings(state.room.settings).targetCards;
+    const toGo = target - view.timeline.length;
+    const artistLine = row.typed.trim()
+      ? h('section', { class: 'ph-card ph-artist-row', 'aria-label': 'Artist', 'data-artist-hit': String(row.artistHit), ...(row.artistNote && !row.artistHit ? { 'data-artist-note': row.artistNote } : {}) },
+        icon(row.artistHit ? 'correct' : 'miss', 28, row.artistHit ? 'r-correct' : 'r-miss'),
+        h('span', { class: 'ph-artist-said' }, ...youSaid('Artist', row.typed), !row.artistHit && row.artistNote ? h('span', { class: 'ph-artist-note' }, ` · ${row.artistNote}`) : null),
+        h('span', { class: `ph-artist-word ${row.artistHit ? 'r-correct' : 'r-miss'}` }, row.artistHit ? 'Correct' : 'Miss'))
+      : h('section', { class: 'ph-card ph-artist-row', 'aria-label': 'Artist', 'data-artist-hit': 'false' },
+        icon('clock', 28, 'r-none'), h('span', { class: 'ph-artist-said' }, 'Artist'), h('span', { class: 'ph-artist-word r-none' }, 'No artist'));
+
+    return phoneScreen('result', {
+      cls: 'fill',
+      head,
+      body: [
+        h('section', { class: 'ph-card ph-verdict', 'aria-label': 'Your result', 'data-correct': String(row.correct) },
+          icon(verdict.kind === 'none' ? 'clock' : verdict.kind, 40, `r-${verdict.kind}`),
+          h('div', { class: 'ph-verdict-text' }, h('span', { class: `ph-verdict-word r-${verdict.kind}` }, verdict.word), h('span', { class: 'ph-verdict-line' }, verdict.line))),
+        songCard(reveal?.song),
+        h('section', { class: 'ph-card ph-mytl', 'aria-label': 'Your timeline' },
+          h('div', { class: 'ph-mytl-head' }, h('span', { class: 'ph-card-label muted' }, 'Your timeline'),
+            h('span', { class: 'ph-card-note' }, toGo > 0 ? `${toGo} card${toGo === 1 ? '' : 's'} to go` : 'Target reached')),
+          h('div', { class: 'ph-mytl-list' }, cardRow(view.timeline, isNew, titleOf))),
+        artistLine,
+      ],
+      foot: finalFoot(state) ?? hostReady(),
+    });
   }
 
-  /** The player's own place, ties sharing, e.g. "You are 3rd of 12". */
-  function ownRank(state: MyState) {
-    const players: PlayerRow[] = pub?.players ?? [state.player];
-    const rank = rankOf('timeline', players.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })), state.player.id);
-    return rank === null ? null : h('p', { class: 'own-rank', 'data-own-rank': String(rank) }, `You are ${ordinal(rank)} of ${players.length}`);
-  }
-
-  function standing(state: MyState) {
-    const players: PlayerRow[] = pub?.players ?? [state.player];
-    const sorted = [...players].sort((a, b) => b.timeline.length - a.timeline.length || b.artist_hits - a.artist_hits || a.name.localeCompare(b.name));
-    const win = winnerOf(state.room.settings);
-    const winner = players.find((p) => p.id === win?.winnerId);
-    const place = sorted.findIndex((p) => p.id === state.player.id) + 1;
-    return { winner, place };
-  }
-
-  function finalLine(view: TimelinePhoneView, state: MyState) {
-    const { winner, place } = standing(state);
-    return h('div', { class: 'final-line', 'data-final': '' },
-      h('p', { class: 'label' }, 'Game over'),
-      winner && h('p', { class: 'lead', 'data-winner': winner.name }, winner.id === state.player.id ? 'You won! 🎉' : `${winner.name} wins`),
-      h('p', { class: 'hint' }, `You finished ${ordinal(place)} with ${plural(view.timeline.length, 'card')}. Waiting for the host to play again…`));
-  }
-
-  function overScreen(view: TimelinePhoneView, state: MyState) {
-    const { winner, place } = standing(state);
-    return screen('over', header(view),
-      h('div', { class: 'big-message' },
-        h('p', { class: 'label' }, 'Game over'),
-        winner && h('p', { class: 'locked-year', 'data-winner': winner.name }, winner.id === state.player.id ? 'You won! 🎉' : `${winner.name} wins`),
-        h('p', { class: 'lead' }, `You finished ${ordinal(place)} with ${plural(view.timeline.length, 'card')}`),
-        h('p', { class: 'hint' }, 'Waiting for the host to play again…')),
-      cardRow(view.timeline));
+  /** The game ended on this round: "See final standings" instead of "Next song starts when the host is ready". */
+  function finalFoot(state: MyState) {
+    const id = state.round?.id;
+    if (state.room.status !== 'over' || !id) return null;
+    return bigButton('See final standings', { 'data-action': 'final' }, 'primary', () => { finalSeen = id; draw(); });
   }
 
   // ------------------------------------------------------------------ choose and draw
@@ -283,26 +345,36 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     if (localLock && localLock.roundId !== round?.id) localLock = null;
 
     let stage: string = view.stage;
-    if (view.over && view.stage !== 'result') stage = 'over';
-    if (localLock && round && localLock.roundId === round.id && stage === 'answer') stage = 'locked';
-    const key = `${stage}|${view.over}|${round?.id ?? ''}|${view.timeline.length}|${stage === 'locked' ? round?.status : ''}|${view.mine ? `${view.mine.correct}${view.mine.artistHit}` : ''}`;
+    const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && (view.input === 'year' ? view.mine.year !== null : view.mine.slot !== null || view.mine.typed.trim() !== '');
+    if (view.over) stage = finalResult ? 'result' : 'over';
+    else if (localLock && round && localLock.roundId === round.id && stage === 'answer') stage = 'locked';
+    if (stage === 'locked' && round?.status === 'closed') stage = 'counting';
+    const key = `${stage}|${view.over}|${round?.id ?? ''}|${view.timeline.length}|${view.artistHits}|${view.mine ? `${view.mine.correct}${view.mine.artistHit}` : ''}`;
     if (key === drawn) return;
     drawn = key;
     clearTimers();
 
+    const c = ctx(my);
     let node: Node;
-    if (stage === 'over') node = overScreen(view, my);
+    if (stage === 'over') node = gameOverScreen(c, deps.onLeave, phone.rounds ? () => phone.rounds!(my!.room.game_no) : null);
     else if (stage === 'result') node = resultScreen(view, my);
-    else if (stage === 'watching') node = watchingScreen(view);
+    else if (stage === 'watching') node = watchScreen(c);
+    else if (stage === 'counting') node = countingScreen(c);
     else if (stage === 'locked') {
       const a = my.answer;
       const l = localLock;
       const from = a?.locked ? { slot: a.slot, year: a.year, artist: a.artist_guess } : l ?? { slot: a?.slot ?? null, year: a?.year ?? null, artist: a?.artist_guess ?? '' };
-      node = lockedScreen(view, { slot: from.slot ?? null, year: from.year ?? null, artist: from.artist ?? '' }, round?.status === 'closed');
+      node = lockedScreenFor(view, my, { slot: from.slot ?? null, year: from.year ?? null, artist: from.artist ?? '' });
     } else if (stage === 'answer' && round) node = answerScreen(view, my);
-    else node = waitingScreen(view);
+    else node = waitingScreen(c, view.timeline.length > 0 && h('section', { class: 'ph-card ph-mytl static', 'aria-label': 'Your timeline' },
+      h('div', { class: 'ph-mytl-head' }, h('span', { class: 'ph-card-label muted' }, 'Your timeline'),
+        h('span', { class: 'ph-card-note' }, `${view.timeline.length} of ${normalizeSettings(my.room.settings).targetCards} cards`)),
+      cardRow(view.timeline, undefined, titleOf)));
     show(root, node);
+    paintProgress();
   }
 
   return { onPublic, refresh, stop() { stopped = true; clearTimeout(retryTimer); clearTimers(); } };
 }
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

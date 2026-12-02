@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlacement, chooseSlot, correctSlots, describeSlots, groupStacks, keepSlot, slotLabel, stackSlots, validSlot, type Card } from './index';
+import { applyPlacement, chooseSlot, correctSlots, describeSlots, groupStacks, keepSlot, slotLabel, slotRange, stackSlots, validSlot, type Card } from './index';
 
 const tl = (...years: number[]): Card[] => years.map((year) => ({ year }));
 
@@ -78,3 +78,14 @@ describe('stacks', () => {
     expect(correctSlots(line, 1980).filter((s) => stackSlots(line).includes(s))).toEqual([1, 3]);
   });
 });
+
+describe('slotRange (host table)', () => {
+  it('reads as a year range, or before/after at the ends', () => {
+    const line = [{ year: 1970 }, { year: 1989 }, { year: 1998 }];
+    expect(slotRange(line, 2)).toBe('1989\u20131998');
+    expect(slotRange(line, 0)).toBe('Before 1970');
+    expect(slotRange(line, 3)).toBe('After 1998');
+    expect(slotRange([], 0)).toBe('Anywhere');
+  });
+});
+

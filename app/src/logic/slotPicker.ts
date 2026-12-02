@@ -20,6 +20,16 @@ export function slotLabel(timeline: readonly Card[], slot: number): string {
   return `Between ${before} and ${after}`;
 }
 
+/** Short form of a gap for tables: "1989–1998", "Before 1970", "After 2015". */
+export function slotRange(timeline: readonly Card[], slot: number): string {
+  const before = slot > 0 ? timeline[slot - 1]?.year ?? null : null;
+  const after = slot < timeline.length ? timeline[slot]?.year ?? null : null;
+  if (before === null && after === null) return 'Anywhere';
+  if (before === null) return `Before ${after}`;
+  if (after === null) return `After ${before}`;
+  return `${before}\u2013${after}`;
+}
+
 /** Every gap of a timeline, in order: length + 1 of them. */
 export function describeSlots(timeline: readonly Card[]): SlotInfo[] {
   return Array.from({ length: timeline.length + 1 }, (_, slot) => ({

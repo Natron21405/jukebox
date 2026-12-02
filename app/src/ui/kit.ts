@@ -1,0 +1,185 @@
+import { h, type Child } from './dom';
+
+/**
+ * Shared pieces of the "Soft Signal v2" design (see design/HANDOFF.md): icons, the waveform motif, the year dial,
+ * the scaled 1440 x 810 host stage and the scrolling host table. Shapes and sizes come from design/mockups/source.
+ */
+
+// ------------------------------------------------------------------ icons
+// Static markup only (never user text). Colours come from CSS through currentColor, so each icon follows its class.
+const ICONS = {
+  correct: '<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>',
+  close: '<path d="M12 2.8l9.2 9.2-9.2 9.2-9.2-9.2z"/><path d="M8.2 12.6c1.3-1.6 2.5-1.6 3.8 0s2.5 1.6 3.8 0"/>',
+  miss: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.8h5"/>',
+  waiting: '<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/>',
+  tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  pause: '<path d="M9 6v12"/><path d="M15 6v12"/>',
+  skip: '<path d="M6 6l8 6-8 6z"/><path d="M18 6v12"/>',
+  kick: '<circle cx="9" cy="8" r="4"/><path d="M2 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M16 11h6"/>',
+  replay: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>',
+  enter: '<path d="M10 5h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-8"/><path d="M4 12h10M10 8l4 4-4 4"/>',
+  x: '<path d="M7 7l10 10M17 7L7 17"/>',
+  home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  alert: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5"/><path d="M12 16.5v.5"/>',
+  chevronUp: '<path d="M6 15l6-6 6 6"/>',
+  ended: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9.5 9.5h5v5h-5z"/>',
+} as const;
+export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';
+
+const STROKE: Partial<Record<IconName, number>> = { correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8 };
+
+function svgFrom(markup: string): SVGElement {
+  const t = document.createElement('template');
+  t.innerHTML = markup;
+  return t.content.firstElementChild as SVGElement;
+}
+
+/** An icon at `size` px. `cls` sets its colour (see .ic-* in style.css). */
+export function icon(name: IconName, size = 24, cls = ''): SVGElement {
+  const attrs = `width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="ic ic-${name}${cls ? ` ${cls}` : ''}"`;
+  if (name === 'play') return svgFrom(`<svg ${attrs}><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`);
+  if (name === 'joined') return svgFrom(`<svg ${attrs}><circle cx="12" cy="12" r="11" fill="var(--accent)"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+  // F-HostPaused: a pink disc with two dark bars.
+  if (name === 'pausedDisc') return svgFrom(`<svg ${attrs}><circle cx="12" cy="12" r="11" fill="var(--accent)"/><path d="M9.5 7.5v9M14.5 7.5v9" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round"/></svg>`);
+  // Timeline slots on the phone: a pink filled "+" (open gap) and a dark disc with a pink check (the chosen gap).
+  if (name === 'slotPlus') return svgFrom(`<svg ${attrs}><circle cx="12" cy="12" r="11" fill="var(--accent)"/><path d="M12 7v10M7 12h10" fill="none" stroke="var(--on-accent)" stroke-width="2.6" stroke-linecap="round"/></svg>`);
+  if (name === 'slotChosen') return svgFrom(`<svg ${attrs}><circle cx="12" cy="12" r="11" fill="var(--on-accent)"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+  return svgFrom(`<svg ${attrs} fill="none" stroke="currentColor" stroke-width="${STROKE[name] ?? 2}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`);
+}
+
+// ------------------------------------------------------------------ results
+export type ResultKind = 'correct' | 'close' | 'miss' | 'none';
+const RESULT_WORD: Record<ResultKind, string> = { correct: 'Correct', close: 'Close', miss: 'Miss', none: 'No answer' };
+const RESULT_ICON: Record<ResultKind, IconName> = { correct: 'correct', close: 'close', miss: 'miss', none: 'clock' };
+
+/** Closest Year: exact = Correct, within the points table = Close, otherwise Miss. */
+export function yearResult(distance: number | null, closeWithin: number): ResultKind {
+  if (distance === null) return 'none';
+  return distance === 0 ? 'correct' : distance <= closeWithin ? 'close' : 'miss';
+}
+
+/** Icon + coloured word: results never rely on colour alone. */
+export function resultMark(kind: ResultKind, size = 24, word = RESULT_WORD[kind]): HTMLElement {
+  return h('span', { class: `result r-${kind}` }, icon(RESULT_ICON[kind], size), h('span', { class: 'result-word' }, word));
+}
+
+// ------------------------------------------------------------------ waveform
+const WAVES = {
+  hero: [20, 36, 56, 72, 52, 32, 18],
+  /** Phone hero (locked in, reconnecting, sudden death): 7 bars, 10px wide. */
+  phone: [18, 32, 48, 64, 48, 32, 18],
+  /** Phone Join logo: 7 bars, 7px wide. */
+  logo: [14, 26, 40, 44, 30, 18, 10],
+  small: [8, 14, 18, 11, 6],
+  /** Footer notes ("Next song starts when the host is ready"), always idle grey. */
+  tiny: [6, 10, 14, 10, 6],
+} as const;
+export type WaveKind = keyof typeof WAVES;
+/** The waveform motif. Hero: 7 bars, 12px wide. Small: 5 bars, 4px wide (next to "Song is playing"). */
+export function wave(kind: WaveKind = 'hero', cls = ''): HTMLElement {
+  const heights = WAVES[kind];
+  return h('div', { class: `wave wave-${kind}${cls ? ` ${cls}` : ''}`, 'aria-hidden': 'true' },
+    ...heights.map((px) => h('i', { style: `height:${px}px` })));
+}
+
+/** The host countdown: 30 bars; the lit (pink) ones drain from the right as time passes. */
+export const COUNTDOWN_BARS = [24, 40, 56, 72, 60, 44, 36, 52, 76, 92, 80, 60, 44, 56, 72, 88, 96, 80, 60, 48, 64, 80, 68, 52, 40, 48, 60, 44, 32, 20];
+export function countdownWave(): HTMLElement {
+  return h('div', { class: 'countdown-wave', 'aria-hidden': 'true' }, ...COUNTDOWN_BARS.map((px) => h('i', { style: `height:${px}px` })));
+}
+/** Light the first bars in proportion to the time left. */
+export function paintCountdownWave(el: Element | null, secondsLeft: number | null, totalSeconds: number) {
+  if (!el) return;
+  const bars = el.children;
+  const lit = secondsLeft === null || totalSeconds <= 0 ? 0 : Math.ceil((Math.min(secondsLeft, totalSeconds) / totalSeconds) * bars.length);
+  for (let i = 0; i < bars.length; i++) bars[i].classList.toggle('lit', i < lit);
+}
+
+// ------------------------------------------------------------------ year dial
+const DIAL_FROM = 1950;
+const DIAL_TO = 2026;
+/** A 1950-2026 tick ruler with decade labels and a pink needle at the song's year (host reveal). */
+export function yearDial(year: number): HTMLElement {
+  const width = 520;
+  const pad = 24;
+  const span = width - pad * 2;
+  const x = (y: number) => pad + ((Math.min(DIAL_TO, Math.max(DIAL_FROM, y)) - DIAL_FROM) / (DIAL_TO - DIAL_FROM)) * span;
+  const kids: HTMLElement[] = [h('div', { class: 'dial-line' })];
+  for (let y = DIAL_FROM; y <= DIAL_TO; y++) {
+    const tall = y % 10 === 0 ? 16 : y % 5 === 0 ? 10 : 6;
+    kids.push(h('div', { class: `dial-tick${y % 10 === 0 ? ' decade' : ''}`, style: `left:${(x(y) - 1).toFixed(1)}px;top:${24 - tall}px;height:${tall}px` }));
+  }
+  for (let d = DIAL_FROM; d <= 2020; d += 10) {
+    kids.push(h('div', { class: 'dial-label', style: `left:${(x(d) - 24).toFixed(1)}px` }, String(d).slice(2)));
+  }
+  kids.push(h('div', { class: 'dial-needle', style: `left:${(x(year) - 3).toFixed(1)}px` }));
+  return h('div', { class: 'year-dial', 'aria-hidden': 'true' }, ...kids);
+}
+
+// ------------------------------------------------------------------ host stage
+export const STAGE_W = 1440;
+export const STAGE_H = 810;
+
+let scaleListening = false;
+function setStageScale() {
+  const w = window.innerWidth || STAGE_W;
+  const hgt = window.innerHeight || STAGE_H;
+  document.documentElement.style.setProperty('--stage-scale', String(Math.min(w / STAGE_W, hgt / STAGE_H)));
+}
+
+/**
+ * Every host screen is built at a fixed 1440 x 810 and scaled to fit the window (letterboxed), so the layout is the
+ * same on any laptop, tablet or screen. The page underneath does not scroll; lists inside the stage do.
+ */
+export function hostStage(props: Record<string, string>, ...children: Child[]): HTMLElement {
+  if (!scaleListening && typeof window !== 'undefined') {
+    scaleListening = true;
+    window.addEventListener('resize', setStageScale);
+  }
+  setStageScale();
+  const { class: cls = '', ...rest } = props;
+  return h('div', { class: 'stage-wrap' }, h('main', { class: `stage ${cls}`.trim(), ...rest }, ...children));
+}
+
+// ------------------------------------------------------------------ scrolling host table
+/**
+ * A list that scrolls inside the stage, with a fade at the bottom and an "N more below · scroll the list" line under
+ * it. The count follows the scroll position (rows not yet fully in view below).
+ */
+export function scrollTable(o: { label: string; head: HTMLElement; rows: HTMLElement[]; attrs?: Record<string, string>; more: HTMLElement }) {
+  const list = h('div', { class: 'lb', role: 'table', 'aria-label': o.label, ...(o.attrs ?? {}) }, ...o.rows);
+  const update = () => {
+    const view = list.scrollTop + list.clientHeight;
+    const below = list.clientHeight > 0 ? o.rows.filter((r) => r.offsetTop + r.offsetHeight > view + 1).length : 0;
+    o.more.replaceChildren();
+    o.more.hidden = below === 0;
+    if (below > 0) o.more.append(icon('chevronDown', 22, 'ic-accent'), `${below} more below · scroll the list`);
+  };
+  list.addEventListener('scroll', update, { passive: true });
+  requestAnimationFrame(update);
+  o.more.hidden = true;
+  return h('div', { class: 'lb-block' }, o.head, h('div', { class: 'lb-frame' }, list, h('div', { class: 'lb-fade', 'aria-hidden': 'true' })));
+}
+
+/** The "N more below" line; place it under the table (bottom-left of the stage). */
+export const moreLine = () => h('div', { class: 'more-below', 'data-more-below': '' });
+
+/** Space bar presses the main button on host screens (as the reveal mockup shows). One listener, reattached per screen. */
+let spaceTarget: (() => HTMLButtonElement | null) | null = null;
+let spaceListening = false;
+export function bindSpace(find: (() => HTMLButtonElement | null) | null) {
+  spaceTarget = find;
+  if (spaceListening || typeof window === 'undefined') return;
+  spaceListening = true;
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' && e.key !== ' ') return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.isContentEditable)) return;
+    const b = spaceTarget?.();
+    if (b && b.isConnected && !b.disabled) { e.preventDefault(); b.click(); }
+  });
+}

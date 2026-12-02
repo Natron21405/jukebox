@@ -25,3 +25,14 @@ describe('joining by name', () => {
     expect(decideJoin(full, 'p3')).toEqual({ kind: 'reclaim', seatId: '3' });
   });
 });
+
+describe('suggestName', () => {
+  it('adds a 2, or counts up a trailing number, within the length limit', async () => {
+    const { suggestName } = await import('./names');
+    expect(suggestName('Sam')).toBe('Sam2');
+    expect(suggestName('  Sam  ')).toBe('Sam2');
+    expect(suggestName('Sam2')).toBe('Sam3');
+    expect(suggestName('Ava9')).toBe('Ava10');
+    expect(suggestName('Abcdefghij', 10)).toBe('Abcdefghi2');
+  });
+});

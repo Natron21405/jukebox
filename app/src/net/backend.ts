@@ -1,6 +1,6 @@
 import type {
   AnswerInput, AnswerRow, Change, CreatedRoom, HostState, JoinRaw, LockRow, Mode, MyState,
-  PlayerResult, PlayerRow, RoomRow, RoomStatus, RoundRow, SubmitRaw, Unsubscribe,
+  PlayerResult, PlayerRow, RenameRaw, RoomRow, RoomStatus, RoundRow, SubmitRaw, UnlockRaw, Unsubscribe,
 } from './types';
 
 /**
@@ -16,6 +16,8 @@ export interface Backend {
   getRoom(roomId: string): Promise<RoomRow | null>;
   getPlayers(roomId: string): Promise<PlayerRow[]>;
   getLatestRound(roomId: string): Promise<RoundRow | null>;
+  /** Every round of one game, oldest first (reveals are public once a round is revealed). Used for end-of-game stats. */
+  getRounds(roomId: string, gameNo: number): Promise<RoundRow[]>;
   getLocks(roundId: string): Promise<LockRow[]>;
   /** Row changes for one room. Resolves once the subscription is live. */
   subscribe(roomId: string, onChange: (c: Change) => void): Promise<Unsubscribe>;
@@ -31,12 +33,18 @@ export interface Backend {
   seatPing(seatToken: string, connected: boolean): Promise<boolean>;
   getMyState(seatToken: string): Promise<MyState | null>;
   submitAnswer(seatToken: string, roundId: string, a: AnswerInput): Promise<SubmitRaw>;
+  /** Change answer: unlock this seat's answer while the round is open (the answer itself stays saved). */
+  unlockAnswer(seatToken: string, roundId: string): Promise<UnlockRaw>;
+  /** Change name, only while the room is in the lobby. */
+  renamePlayer(seatToken: string, name: string, maxNameLength: number): Promise<RenameRaw>;
 
   // ---- host (host token)
   hostGetState(roomId: string, token: string): Promise<HostState>;
   hostGetAnswers(roomId: string, token: string, roundId: string): Promise<AnswerRow[]>;
   hostUpdateRoom(roomId: string, token: string, patch: { mode?: Mode; status?: RoomStatus; settings?: Record<string, unknown> }): Promise<RoomRow>;
   hostStartRound(roomId: string, token: string, a: { songId: string; kind?: 'normal' | 'sudden_death'; seconds?: number }): Promise<RoundRow & { song_id: string }>;
+  /** Pause (store the time left, clear ends_at) or resume (ends_at = now + time left) an open round. Null if not open. */
+  hostPauseRound(roomId: string, token: string, roundId: string, paused: boolean): Promise<RoundRow | null>;
   hostCloseRound(roomId: string, token: string, roundId: string, status?: 'closed' | 'skipped'): Promise<RoundRow | null>;
   hostRevealRound(roomId: string, token: string, roundId: string, reveal: unknown, players?: PlayerResult[]): Promise<RoundRow>;
   hostUpdatePlayers(roomId: string, token: string, players: PlayerResult[]): Promise<void>;

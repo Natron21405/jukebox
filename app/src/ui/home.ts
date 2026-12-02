@@ -1,21 +1,23 @@
 import { h, show } from './dom';
+import { hostStage, icon, wave } from './kit';
 import { HOST_HASH, JOIN_HASH } from './route';
 
 export interface HomeApp { stop(): Promise<void> }
 
-/** The front page: what the game is, and a choice between hosting (big screen) and joining (phone). It holds no state. */
+/** The front page (mockup E-HostHome): logo and tagline, then two equal cards, Host a game and Join a game. No state. */
 export function mountHome(root: HTMLElement): HomeApp {
-  const step = (n: number, text: string) => h('li', {}, h('span', { class: 'step-no', 'aria-hidden': 'true' }, String(n)), h('span', {}, text));
-  show(root, h('main', { class: 'screen home', 'data-page': 'home' },
-    h('h1', { class: 'logo' }, 'Jukebox'),
-    h('p', { class: 'lead' }, 'A music party game. A song plays, and everyone answers at once on their own phone.'),
-    h('ol', { class: 'steps' },
-      step(1, 'One person hosts on a big screen (a laptop or TV) and plays the music.'),
-      step(2, 'Everyone else joins on their phone with the room code or by scanning the QR code.'),
-      step(3, 'Guess the year of each song, or build a timeline of songs in the right order. Bonus points for the artist.')),
-    h('div', { class: 'home-actions' },
-      h('a', { class: 'btn primary huge', href: HOST_HASH, 'data-action': 'go-host' }, 'Host a game'),
-      h('a', { class: 'btn huge', href: JOIN_HASH, 'data-action': 'go-join' }, 'Join a game')),
-    h('p', { class: 'hint' }, 'Ten or so friends works best. No accounts, nothing to install.')));
+  const card = (title: string, text: string, link: HTMLElement) =>
+    h('section', { class: 'home-card', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), link);
+  show(root, h('div', { class: 'home-wrap' }, hostStage({ class: 'home-stage', 'data-page': 'home' },
+    h('div', { class: 'home-brand' },
+      wave('hero'),
+      h('h1', { class: 'home-title' }, 'Jukebox'),
+      h('p', { class: 'home-tag' }, 'Hear the song. Guess the year. Name the artist.')),
+    h('div', { class: 'home-cards' },
+      card('Host a game', 'Open this on the screen everyone can see. Music plays from here, and everyone joins on their phone.',
+        h('a', { class: 'hbtn primary', href: HOST_HASH, 'data-action': 'go-host' }, icon('play', 30), 'Create a room')),
+      card('Join a game', 'Someone else is hosting. Enter their room code and your name, then answer from this device.',
+        h('a', { class: 'hbtn raised', href: JOIN_HASH, 'data-action': 'go-join' }, icon('enter', 30), 'Join a game'))),
+    h('p', { class: 'home-foot' }, 'Works best with speakers everyone can hear · up to 20 players'))));
   return { async stop() { /* nothing to clean up */ } };
 }

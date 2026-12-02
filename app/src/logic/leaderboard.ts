@@ -1,7 +1,5 @@
-import { CONFIG } from './config';
-
 /**
- * The one top-N list shown after each answer. Pure: no UI, no network.
+ * The one full list shown after each answer (everyone, scrolling). Pure: no UI, no network.
  * Closest Year ranks by points. Timeline ranks by cards, then by total artists guessed right (the game's tiebreak).
  * Players equal on every ranking key share a rank, and the next rank skips (1, 1, 3).
  */
@@ -39,11 +37,6 @@ export function rankBoard(mode: BoardMode, players: readonly BoardInput[]): Boar
   }, []);
 }
 
-/** The first `size` rows (everyone when there are fewer players). */
-export function topBoard(mode: BoardMode, players: readonly BoardInput[], size: number = CONFIG.leaderboardSize): BoardRow[] {
-  return rankBoard(mode, players).slice(0, size);
-}
-
 /** One player's rank (ties share), or null if they are not in the list. */
 export function rankOf(mode: BoardMode, players: readonly BoardInput[], id: string): number | null {
   return rankBoard(mode, players).find((p) => p.id === id)?.rank ?? null;
@@ -53,4 +46,33 @@ export function ordinal(n: number): string {
   const v = n % 100;
   if (v >= 11 && v <= 13) return `${n}th`;
   return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`;
+}
+
+/**
+ * Final places once the game is decided. Same order as rankBoard, except that a tie for first that was settled
+ * (sudden death, or the Timeline tiebreak) puts the winner alone in 1st and the others they tied with in 2nd.
+ */
+export function finalStandings(mode: BoardMode, players: readonly BoardInput[], winnerId: string | null): BoardRow[] {
+  const rows = rankBoard(mode, players);
+  if (!winnerId || !rows.some((r) => r.id === winnerId)) return rows;
+  const w = rows.find((r) => r.id === winnerId)!;
+  const tiedTop = rows.filter((r) => r.rank === 1);
+  if (w.rank !== 1 || tiedTop.length === 1) return rows;
+  return [w, ...rows.filter((r) => r.id !== winnerId)].map((r) => (r.id === winnerId ? r : r.rank === 1 ? { ...r, rank: 2 } : r));
+}
+
+/**
+ * How one player's place moved in the last round (positive = up). `gained` is what each player got this round
+ * (Closest Year points; Timeline cards and artist hits), so the earlier standings are the current ones minus that.
+ * Null when the player is not on the board.
+ */
+export function placeChange(
+  mode: BoardMode, players: readonly BoardInput[], gained: ReadonlyMap<string, { total: number; hits?: number }>, id: string,
+): number | null {
+  const now = rankOf(mode, players, id);
+  const before = rankOf(mode, players.map((p) => {
+    const g = gained.get(p.id);
+    return g ? { ...p, total: p.total - g.total, hits: (p.hits ?? 0) - (g.hits ?? 0) } : p;
+  }), id);
+  return now === null || before === null ? null : before - now;
 }

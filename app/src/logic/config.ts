@@ -2,8 +2,6 @@
 
 export const CONFIG = {
   maxPlayers: 20,
-  /** Rows on the host answer-screen leaderboard. */
-  leaderboardSize: 5,
   maxNameLength: 20,
   roundSeconds: 40,
 
@@ -84,6 +82,10 @@ export const CONFIG = {
     retrySeconds: 2,
     /** A button press that has not finished after this long is given up, so the buttons never stay dead. */
     actionTimeoutSeconds: 20,
+    /** A phone shows "Reconnecting…" once it has been cut off (offline, or a heartbeat failed) for this long. */
+    reconnectingAfterSeconds: 3,
+    /** While cut off, a phone pings this often to notice as soon as the connection is back. */
+    offlineProbeSeconds: 3,
   },
 
   matcher: {

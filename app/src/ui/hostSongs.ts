@@ -4,6 +4,7 @@ import {
 } from '../logic';
 import type { HostSession, HostState } from '../net';
 import { h, show } from './dom';
+import { hostStage } from './kit';
 import { RESET_EXPLAIN, confirmButton } from './songTools';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -34,8 +35,13 @@ export function openSongsScreen(root: HTMLElement, o: {
 
   function draw() {
     if (closed) return;
-    if (!hs) { show(root, h('main', { class: 'screen host center' }, h('p', { class: 'lead' }, notice || 'Loading songs…'),
-      notice && h('button', { class: 'btn ghost', 'data-action': 'songs-back', onclick: o.onBack }, 'Back'))); return; }
+    const back = () => h('button', { class: 'hbtn quiet', 'data-action': 'songs-back', onclick: o.onBack }, 'Back to lobby');
+    if (!hs) {
+      show(root, hostStage({ class: 'songs-stage', 'data-stage': 'songs-loading' },
+        h('div', { class: 'stage-top' }, h('span', { class: 'tag' }, 'SONG SETTINGS'), back()),
+        h('section', { class: 'stage-center' }, h('p', { class: 'big-line' }, notice || 'Loading songs…'))));
+      return;
+    }
     const earlier = hs.played_earlier;
     const chosen = chosenDecades(hs.room.settings);
     const inChosen = pool.filter((s) => chosen.includes(decadeOf(s.year)));
@@ -43,18 +49,16 @@ export function openSongsScreen(root: HTMLElement, o: {
     // Per decade: songs that could still be picked there (fresh).
     const gone = new Set([...earlier, ...hs.played_this_game]);
     const fresh = countByDecade(pool.filter((s) => !gone.has(s.id)));
-    show(root, h('main', { class: 'screen host songs', 'data-stage': 'songs' },
-      h('header', { class: 'game-head' },
-        h('h1', {}, 'Song settings'),
-        h('button', { class: 'btn ghost', 'data-action': 'songs-back', onclick: o.onBack }, 'Back to lobby')),
-      h('section', { class: 'decades-panel' },
+    show(root, hostStage({ class: 'songs-stage songs', 'data-stage': 'songs' },
+      h('div', { class: 'stage-top' }, h('span', { class: 'tag' }, 'SONG SETTINGS'), back()),
+      h('section', { class: 'panel decades-panel' },
         h('h2', {}, 'Decades in this game'),
         h('div', { class: 'decade-grid', role: 'group', 'aria-label': 'Decades to include' },
           ...ALL_DECADES.map((d) => {
             const on = chosen.includes(d);
             const onlyOne = on && chosen.length === 1;
             return h('button', {
-              class: `chip decade${on ? ' on' : ''}`, type: 'button', 'data-decade': String(d), 'aria-pressed': String(on),
+              class: `decade-btn${on ? ' on' : ''}`, type: 'button', 'data-decade': String(d), 'aria-pressed': String(on),
               'aria-label': `${decadeLabel(d)}, ${plural(fresh[d] ?? 0, 'fresh song')}${onlyOne ? ', at least one decade must stay on' : ''}`,
               onclick: () => { if (!onlyOne) void act(() => o.session.updateRoom({ settings: { decades: toggleDecade(chosen, d) } })); },
             }, h('span', { class: 'decade-name' }, decadeLabel(d)), h('span', { class: 'decade-count' }, String(fresh[d] ?? 0)));
@@ -62,7 +66,7 @@ export function openSongsScreen(root: HTMLElement, o: {
         h('p', { class: 'hint' }, chosen.length === ALL_DECADES.length
           ? 'All decades are on. Tap a decade to leave it out. The number is how many fresh songs it has.'
           : 'Only the highlighted decades are used. Tap a decade to add or remove it.')),
-      h('section', { class: 'songs-panel' },
+      h('section', { class: 'panel songs-panel' },
         h('p', { class: 'lead', 'data-available': String(sum.available) }, `${sum.available} of ${sum.total} songs in the chosen decades are still fresh`),
         h('p', { class: 'hint' }, `${plural(sum.played, 'song')} already played.`),
         confirmButton({
@@ -71,7 +75,7 @@ export function openSongsScreen(root: HTMLElement, o: {
           onConfirm: () => void act(() => o.session.resetPlayed(), 'All played songs are available again.'),
         }),
         message && h('p', { class: 'hint', role: 'status', 'data-message': '' }, message)),
-      notice && h('p', { class: 'notice', role: 'alert' }, notice)));
+      notice && h('p', { class: 'stage-alert', role: 'alert' }, notice)));
   }
 
   draw();

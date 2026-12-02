@@ -15,12 +15,18 @@ export class HostSession {
   private get a(): [string, string] { return [this.creds.roomId, this.creds.hostToken]; }
 
   state(): Promise<HostState> { return this.backend.hostGetState(...this.a); }
+  /** Every round of one game in this room, oldest first (for end-of-game stats). */
+  rounds(gameNo: number) { return this.backend.getRounds(this.creds.roomId, gameNo); }
   answers(roundId: string) { return this.backend.hostGetAnswers(...this.a, roundId); }
   updateRoom(patch: { mode?: Mode; status?: RoomRow['status']; settings?: Record<string, unknown> }) {
     return this.backend.hostUpdateRoom(...this.a, patch);
   }
   startRound(songId: string, o: { kind?: 'normal' | 'sudden_death'; seconds?: number } = {}) {
     return this.backend.hostStartRound(...this.a, { songId, kind: o.kind, seconds: o.seconds ?? CONFIG.roundSeconds });
+  }
+  /** Pause (true) or resume (false) the open round: phones see the timer stop and start again. */
+  pauseRound(roundId: string, paused: boolean): Promise<RoundRow | null> {
+    return this.backend.hostPauseRound(...this.a, roundId, paused);
   }
   closeRound(roundId: string, status: 'closed' | 'skipped' = 'closed'): Promise<RoundRow | null> {
     return this.backend.hostCloseRound(...this.a, roundId, status);

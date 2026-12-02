@@ -169,7 +169,10 @@ export function backendContract(label: string, make: () => Backend, opts: {
       const after = await backend.getLatestRound(creds.roomId);
       expect(after?.status).toBe('revealed');
       expect(after?.reveal).toEqual({ title: 'Made Up', artist: 'Nobody', year: 1999 });
-      const p = (await backend.getPlayers(creds.roomId))[0];
+      const all = await backend.getRounds(creds.roomId, after!.game_no);
+      expect(all.map((r) => r.id)).toEqual([round.id]);
+      expect(await backend.getRounds(creds.roomId, after!.game_no + 1)).toEqual([]);
+      const p =(await backend.getPlayers(creds.roomId))[0];
       expect(p.score).toBe(3);
       expect(p.timeline).toEqual([{ year: 1999, songId: SONG_A }]);
     });
@@ -199,6 +202,85 @@ export function backendContract(label: string, make: () => Backend, opts: {
 
       await host.closeRound(round.id);
       expect(await backend.submitAnswer(b.r.seat.seatToken, round.id, { slot: 0 })).toEqual({ ok: false, reason: 'round-closed' });
+    });
+
+    it('change answer: a lock can be taken back while the round is open, then locked again; never after it closes', async () => {
+      const { creds, host } = await newRoom();
+      const a = await phone(creds.code, 'Ann');
+      const b = await phone(creds.code, 'Bo');
+      if (!a.r.ok || !b.r.ok) throw new Error('join failed');
+      const round = await host.startRound(SONG_A);
+      const ta = a.r.seat.seatToken;
+
+      await backend.submitAnswer(ta, round.id, { year: 1990, artist: 'first', lock: true });
+      expect((await host.state()).locked_player_ids).toEqual([a.r.seat.playerId]);
+
+      expect(await backend.unlockAnswer(ta, round.id)).toEqual({ ok: true });
+      const s = await host.state();
+      expect(s.locked_player_ids).toEqual([]); // the host waits for this player again
+      expect(s.answers[0]).toMatchObject({ year: 1990, artist_guess: 'first', locked: false }); // the answer itself stays
+      expect((await backend.getMyState(ta))?.answer).toMatchObject({ year: 1990, locked: false });
+      expect(await backend.unlockAnswer(ta, round.id)).toEqual({ ok: true }); // unlocking twice is harmless
+
+      // Edit and lock in again: the last answer is what the host reads.
+      expect(await backend.submitAnswer(ta, round.id, { year: 1994, artist: 'second', lock: true })).toEqual({ ok: true, locked: true });
+      expect((await host.state()).locked_player_ids).toEqual([a.r.seat.playerId]);
+      expect((await host.answers(round.id))[0]).toMatchObject({ year: 1994, artist_guess: 'second', locked: true });
+
+      expect(await backend.unlockAnswer('not-a-token', round.id)).toEqual({ ok: false, reason: 'no-seat' });
+      await host.closeRound(round.id);
+      expect(await backend.unlockAnswer(ta, round.id)).toEqual({ ok: false, reason: 'round-closed' });
+      expect((await host.answers(round.id))[0].locked).toBe(true);
+    });
+
+    it('change name in the lobby: every reason, and the new name is what everyone reads', async () => {
+      const { creds, host } = await newRoom();
+      const a = await phone(creds.code, 'Sam');
+      const b = await phone(creds.code, 'Ana');
+      const c = await phone(creds.code, 'Away');
+      if (!a.r.ok || !b.r.ok || !c.r.ok) throw new Error('join failed');
+      const ta = a.r.seat.seatToken;
+      const sam = a.r.seat.playerId;
+      const max = CONFIG.maxNameLength;
+      await backend.seatPing(c.r.seat.seatToken, false); // this seat is away, but keeps its name
+
+      expect(await backend.renamePlayer(ta, '  Sam   Two ', max)).toEqual({ ok: true, name: 'Sam Two' });
+      expect((await backend.getPlayers(creds.roomId)).find((p) => p.id === sam)?.name).toBe('Sam Two');
+      expect(await backend.renamePlayer(ta, 'SAM two', max)).toEqual({ ok: true, name: 'SAM two' }); // capitals only: allowed
+      expect(await backend.renamePlayer(ta, 'SAM two', max)).toEqual({ ok: true, name: 'SAM two' }); // no change: fine
+      expect(await backend.renamePlayer(ta, 'ana', max)).toEqual({ ok: false, reason: 'taken' });
+      expect(await backend.renamePlayer(ta, 'Away', max)).toEqual({ ok: false, reason: 'taken' }); // connected or not
+      expect(await backend.renamePlayer(ta, '   ', max)).toEqual({ ok: false, reason: 'empty' });
+      expect(await backend.renamePlayer(ta, 'x'.repeat(max + 1), max)).toEqual({ ok: false, reason: 'too-long' });
+      expect(await backend.renamePlayer('not-a-token', 'Zed', max)).toEqual({ ok: false, reason: 'no-seat' });
+      // The old name is free again for someone new.
+      expect((await phone(creds.code, 'Sam')).r.ok).toBe(true);
+
+      await host.updateRoom({ status: 'playing' });
+      expect(await backend.renamePlayer(ta, 'Late Change', max)).toEqual({ ok: false, reason: 'not-lobby' });
+      expect((await backend.getPlayers(creds.roomId)).find((p) => p.id === sam)?.name).toBe('SAM two');
+    });
+
+    it('pause holds the time left and stops the clock; resume starts it again from there', async () => {
+      const { creds, host } = await newRoom();
+      const round = await host.startRound(SONG_A, { seconds: 30 });
+      const paused = await host.pauseRound(round.id, true);
+      expect(paused?.ends_at).toBeNull();
+      expect(paused?.paused_remaining_ms).toBeGreaterThan(20_000);
+      expect(paused?.paused_remaining_ms).toBeLessThanOrEqual(30_000);
+      // Phones read the same thing from the public round row.
+      expect(await backend.getLatestRound(creds.roomId)).toMatchObject({ ends_at: null, paused_remaining_ms: paused?.paused_remaining_ms });
+      expect((await host.pauseRound(round.id, true))?.paused_remaining_ms).toBe(paused?.paused_remaining_ms); // twice: no change
+
+      const resumed = await host.pauseRound(round.id, false);
+      expect(resumed?.paused_remaining_ms).toBeNull();
+      expect(resumed?.ends_at).not.toBeNull();
+      const left = Date.parse(resumed!.ends_at!) - Date.parse(round.started_at);
+      expect(left).toBeGreaterThan(20_000); // ends_at moved on by the paused time, never back
+
+      await host.closeRound(round.id);
+      expect(await host.pauseRound(round.id, true)).toBeNull(); // only an open round can pause
+      await expect(backend.hostPauseRound(creds.roomId, 'wrong', round.id, true)).rejects.toThrow();
     });
 
     it('rejects host actions without the right token', async () => {

@@ -61,8 +61,10 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
     }
     await until(() => hostRoot.querySelectorAll('[data-player]').length === 3, 'three players on the host');
 
-    // Timeline is the default mode. Shorten the game: 4 cards to win (two correct placements from the two starting cards).
-    expect(q(hostRoot, '[data-mode=timeline]')!.classList.contains('on')).toBe(true);
+    // Closest Year is the default mode: choose Timeline. Shorten the game: 4 cards to win (two correct placements from the two starting cards).
+    expect(q(hostRoot, '[data-mode=closest_year]')!.classList.contains('on')).toBe(true);
+    q(hostRoot, '[data-mode=timeline]')!.click();
+    await until(() => q(hostRoot, '[data-mode=timeline]')!.classList.contains('on'), 'timeline chosen');
     for (let want = 11; want >= 4; want--) {
       q(hostRoot, '[aria-label="Less: Cards to win"]')!.click();
       await until(() => q(hostRoot, '[data-setting=targetCards] .stepper-value')!.textContent === String(want), `target ${want}`);
@@ -76,9 +78,9 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
       expect(q(p, '[data-cards]')!.getAttribute('data-cards')).toBe('2'); // two starting cards each
       expect(p.querySelectorAll('[data-card-year]').length).toBe(2);
     }
-    // The host shows card counts out of the target, not what is in anyone's timeline.
-    expect(hostRoot.querySelectorAll('.tl-board [data-cards="2"]').length).toBe(3);
-    expect(q(hostRoot, '.tl-board .sb-score')!.textContent).toBe('2/4');
+    // Between rounds the host shows who is here, never what is in anyone's timeline.
+    expect(hostRoot.querySelectorAll('[data-stage=between] .pgrid [data-player]').length).toBe(3);
+    expect(hostRoot.textContent).not.toMatch(/\b(19|20)\d\d\b/);
 
     /** Plays one round. `miss` names a player who deliberately picks a wrong gap; Ana types the right artist. */
     async function playRound(roundNo: number, miss: string | null) {
@@ -94,7 +96,8 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
       const expectedCards: number[] = [];
       for (let i = 0; i < 3; i++) {
         const p = phones[i];
-        expect(p.textContent).not.toContain('Test Song'); // nothing about the song reaches a phone before the reveal
+        // Nothing about this song reaches a phone before the reveal (cards already won show their own titles).
+        expect(p.textContent).not.toMatch(new RegExp(`${song.title}(?!\\d)`));
         expect(p.textContent).not.toContain('Fake Band');
         const line: Card[] = [...q(p, '[data-component=timeline-picker]')!.querySelectorAll('[data-card-year]')]
           .map((c) => ({ year: Number(c.getAttribute('data-card-year')) }));
@@ -136,12 +139,13 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
         expect(row.getAttribute('data-total')).toBe(String(expectedCards[i] + (right ? 1 : 0)));
       }
       expect(q(hostRoot, '[data-placed-count]')!.getAttribute('data-placed-count')).toBe(String(miss ? 2 : 3));
+      expect(hostRoot.querySelectorAll('.lb-row[data-correct=true]').length).toBe(miss ? 2 : 3);
       expect(q(hostRoot, '.lb-row[data-player=Ana] [data-mark=artist]')!.getAttribute('data-ok')).toBe('true');
-      expect(q(hostRoot, '.reveal-row[data-player=Ana] [data-artist-hit]')!.getAttribute('data-artist-hit')).toBe('true');
+      expect(q(hostRoot, '.lb-row[data-player=Ana] [data-artist-hit]')!.getAttribute('data-artist-hit')).toBe('true');
       expect(q(hostRoot, '.lb-row[data-player=Ben] [data-mark=artist]')!.getAttribute('data-ok')).toBe('false');
       // On the host screen the reason is only a tooltip, not extra text on the row.
-      expect(q(hostRoot, '.reveal-row[data-player=Ben] [data-artist-hit]')!.getAttribute('title')).toBe('Not on the song: someone else');
-      expect(q(hostRoot, '.reveal-row[data-player=Ana] [data-artist-hit]')!.hasAttribute('title')).toBe(false);
+      expect(q(hostRoot, '.lb-row[data-player=Ben] [data-artist-hit]')!.getAttribute('title')).toBe('Not on the song: someone else');
+      expect(q(hostRoot, '.lb-row[data-player=Ana] [data-artist-hit]')!.hasAttribute('title')).toBe(false);
       expect(q(hostRoot, '.rr-note')).toBeNull();
 
       // Phones: result feedback, the right year, and the new card highlighted for those who placed it.
@@ -157,8 +161,12 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
         expect(p.querySelectorAll('[data-card-year]').length).toBe(expectedCards[i] + (right ? 1 : 0));
         expect(q(p, '[data-artist-hit]')!.getAttribute('data-artist-hit')).toBe(i === 0 ? 'true' : 'false');
         // The player always sees why a guess was rejected; a right guess shows no reason.
-        const note = q(p, '.result-note');
-        if (i === 0) expect(note).toBeNull(); else expect(note!.textContent).toBe('Not on the song: someone else');
+        const note = q(p, '[data-artist-note]');
+        if (i === 0) expect(note).toBeNull();
+        else {
+          expect(note!.getAttribute('data-artist-note')).toBe('Not on the song: someone else');
+          expect(note!.textContent).toContain('Not on the song: someone else'); // shown in words, beside "Miss"
+        }
       }
     }
 
@@ -173,13 +181,19 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=over]') !== null, 'host game over');
     expect(q(hostRoot, '[data-winner]')!.getAttribute('data-winner')).toBe('Ana');
-    expect(q(hostRoot, '.tl-board [data-player=Ana]')!.getAttribute('data-cards')).toBe('4');
-    expect(q(hostRoot, '.tl-board [data-player=Cy]')!.getAttribute('data-cards')).toBe('3');
+    expect(q(hostRoot, '.lb-row[data-player=Ana] [data-score]')!.getAttribute('data-score')).toBe('4');
+    expect(q(hostRoot, '.lb-row[data-player=Cy] [data-score]')!.getAttribute('data-score')).toBe('3');
+    expect(q(hostRoot, '.lb-row[data-player=Ana]')!.classList.contains('first')).toBe(true); // winner row in pink
     expect(q(hostRoot, '[data-action=play-again]')).not.toBeNull();
     expect(q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')).toBe(code); // the room code stays visible
+    // Phones show the last round's result first, then the final standings.
+    await until(() => phones.every((p) => q(p, '[data-action=final]') !== null), 'last result on the phones');
+    for (const p of phones) q(p, '[data-action=final]')!.click();
     await until(() => q(phones[0], '[data-winner]') !== null, 'winner on a phone');
     expect(q(phones[0], '[data-winner]')!.getAttribute('data-winner')).toBe('Ana');
     expect(phones[0].textContent).toContain('You won!');
-    expect(phones[1].textContent).toContain('Ana wins');
+    expect(q(phones[0], '[data-own-rank]')!.textContent).toBe('1st');
+    expect(phones[1].textContent).toContain('Ana won the tiebreak'); // Ben tied Ana on cards and lost on artists
+    expect(q(phones[1], '[data-own-rank]')!.textContent).toBe('2nd');
   });
 });

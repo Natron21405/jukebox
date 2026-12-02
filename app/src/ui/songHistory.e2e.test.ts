@@ -71,17 +71,21 @@ describe('song history screens (host + 2 phones, fake network)', () => {
   const inLobby = (hostRoot: HTMLElement) => until(() => q(hostRoot, '[data-action=start]') !== null, 'lobby shown');
 
   it('reveal screen: no way to remove a song, and Next song sits in the answer box', async () => {
-    const { hostRoot } = await lobby(makePool(12));
+    const { hostRoot, db } = await lobby(makePool(12));
     await startGame(hostRoot);
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=listening]') !== null, 'listening');
+    // End the round from outside (no one answers); the host then offers Show the answer.
+    const hs = await db.state();
+    await db.closeRound(hs.round!.id);
+    await until(() => q(hostRoot, '[data-action=end-now]') !== null, 'closed round');
     q(hostRoot, '[data-action=end-now]')!.click();
     await until(() => q(hostRoot, '[data-stage=reveal]') !== null, 'reveal');
 
     expect(q(hostRoot, '[data-action=block]')).toBeNull();
     expect(q(hostRoot, '[data-action=unblock]')).toBeNull();
     expect(hostRoot.textContent).not.toMatch(/remove from future games/i);
-    expect(q(hostRoot, '.reveal-card [data-action=next]')).not.toBeNull();
+    expect(q(hostRoot, '[data-stage=reveal] .stage-foot [data-action=next]')).not.toBeNull();
     expect(hostRoot.querySelectorAll('[data-action=next]').length).toBe(1);
   });
 

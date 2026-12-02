@@ -130,6 +130,21 @@ export function everyoneLocked(
   return expected.length > 0 && expected.every((p) => locked.has(p.id));
 }
 
+/** Round timing as stored: ends_at (ISO, null while paused or with no timer) and the time left held during a pause. */
+export interface RoundTiming { ends_at: string | null; paused_remaining_ms?: number | null }
+
+/** The host has paused this round (its timer is frozen at paused_remaining_ms). */
+export function isPaused(r: RoundTiming | null | undefined): boolean {
+  return r != null && r.paused_remaining_ms != null;
+}
+
+/** Milliseconds left on the round: frozen while paused, counting down otherwise. Null when there is no timer. */
+export function timeLeftMs(r: RoundTiming | null | undefined, nowMs: number): number | null {
+  if (!r) return null;
+  if (r.paused_remaining_ms != null) return Math.max(0, r.paused_remaining_ms);
+  return r.ends_at ? Math.max(0, Date.parse(r.ends_at) - nowMs) : null;
+}
+
 /** Has the round timer run out? (ends_at is an ISO string; null = no timer.) */
 export function timerExpired(endsAt: string | null, nowMs: number, graceMs = 0): boolean {
   return endsAt != null && nowMs >= Date.parse(endsAt) + graceMs;

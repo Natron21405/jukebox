@@ -49,7 +49,8 @@ async function playRounds({ hostRoot, phones, audio, rounds, label }: Play) {
       q(p, '[data-action=lock]')!.click();
     }
     await until(() => stage(hostRoot) === 'reveal', `${label} round ${r} host reveal`);
-    await until(() => phones.every((p) => stage(p) === 'result'), `${label} round ${r} phone results`);
+    // The last round's reveal ends the game: phones go straight to their game-over screen.
+    await until(() => phones.every((p) => stage(p) === 'result' || stage(p) === 'over'), `${label} round ${r} phone results`);
   }
 }
 
@@ -69,7 +70,7 @@ async function playClosestYearGame(play: Play) {
     await until(() => stage(hostRoot) === 'reveal', `${label} sudden death reveal`);
   }
   await until(() => stage(hostRoot) === 'over', `${label} host game over`);
-  await until(() => phones.every((p) => q(p, '[data-winner]') !== null), `${label} winner on phones`);
+  await until(() => phones.every((p) => { q(p, '[data-action=final]')?.click(); return q(p, '[data-winner]') !== null; }), `${label} winner on phones`); // the last result first, then the final standings
 }
 
 
@@ -78,6 +79,8 @@ async function playTimelineGame({ hostRoot, phones, audio, label }: { hostRoot: 
     const before = audio.played.length;
     const btn = q(hostRoot, '[data-action=next]')!;
     btn.click();
+    // "Sudden death" on the reveal first shows who is tied; "Play the tiebreaker" starts the song.
+    if (q(hostRoot, '[data-sudden]')) q(hostRoot, '[data-sudden] [data-action=next]')!.click();
     await until(() => stage(hostRoot) === 'listening' && audio.played.length === before + 1, `${label} round ${r} listening`);
     const song = POOL[Number(/clip-(\d+)\.m4a$/.exec(audio.played[before])![1]) - 1];
     await until(() => phones.every((p) => stage(p) === 'answer' || stage(p) === 'waiting'), `${label} round ${r} phones`);
@@ -90,14 +93,14 @@ async function playTimelineGame({ hostRoot, phones, audio, label }: { hostRoot: 
       q(p, '[data-action=lock]')!.click();
     }
     await until(() => stage(hostRoot) === 'reveal', `${label} round ${r} host reveal`);
-    await until(() => phones.every((p) => stage(p) === 'result'), `${label} round ${r} phone results`);
+    await until(() => phones.every((p) => stage(p) === 'result' || stage(p) === 'over'), `${label} round ${r} phone results`);
     if (q(hostRoot, '[data-action=next]')!.textContent === 'Final results') {
       q(hostRoot, '[data-action=next]')!.click();
       await until(() => stage(hostRoot) === 'over', `${label} host game over`);
     }
   }
   expect(stage(hostRoot), `${label}: button says "${q(hostRoot, '[data-action=next]')?.textContent}"`).toBe('over');
-  await until(() => phones.every((p) => q(p, '[data-winner]') !== null), `${label} winner on phones`);
+  await until(() => phones.every((p) => { q(p, '[data-action=final]')?.click(); return q(p, '[data-winner]') !== null; }), `${label} winner on phones`); // the last result first, then the final standings
 }
 
 
@@ -184,7 +187,8 @@ describe('Play Again, host and phones (UI level, fake network)', () => {
   it('Timeline: after Play Again the host and every phone show a fresh game, and it can be played again', async () => {
     const backend = createFakeBackend(Date.now());
     const { hostRoot, phones, audio } = await setup(backend);
-    expect(q(hostRoot, '[data-mode=timeline]')!.classList.contains('on')).toBe(true);
+    q(hostRoot, '[data-mode=timeline]')!.click(); // Closest Year is the default mode
+    await until(() => q(hostRoot, '[data-mode=timeline]')!.classList.contains('on'), 'timeline chosen');
     for (let want = 11; want >= 4; want--) {
       q(hostRoot, '[aria-label="Less: Cards to win"]')!.click();
       await until(() => q(hostRoot, '[data-setting=targetCards] .stepper-value')!.textContent === String(want), `target ${want}`);
@@ -239,6 +243,8 @@ describe('Play Again, host and phones (UI level, fake network)', () => {
   it('Timeline: Back to lobby, change a setting, Start gives fresh starting cards, never the finished game', async () => {
     const backend = createFakeBackend(Date.now());
     const { hostRoot, phones, audio } = await setup(backend);
+    q(hostRoot, '[data-mode=timeline]')!.click(); // Closest Year is the default mode
+    await until(() => q(hostRoot, '[data-mode=timeline]')!.classList.contains('on'), 'timeline chosen');
     for (let want = 11; want >= 4; want--) {
       q(hostRoot, '[aria-label="Less: Cards to win"]')!.click();
       await until(() => q(hostRoot, '[data-setting=targetCards] .stepper-value')!.textContent === String(want), `target ${want}`);
@@ -384,7 +390,7 @@ describe('Play Again survives a bad network (UI level)', () => {
       await until(() => stage(hostRoot) === 'over', 'winner screen after Final results');
       expect(q(hostRoot, '[data-winner]')).not.toBeNull();
       expect(q(hostRoot, '[data-action=play-again]')).not.toBeNull();
-      await until(() => phones.every((p) => q(p, '[data-winner]') !== null), 'winner on phones');
+      await until(() => phones.every((p) => { q(p, '[data-action=final]')?.click(); return q(p, '[data-winner]') !== null; }), 'winner on phones');
     });
 
     it('still offline: the button says so instead of doing nothing, and works once the network is back', async () => {

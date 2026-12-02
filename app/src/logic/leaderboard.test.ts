@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordinal, rankBoard, rankOf, topBoard } from './leaderboard';
+import { ordinal, rankBoard, rankOf } from './leaderboard';
 
 const p = (id: string, total: number, hits?: number) => ({ id, name: id.toUpperCase(), total, hits });
 
@@ -33,18 +33,12 @@ describe('leaderboard ordering', () => {
   });
 });
 
-describe('top five', () => {
-  it('cuts to five when there are more players', () => {
-    const many = Array.from({ length: 12 }, (_, i) => p(`p${String(i).padStart(2, '0')}`, 12 - i));
-    const top = topBoard('closestYear', many);
-    expect(top.length).toBe(5);
-    expect(top.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
+describe('ranks', () => {
+  it('everyone is listed, however many players there are', () => {
+    const many = Array.from({ length: 20 }, (_, i) => p(`p${String(i).padStart(2, '0')}`, 20 - i));
+    expect(rankBoard('closestYear', many).length).toBe(20);
   });
-  it('shows everyone when there are fewer than five', () => {
-    expect(topBoard('timeline', [p('a', 3), p('b', 2)]).length).toBe(2);
-    expect(topBoard('timeline', []).length).toBe(0);
-  });
-  it('a player outside the top five still has a rank', () => {
+  it('a player far down the list still has a rank', () => {
     const many = Array.from({ length: 8 }, (_, i) => p(`p${i}`, 8 - i));
     expect(rankOf('closestYear', many, 'p7')).toBe(8);
     expect(rankOf('closestYear', many, 'nobody')).toBeNull();
@@ -57,5 +51,25 @@ describe('top five', () => {
 describe('ordinal', () => {
   it('handles suffixes, including the teens', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 20, 21, 22, 101].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '20th', '21st', '22nd', '101st']);
+  });
+});
+
+describe('final standings and place changes', () => {
+  it('a settled tie for first puts the winner alone in 1st', async () => {
+    const { finalStandings } = await import('./leaderboard');
+    const rows = finalStandings('closestYear', [p('a', 9), p('b', 9), p('c', 4)], 'b');
+    expect(rows.map((r) => [r.id, r.rank])).toEqual([['b', 1], ['a', 2], ['c', 3]]);
+    expect(finalStandings('closestYear', [p('a', 9), p('c', 4)], 'a').map((r) => r.rank)).toEqual([1, 2]);
+    expect(finalStandings('closestYear', [p('a', 9), p('c', 4)], null).map((r) => r.rank)).toEqual([1, 2]);
+  });
+  it('place change compares the standings before and after the round', async () => {
+    const { placeChange } = await import('./leaderboard');
+    const players = [p('a', 10), p('b', 12), p('c', 8)];
+    // Before the round: a 10, c 8, b 7 (b 3rd). Now b 12 is 1st: up 2. a and c each drop one place.
+    const gained = new Map([['b', { total: 5 }], ['a', { total: 0 }]]);
+    expect(placeChange('closestYear', players, gained, 'b')).toBe(2);
+    expect(placeChange('closestYear', players, gained, 'a')).toBe(-1);
+    expect(placeChange('closestYear', players, gained, 'c')).toBe(-1);
+    expect(placeChange('closestYear', players, gained, 'nobody')).toBeNull();
   });
 });

@@ -8,6 +8,25 @@ export interface LobbySettings {
   /** Closest Year: number of rounds. */
   rounds: number;
   roundSeconds: number;
+  /** Auto-advance: seconds the answer stays up before the game moves on by itself. 0 = off (the host presses Next). */
+  autoAdvance: number;
+}
+
+/** Where the song plays: the host's screen (one speaker in the room) or every player's phone (play from anywhere). */
+export type AudioOutput = 'host' | 'phones';
+export const AUDIO_LABELS: Record<AudioOutput, string> = { host: 'Host screen', phones: 'Phones' };
+
+/** Can new players join once the game has started? On unless the host turned it off (settings.lateJoin === false). */
+export function lateJoinAllowed(raw: Record<string, unknown> | null | undefined): boolean {
+  return raw?.lateJoin === undefined ? CONFIG.lobby.lateJoinDefault : raw.lateJoin !== false;
+}
+
+/** "Off" or "10 s": how the auto-advance setting reads on the setup screen and in the lobby. */
+export const autoAdvanceLabel = (seconds: number): string => (seconds <= 0 ? 'Off' : `${seconds} s`);
+
+/** The room's sound setting. Anything missing or unknown means the host screen (the default). */
+export function audioOutput(raw: Record<string, unknown> | null | undefined): AudioOutput {
+  return raw?.audio === 'phones' ? 'phones' : CONFIG.lobby.audioDefault;
 }
 
 export const MODE_LABELS: Record<GameMode, string> = { timeline: 'Timeline', closest_year: 'Closest Year' };
@@ -27,6 +46,7 @@ export function normalizeSettings(raw: Record<string, unknown> | null | undefine
     targetCards: pick(r.targetCards, L.targetCards, CONFIG.timeline.targetCards),
     rounds: pick(r.rounds, L.rounds, CONFIG.closestYear.rounds),
     roundSeconds: pick(r.roundSeconds, L.roundSeconds, CONFIG.roundSeconds),
+    autoAdvance: pick(r.autoAdvance, L.autoAdvance, L.autoAdvance.default),
   };
 }
 

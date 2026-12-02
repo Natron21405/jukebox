@@ -8,10 +8,11 @@ import type { HostSession, HostState, PlayerRow, PublicRoomState } from '../net'
 import { h, show, withTimeout } from './dom';
 import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
 import {
-  MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
+  audioOnPhones, MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
   pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead, DECIDED_BY,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
+import { createAutoNext, pressNext } from './autoNext';
 import { noteAttrs } from './answerBlock';
 
 /** The bit of an audio element the host needs, so tests can swap in a fake. Clips are streamed, never saved. */
@@ -91,6 +92,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   let waveEl: HTMLElement | null = null;
   let stats: GameStats | null = null;
   let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
+  const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
   let statsKey = '';
   let loading: Promise<void> | null = null;
   let ackOver = false; // the host has looked at the last round's answer and moved on to the final results
@@ -164,7 +166,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   }
   function startTick() {
     if (tick) return;
-    tick = setInterval(() => { paintTimers(); void autoEnd(); }, CONFIG.host.tickMs);
+    tick = setInterval(() => { paintTimers(); void autoEnd(); const due = auto.due(); if (due && pressNext(root)) auto.done(due); }, CONFIG.host.tickMs);
   }
   function stopTick() { clearInterval(tick); tick = undefined; }
 
@@ -251,6 +253,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     if (contenders.length > 0) {
       const tied = s.players.filter((p) => contenders.includes(p.id));
       return suddenDeathView({
+      auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
         mode, code: deps.code, busy, onNext: () => void next(),
         contenders: tied.map((p) => ({ name: p.name, stat: `${p.score} pts` })),
         rule: `One more song. Only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song.`,
@@ -272,6 +275,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const sudden = s.round?.kind === 'sudden_death';
     const contenders = suddenDeathContenders(s.room.settings);
     return listeningView({
+      code: deps.code, onPhones: audioOnPhones(s),
       stageTag: sudden ? 'SUDDEN DEATH' : roundTag(s), stageRest: MODE_NAME[mode], sudden,
       players: s.players, expectedIds: sudden && contenders.length ? contenders : s.players.map((p) => p.id),
       lockedIds: new Set(s.locked_player_ids), ...parts,
@@ -326,6 +330,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const label = o.status === 'continue' ? 'Next song' : o.status === 'suddenDeath' ? 'Sudden death' : 'Final results';
     const roundLabel = sudden ? `Sudden death · ${MODE_NAME[mode]}` : `Round ${rv.roundsPlayed} / ${rv.roundsTotal} · ${MODE_NAME[mode]}`;
     return revealView({
+      code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
       stageClass: 'reveal-cy', top: revealTop(rv.song, roundLabel), head, rows, count: rows.length, label, busy,
       onNext: () => {
         if (o.status === 'winner') void finish();
@@ -350,12 +355,13 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} rounds`,
       winner: win ? {
         name: win.name, score: `${win.total} ${win.total === 1 ? 'point' : 'points'}`,
-        stats: ws ? `${plural(ws.exact, 'exact year')} · ${ws.artists} of ${total} artists` : '',
+        stats: ws ? `${ws.artists} of ${total} artists` : '',
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,
       podium: order.slice(1, 3).map((r) => ({ place: rankOfRow(r), name: r.name, score: pts(r.total) })),
-      cols: ['Exact', 'Artists', 'Total'],
-      rows: order.map((r) => ({ id: r.id, name: r.name, rank: rankOfRow(r), total: String(r.total), a: st(r.id) ? String(st(r.id)!.exact) : '', b: st(r.id) ? `${st(r.id)!.artists}/${total}` : '' })),
+      // No exact-years column: it read like a tiebreak, and there is none. Equal points share a place; a tie for first plays sudden death.
+      cols: ['Artists', 'Total'],
+      rows: order.map((r) => ({ id: r.id, name: r.name, rank: rankOfRow(r), total: String(r.total), a: '', b: st(r.id) ? `${st(r.id)!.artists}/${total}` : '' })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
     }, ...alerts());
   }
@@ -378,7 +384,9 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     if (stopped || !hs || hs.room.mode !== 'closest_year') return;
     countdownEl = null; progressEl = null; waveEl = null;
     const phase = gamePhase(hs);
-    if (phase !== 'listening') { player.stop(); playingRound = ''; needTap = false; clipFailed = false; clipPaused = false; }
+    // Sound set to Phones: the host screen plays nothing (each phone plays the clip itself, see phoneAudio.ts).
+    const hostSound = phase === 'listening' && !audioOnPhones(hs);
+    if (!hostSound) { player.stop(); playingRound = ''; needTap = false; clipFailed = false; clipPaused = false; }
     let node: Node;
     switch (phase) {
       case 'over': node = !ackOver && hs.round?.status === 'revealed' && hs.round.reveal ? revealScreen(hs) : overScreen(hs); break;
@@ -389,9 +397,9 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     }
     keepScroll(root, () => show(root, node));
     paintTimers();
-    if (phase === 'listening' && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipPaused = false; playClip(); }
+    if (hostSound && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipPaused = false; playClip(); }
     // Pause stops the clip where it is; Resume plays on from there.
-    if (phase === 'listening' && hs.round && playingRound === hs.round.id) {
+    if (hostSound && hs.round && playingRound === hs.round.id) {
       const paused = isPaused(hs.round);
       if (paused && !clipPaused) { clipPaused = true; if (player.pause) player.pause(); else player.stop(); }
       else if (!paused && clipPaused) { clipPaused = false; if (player.resume) void player.resume().catch(() => undefined); else playClip(); }

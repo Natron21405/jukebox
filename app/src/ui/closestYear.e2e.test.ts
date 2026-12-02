@@ -5,6 +5,7 @@ import { createFakeBackend, memoryKV } from '../net';
 import { mountHost, type HostApp } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone, type PhoneApp } from './phone';
+import { hostFromSetup } from './testHost';
 
 // Made-up songs only.
 const POOL: GameSong[] = Array.from({ length: 12 }, (_, i) => ({
@@ -44,6 +45,7 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5,
     });
     apps.push(host);
+    hostFromSetup(hostRoot); // Closest Year is the default
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
 
@@ -60,9 +62,7 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
     }
     await until(() => hostRoot.querySelectorAll('[data-player]').length === 3, 'three players on the host');
 
-    // Choose Closest Year, start.
-    q(hostRoot, '[data-mode=closest_year]')!.click();
-    await until(() => q(hostRoot, '[data-mode=closest_year]')!.classList.contains('on'), 'mode switched');
+    // Start.
     await until(() => !(q<HTMLButtonElement>(hostRoot, '[data-action=start]')!.disabled), 'start enabled');
     q(hostRoot, '[data-action=start]')!.click();
     await until(() => q(hostRoot, '[data-stage=between]') !== null, 'host between rounds');

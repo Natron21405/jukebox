@@ -27,6 +27,7 @@ export async function mountPhonePreview(root: HTMLElement, count: number) {
   hostBox.style.display = 'none';
   document.body.append(hostBox);
   const host = await mountHost(hostBox, { backend: fake, kv: memoryKV(), pageUrl: () => location.href, loadPool: async () => POOL, player: silent, onEnded: () => undefined });
+  hostBox.querySelector<HTMLElement>('[data-action=create]')?.click(); // skip the setup screen: defaults
   let code = '';
   for (let i = 0; i < 50 && !code; i++) {
     code = hostBox.querySelector('[data-room-code]')?.getAttribute('data-room-code') ?? '';
@@ -88,8 +89,11 @@ export async function mountPhonePreview(root: HTMLElement, count: number) {
     b.onclick = () => void fn();
     panel.append(b);
   };
-  btn('Host: Closest Year mode', () => click('[data-mode=closest_year]'));
-  btn('Host: Timeline mode', () => click('[data-mode=timeline]'));
+  const setting = (sel: string) => { click('[data-action=change-settings]'); click(sel); click('[data-action=save-settings]'); };
+  btn('Host: Closest Year mode', () => setting('[data-mode=closest_year]'));
+  btn('Host: Timeline mode', () => setting('[data-mode=timeline]'));
+  btn('Host: Sound on phones', () => setting('[data-audio=phones]'));
+  btn('Host: Sound on host', () => setting('[data-audio=host]'));
   btn('Host: Start', () => click('[data-action=start]'));
   btn('Host: Next / Final', () => { if (hostBox.querySelector('[data-sudden]')) click('[data-sudden] [data-action=next]'); else click('[data-action=next]'); });
   btn('Host: Show answer now', () => click('[data-action=end-now]'));

@@ -177,6 +177,42 @@ export function backendContract(label: string, make: () => Backend, opts: {
       expect(p.timeline).toEqual([{ year: 1999, songId: SONG_A }]);
     });
 
+    it('join mid-game: allowed by default; with lateJoin off, new players are refused but seats come back', async () => {
+      const { creds, host } = await newRoom();
+      const a = await phone(creds.code, 'Pat');
+      if (!a.r.ok) throw new Error('join failed');
+      await host.startRound(SONG_A);
+      const late = await backend.joinRoom({ code: creds.code, name: 'Lee', maxPlayers: 20, maxNameLength: 20 });
+      expect(late.ok).toBe(true); // the default: anyone can join a running game
+
+      await host.updateRoom({ settings: { lateJoin: false } });
+      const refused = await backend.joinRoom({ code: creds.code, name: 'Max', maxPlayers: 20, maxNameLength: 20 });
+      expect(refused).toEqual({ ok: false, reason: 'closed' });
+      const back = await backend.joinRoom({ code: creds.code, name: 'Pat', seatToken: a.r.seat.seatToken, maxPlayers: 20, maxNameLength: 20 });
+      expect(back.ok && back.kind).toBe('resumed'); // a remembered seat still gets back in
+
+      await host.newGame(); // back in the lobby: anyone may join again
+      const lobby = await backend.joinRoom({ code: creds.code, name: 'Max', maxPlayers: 20, maxNameLength: 20 });
+      expect(lobby.ok).toBe(true);
+    });
+
+    it('sound on the phones: the clip address goes on the public round only when given (https only)', async () => {
+      const { creds, host } = await newRoom();
+      const a = await phone(creds.code, 'Pat');
+      if (!a.r.ok) throw new Error('join failed');
+      const plain = await host.startRound(SONG_A);
+      expect(plain.clip_url ?? null).toBeNull();
+      const clip = 'https://audio.invalid/made-up-clip.m4a';
+      const r = await host.startRound(SONG_B, { clipUrl: clip });
+      expect(r.clip_url).toBe(clip);
+      expect((await backend.getLatestRound(creds.roomId))?.clip_url).toBe(clip);
+      const mine = await backend.getMyState(a.r.seat.seatToken);
+      expect(mine?.round?.clip_url).toBe(clip);
+      expect(JSON.stringify(mine)).not.toContain(SONG_B); // the address, never the song id
+      const bad = await host.startRound(SONG_A, { clipUrl: 'javascript:alert(1)' });
+      expect(bad.clip_url ?? null).toBeNull();
+    });
+
     it('takes answers until locked and the round closes; the host sees them, others do not', async () => {
       const { creds, host } = await newRoom();
       const a = await phone(creds.code, 'Ann');

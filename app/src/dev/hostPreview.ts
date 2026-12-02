@@ -30,10 +30,11 @@ export async function mountHostPreview(root: HTMLElement, count: number) {
   let last = Date.now();
   const clock = setInterval(() => { const n = Date.now(); backend.advance(n - last); last = n; }, 200);
   const app = await mountHost(root, { backend, kv: memoryKV(), pageUrl: () => location.href, loadPool: async () => POOL, player: silent });
+  // The setup screen comes first: the bots join once Host game has made the room.
   let code = '';
-  for (let i = 0; i < 50 && !code; i++) {
+  while (!code) {
     code = document.querySelector('[data-room-code]')?.getAttribute('data-room-code') ?? '';
-    if (!code) await new Promise((r) => setTimeout(r, 50));
+    if (!code) await new Promise((r) => setTimeout(r, 100));
   }
   const bots: Array<{ id: string; token: string; roomId: string; name: string }> = [];
   for (const name of NAMES.slice(0, Math.max(1, Math.min(20, count)))) {

@@ -170,6 +170,15 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .pbtn.secondary { height: 56px; background: var(--surface); color: var(--text); font-size: 18px; }
 .pbtn.quiet { height: 48px; background: transparent; color: var(--muted); font-size: 18px; }
 .pbtn[data-action=join], .pbtn[data-action=rejoin], .pbtn[data-action=join-another] { height: 64px; font-size: 22px; }
+.pbtn.small { width: auto; display: inline-flex; align-items: center; height: 40px; padding: 0 14px; font-size: 16px; gap: 6px; border-radius: 10px; }
+.ph-sound .pbtn.secondary { background: var(--raised); }
+.ph-sound-btn {
+  position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 50;
+  height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: var(--accent); color: var(--on-accent);
+  font: inherit; font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.5);
+  white-space: nowrap; max-width: calc(100vw - 32px);
+}
+.ph-sound-btn[hidden] { display: none; }
 .pbtn:focus-visible, .step-btn:focus-visible, .decade-chip:focus-visible, .tl-slot:focus-visible, .ph-suggest:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 
 /* Inputs */
@@ -513,6 +522,48 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .decade-row { display: flex; gap: 8px; }
 .decade-btn { height: 48px; padding: 0 12px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--muted); font: inherit; font-size: 24px; font-weight: 700; cursor: pointer; }
 .decade-btn.on { background: var(--surface); color: var(--text); }
+/* Lobby: the chosen game (no switch: it is chosen on the setup screen) and its settings, read-only */
+.mode-name { height: 64px; display: flex; align-items: center; font-size: 44px; font-weight: 700; white-space: nowrap; }
+.settings-bar.summary { gap: 28px; }
+.setting.fact { gap: 10px; }
+.setting.fact .fact-value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Setup screen (Host a game -> choose, then Host game). Same parts as the lobby and Song settings: muted 24px labels,
+   the settings bar's pills and decade buttons, and outlined option cards that turn pink when chosen (as on Song settings). */
+.setup-body { flex: 1; min-height: 0; margin-top: 20px; display: flex; flex-direction: column; gap: 32px; }
+.setup-body .settings-bar { margin-top: 0; }
+.setup-row { display: flex; flex-direction: column; gap: 12px; }
+.choice-row { display: flex; gap: 24px; }
+.choice {
+  flex: 1; min-width: 0; padding: 18px 28px; border: 2px solid var(--line); border-radius: 14px; background: transparent;
+  color: var(--muted); font: inherit; text-align: left; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+}
+.choice.on { background: var(--surface); border-color: var(--accent); color: var(--text); }
+.choice:hover { color: var(--text); border-color: var(--muted); }
+.choice.on:hover { border-color: var(--accent); }
+.choice:focus-visible, .decade-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.choice-title { display: flex; align-items: center; gap: 12px; font-size: 32px; line-height: 40px; font-weight: 700; }
+.choice-title .ic-tick { margin-left: auto; }
+.choice-note { font-size: 24px; line-height: 32px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup .stage-foot { margin-top: 0; height: 80px; }
+.setup .hbtn.primary { height: 80px; font-size: 34px; padding: 0 44px; gap: 14px; border-radius: 14px; }
+.setup-note { margin: 0; font-size: 24px; line-height: 32px; color: var(--muted); }
+.setup-note.bad { color: var(--miss); }
+
+/* Auto-advance countdown beside the main button (reveal, sudden death tie screen) */
+.auto-next { display: inline-flex; align-items: center; gap: 10px; margin-right: 8px; font-size: 24px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.auto-next .auto-text { color: var(--text); }
+.auto-next[data-auto-next=held] .auto-text { color: var(--muted); }
+.auto-next .hbtn.quiet { margin-left: 6px; }
+
+/* The room code on every game screen (people can join mid-game) */
+.room-tag { display: inline-flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; border-radius: var(--r-control); background: var(--surface); color: var(--muted); font-size: 24px; white-space: nowrap; }
+.room-tag b { color: var(--text); font-size: 32px; font-weight: 700; letter-spacing: 4px; font-variant-numeric: tabular-nums; }
+.stage-top .tools { align-items: center; }
+.corner-code { position: absolute; top: var(--host-pad-y); right: var(--host-pad-x); z-index: 2; }
+.reveal .reveal-song { padding-right: 260px; }
+.on-phones { margin: 8px 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: var(--h-caption); color: var(--muted); }
+
 .players-head { margin-top: 40px; display: flex; align-items: center; justify-content: space-between; height: 48px; }
 .players-head .title { display: flex; align-items: baseline; gap: 20px; }
 .players-head h2 { margin: 0; font-size: 36px; font-weight: 700; }
@@ -620,6 +671,11 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .sd-cards.many .sd-card .s { font-size: 28px; }
 .vs { font-size: 40px; font-weight: 700; color: var(--muted); }
 .sd-rule { font-size: 32px; line-height: 40px; color: var(--muted); text-align: center; }
+/* Three or more tied: tighter, so the cards and the rule stay clear of the bottom bar (and its auto-advance countdown). */
+.sudden:has(.sd-cards.many) .stage-center { gap: 24px !important; justify-content: flex-start; padding-top: 8px; }
+.sudden:has(.sd-cards.many) .home-title { font-size: 72px; line-height: 80px !important; }
+.sd-cards.many .sd-card { padding: 14px 20px; }
+.sudden:has(.sd-cards.many) .sd-rule { font-size: 28px; line-height: 36px; }
 
 /* ---------- Game over ---------- */
 .over-body { flex: 1; min-height: 0; margin-top: 24px; display: flex; gap: 56px; }

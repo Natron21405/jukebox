@@ -14,10 +14,10 @@ export function mountHome(root: HTMLElement): HomeApp {
       h('h1', { class: 'home-title' }, 'Jukebox'),
       h('p', { class: 'home-tag' }, 'Hear the song. Guess the year. Name the artist.')),
     h('div', { class: 'home-cards' },
-      card('Host a game', 'Open this on the screen everyone can see. Music plays from here, and everyone joins on their phone.',
+      card('Host a game', 'Open this on the screen everyone can see. Pick the game, then everyone joins on their phone.',
         h('a', { class: 'hbtn primary', href: HOST_HASH, 'data-action': 'go-host' }, icon('play', 30), 'Create a room')),
       card('Join a game', 'Someone else is hosting. Enter their room code and your name, then answer from this device.',
         h('a', { class: 'hbtn raised', href: JOIN_HASH, 'data-action': 'go-join' }, icon('enter', 30), 'Join a game'))),
-    h('p', { class: 'home-foot' }, 'Works best with speakers everyone can hear · up to 20 players'))));
+    h('p', { class: 'home-foot' }, 'Music plays from the host screen or from every phone · up to 20 players'))));
   return { async stop() { /* nothing to clean up */ } };
 }

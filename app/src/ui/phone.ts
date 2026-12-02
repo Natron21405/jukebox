@@ -8,6 +8,7 @@ import { icon, wave } from './kit';
 import { bigButton, brandMark, errorLine, heroMessage, phoneScreen, topRow, youChip } from './phoneKit';
 import { createPhoneGame, type PhoneGame } from './phoneGame';
 import { createPhoneTimeline } from './phoneTimeline';
+import { createPhoneAudio, type PhoneClipPlayer } from './phoneAudio';
 
 export interface PhoneDeps {
   backend: Backend;
@@ -21,6 +22,8 @@ export interface PhoneDeps {
   confirmRejoin?: boolean;
   /** Reload the page ("Reload and rejoin" on the Reconnecting screen). */
   reload?: () => void;
+  /** Plays the clip on this phone when the room's sound is set to Phones (injectable for tests). */
+  audio?: PhoneClipPlayer;
 }
 export interface PhoneApp { stop(): Promise<void> }
 
@@ -44,6 +47,8 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   const inGame = (s: PublicRoomState | null) => !!s && s.room.status !== 'lobby';
   // The Change name form is open (lobby only). Room updates leave it alone, so typing is never interrupted.
   let renaming = false;
+  // Sound on the phones: follows every room update, silent unless the host chose Phones on the setup screen.
+  const sound = createPhoneAudio({ player: deps.audio });
 
   // The Reconnecting cover lives beside the root, so the game screens can keep drawing underneath it.
   const cover = h('div', { class: 'ph-cover', 'data-reconnecting': '' });
@@ -57,6 +62,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     unconn?.(); unconn = null;
     clearTimeout(downTimer); cover.hidden = true;
     session = null; unwatch = null; state = null; seat = null;
+    sound.update(null);
     if (u) await Promise.resolve(u()).catch(() => undefined);
     if (s) await s.stop().catch(() => undefined);
   };
@@ -156,6 +162,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
           if (r.ok) { await enter(r.seat); return; }
           if (r.reason === 'no-room') { codeBad = c; sayCode(['No game uses ', h('b', {}, c), '. Check the code on the host’s screen.']); }
           else if (r.reason === 'full') { codeBad = c; sayCode(JOIN_MESSAGES.full); }
+          else if (r.reason === 'closed') { codeBad = c; sayCode(JOIN_MESSAGES.closed); }
           else if (r.reason === 'taken') {
             nameBad = name.value;
             const clean = name.value.trim().replace(/\s+/g, ' ');
@@ -210,6 +217,20 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     };
   }
 
+  /** Sound on the phones: say so in the lobby, with a beep to check the volume (the tap also lets the songs play). */
+  function soundCard() {
+    const note = h('div', { class: 'ph-card-note plain' }, 'The songs play on this phone. Turn your volume up.');
+    const test = h('button', { class: 'pbtn secondary small', type: 'button', 'data-action': 'test-sound' }, icon('speaker', 20), 'Test sound');
+    test.addEventListener('click', () => {
+      void sound.test().then((ok) => {
+        note.textContent = ok ? 'Heard a beep? You are set. No beep: turn the volume up.' : 'This phone would not play sound. Try tapping again.';
+      });
+    });
+    return h('section', { class: 'ph-card ph-sound', 'aria-label': 'Sound', 'data-sound': 'phones' },
+      h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label muted' }, 'Sound'), test),
+      note);
+  }
+
   function renderSeat() {
     if (!seat) return;
     const s = state;
@@ -227,6 +248,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       body: [
         top.hero,
         top.game,
+        s && sound.onPhones() && soundCard(),
         s && h('section', { class: 'ph-card ph-players', 'aria-label': 'Players' },
           h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label muted' }, 'Players'), h('span', { class: 'ph-card-note plain', 'data-count': String(here.length) }, `${here.length} here`)),
           h('div', { class: 'ph-name-chips' }, ...here.map((p) => h('span', { class: `ph-name-chip${p.id === me.playerId ? ' you' : ''}`, 'data-player': p.name },
@@ -386,6 +408,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       return;
     }
     state = next;
+    sound.update(next);
     if (inGame(next)) renaming = false; // a started game closes the Change name form
     games?.closest_year.onPublic(next);
     games?.timeline.onPublic(next);
@@ -442,6 +465,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       stopped = true;
       document.removeEventListener('visibilitychange', onVisible);
       await endSession();
+      sound.stop();
       cover.remove();
     },
   };

@@ -1,6 +1,6 @@
 import {
-  ALL_DECADES, CONFIG, MODE_LABELS, checkCanStart, chosenDecades, decadeLabel, normalizeSettings, stepSetting, toggleDecade,
-  type GameMode, type LobbySettings,
+  ALL_DECADES, AUDIO_LABELS, CONFIG, MODE_LABELS, decadesSummary, audioOutput, autoAdvanceLabel, checkCanStart, lateJoinAllowed, chosenDecades, decadeLabel, normalizeSettings, stepSetting, toggleDecade,
+  type AudioOutput, type GameMode, type LobbySettings,
 } from '../logic';
 import {
   HostSession, clearOldHostStorage, createHostRoom, loadPublicState, watchRoom,
@@ -8,7 +8,8 @@ import {
 } from '../net';
 import type { GameSong } from '../logic';
 import { h, show } from './dom';
-import { hostStage, icon, wave } from './kit';
+import { bindSpace, hostStage, icon, wave } from './kit';
+import { stageTop } from './hostScreens';
 import { createHostGame, htmlClipPlayer, type ClipPlayer, type HostGame } from './hostGame';
 import { createHostTimeline } from './hostTimeline';
 import { openSongsScreen } from './hostSongs';
@@ -43,9 +44,32 @@ async function defaultLoadPool(): Promise<GameSong[]> {
   return Array.isArray(data) ? data : data.songs;
 }
 
+/** Everything the setup screen decides before the room exists (and can change again from the lobby). */
+export interface GameSetup extends LobbySettings {
+  mode: GameMode;
+  decades: number[];
+  audio: AudioOutput;
+  /** New players may join once the game has started (at the next song). */
+  lateJoin: boolean;
+}
+
+/** The defaults on a fresh setup screen: Closest Year, every decade, sound on the host screen. */
+export function defaultSetup(): GameSetup {
+  return { mode: 'closest_year', ...normalizeSettings({}), decades: [...ALL_DECADES], audio: CONFIG.lobby.audioDefault, lateJoin: CONFIG.lobby.lateJoinDefault };
+}
+
+/** A room's mode and settings as a setup (to edit them from the lobby). */
+function setupOf(room: { mode: string; settings: Record<string, unknown> }): GameSetup {
+  return {
+    mode: room.mode as GameMode, ...normalizeSettings(room.settings), decades: chosenDecades(room.settings),
+    audio: audioOutput(room.settings), lateJoin: lateJoinAllowed(room.settings),
+  };
+}
+
 /**
- * The host side of the lobby: create a room, show the code and QR, list players, choose the mode and
- * settings, remove players, start. Everything it shows is rebuilt from the database, so a refresh restores it.
+ * The host side before the game: the setup screen (mode, timer, rounds or cards, decades, sound), then the lobby with
+ * the code and QR, the players, the chosen settings and Start. Everything the lobby shows is rebuilt from the database,
+ * so a refresh restores it.
  */
 export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<HostApp> {
   const { backend, kv } = deps;
@@ -61,6 +85,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   // One controller per mode; each draws only while the room is in its own mode and not in the lobby.
   let games: Record<GameMode, HostGame> | null = null;
   const inGame = (s: PublicRoomState) => s.room.status !== 'lobby';
+  // The setup screen: shown first (no room yet), and again from the lobby's "Change settings" (editing the room).
+  let setup: { draft: GameSetup; editing: boolean } | null = { draft: defaultSetup(), editing: false };
 
   const teardown = async () => {
     const list = stops; stops = [];
@@ -79,11 +105,6 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     try { await fn(); } catch { error = 'That did not work. Check the connection and try again.'; }
     await refresh();
     if (error) render();
-  };
-  const changeSetting = (key: keyof LobbySettings, direction: 1 | -1) => {
-    if (!state || !session) return;
-    const cur = normalizeSettings(state.room.settings)[key];
-    return act(() => session!.updateRoom({ settings: { [key]: stepSetting(key, cur, direction) } }));
   };
   const kick = (p: PlayerRow) => {
     if (kickArmed !== p.id) {
@@ -124,19 +145,23 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     );
   }
 
-  /** A setting in the bar: label, then − value + in one pill. */
-  function stepper(label: string, key: keyof LobbySettings, value: number, suffix = '') {
+  // ------------------------------------------------------------------ setup screen
+  /** Change one thing on the setup screen (nothing is saved until Host game / Save). */
+  const setDraft = (patch: Partial<GameSetup>) => { if (setup) { setup.draft = { ...setup.draft, ...patch }; renderSetup(); } };
+
+  /** A setting: label, then − value + in one pill. */
+  function stepper(label: string, key: keyof LobbySettings, value: number, suffix = '', show = (v: number) => `${v}${suffix}`) {
     const range = CONFIG.lobby[key];
+    const step = (dir: 1 | -1) => setDraft({ [key]: stepSetting(key, value, dir) });
     return h('div', { class: 'setting', 'data-setting': key },
       h('span', { class: 'setting-label' }, label),
       h('span', { class: 'pill' },
-        h('button', { class: 'pill-btn', 'aria-label': `Less: ${label}`, disabled: value <= range.min ? true : null, onclick: () => void changeSetting(key, -1) }, '−'),
-        h('span', { class: 'pill-value stepper-value' }, `${value}${suffix}`),
-        h('button', { class: 'pill-btn', 'aria-label': `More: ${label}`, disabled: value >= range.max ? true : null, onclick: () => void changeSetting(key, 1) }, '+')));
+        h('button', { class: 'pill-btn', 'aria-label': `Less: ${label}`, disabled: value <= range.min ? true : null, onclick: () => step(-1) }, '−'),
+        h('span', { class: 'pill-value stepper-value' }, show(value)),
+        h('button', { class: 'pill-btn', 'aria-label': `More: ${label}`, disabled: value >= range.max ? true : null, onclick: () => step(1) }, '+')));
   }
 
-  function decadesSetting(settings: Record<string, unknown>) {
-    const chosen = chosenDecades(settings);
+  function decadesSetting(chosen: number[]) {
     return h('div', { class: 'setting', 'data-setting': 'decades' },
       h('span', { class: 'setting-label' }, 'Decades'),
       h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Decades to include' },
@@ -146,22 +171,123 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           return h('button', {
             class: `decade-btn${on ? ' on' : ''}`, 'data-decade': String(d), 'aria-pressed': String(on),
             'aria-label': `${decadeLabel(d)}${onlyOne ? ', at least one decade must stay on' : ''}`,
-            onclick: () => { if (!onlyOne) void act(() => session!.updateRoom({ settings: { decades: toggleDecade(chosen, d) } })); },
+            onclick: () => { if (!onlyOne) setDraft({ decades: toggleDecade(chosen, d) }); },
           }, `${String(d).slice(2)}s`);
         })));
   }
 
+  /** Two (or more) big choices side by side, each with a one-line explanation. */
+  function choice<T extends string>(attr: string, label: string, value: T, options: Array<{ value: T; title: string; note: string; icon?: Parameters<typeof icon>[0] }>, pick: (v: T) => void) {
+    return h('div', { class: 'setup-row', 'data-setting': attr },
+      h('span', { class: 'setting-label' }, label),
+      h('div', { class: 'choice-row', role: 'group', 'aria-label': label },
+        ...options.map((o) => h('button', {
+          class: `choice${o.value === value ? ' on' : ''}`, [`data-${attr}`]: o.value, 'aria-pressed': String(o.value === value),
+          onclick: () => { if (o.value !== value) pick(o.value); },
+        },
+          h('span', { class: 'choice-title' }, o.icon && icon(o.icon, 28), o.title, o.value === value && icon('tick', 26, 'ic-accent')),
+          h('span', { class: 'choice-note' }, o.note)))));
+  }
+
+  /** On / Off as two buttons, in the look of the decade buttons. */
+  function onOff(attr: string, label: string, on: boolean, set: (on: boolean) => void) {
+    const btn = (v: boolean) => h('button', {
+      class: `decade-btn${v === on ? ' on' : ''}`, [`data-${attr}`]: v ? 'on' : 'off', 'aria-pressed': String(v === on),
+      onclick: () => { if (v !== on) set(v); },
+    }, v ? 'On' : 'Off');
+    return h('div', { class: 'setting', 'data-setting': attr },
+      h('span', { class: 'setting-label' }, label),
+      h('div', { class: 'decade-row', role: 'group', 'aria-label': label }, btn(true), btn(false)));
+  }
+
+  /** One plain line under the choices: what the less obvious settings will do. */
+  function setupSummary(d: GameSetup): string {
+    return [
+      d.autoAdvance > 0 ? `The next song starts ${d.autoAdvance} s after each answer` : 'You press Next after each answer',
+      d.lateJoin ? 'latecomers join at the next song' : 'no new players once it starts',
+    ].join(' · ');
+  }
+
+  function setupView(d: GameSetup, editing: boolean) {
+    const tl = d.mode === 'timeline';
+    const save = h('button', {
+      class: 'hbtn primary', 'data-action': editing ? 'save-settings' : 'create', 'aria-keyshortcuts': 'Space',
+      onclick: () => void (editing ? saveSetup() : create()),
+    }, editing ? icon('tick', 28) : icon('play', 28), editing ? 'Save settings' : 'Host game');
+    bindSpace(() => save);
+    return hostStage({ class: 'setup', 'data-page': 'host', 'data-stage': 'setup' },
+      stageTop(editing ? 'CHANGE SETTINGS' : 'HOST A GAME', '', editing
+        ? h('button', { class: 'hbtn quiet', 'data-action': 'cancel-settings', onclick: () => { setup = null; error = ''; render(); } }, 'Cancel')
+        : homeLink()),
+      h('div', { class: 'setup-body' },
+        choice('mode', 'Game', d.mode, [
+          { value: 'closest_year', title: MODE_LABELS.closest_year, note: 'Guess each song’s year. Closer scores more.' },
+          { value: 'timeline', title: MODE_LABELS.timeline, note: 'Build a timeline. First to the target wins.' },
+        ], (mode) => setDraft({ mode })),
+        h('div', { class: 'settings-bar' },
+          stepper('Timer', 'roundSeconds', d.roundSeconds, ' s'),
+          tl ? stepper('Cards to win', 'targetCards', d.targetCards) : stepper('Rounds', 'rounds', d.rounds),
+          decadesSetting(d.decades)),
+        choice('audio', 'Sound', d.audio, [
+          { value: 'host', title: AUDIO_LABELS.host, icon: 'screen', note: 'Songs play from this screen, for one room.' },
+          { value: 'phones', title: AUDIO_LABELS.phones, icon: 'phone', note: 'Songs play on every phone. Play from anywhere.' },
+        ], (audio) => setDraft({ audio })),
+        h('div', { class: 'settings-bar' },
+          stepper('Auto-advance', 'autoAdvance', d.autoAdvance, '', autoAdvanceLabel),
+          onOff('late-join', 'Late joiners', d.lateJoin, (lateJoin) => setDraft({ lateJoin })))),
+      h('div', { class: 'stage-foot' },
+        error
+          ? h('p', { class: 'setup-note bad', role: 'alert' }, error)
+          : h('p', { class: 'setup-note', 'data-summary': '' }, setupSummary(d)),
+        h('div', { class: 'right' }, save)));
+  }
+
+  function renderSetup() {
+    if (stopped || !setup) return;
+    show(root, setupView(setup.draft, setup.editing));
+  }
+
+  /** What goes into the room's settings (the mode is a column of its own). */
+  const settingsOf = (d: GameSetup): Record<string, unknown> => ({
+    roundSeconds: d.roundSeconds, rounds: d.rounds, targetCards: d.targetCards, decades: d.decades, audio: d.audio,
+    autoAdvance: d.autoAdvance, lateJoin: d.lateJoin,
+  });
+
+  async function saveSetup() {
+    if (!setup || !session) return;
+    const d = setup.draft;
+    error = '';
+    try {
+      await session.updateRoom({ mode: d.mode, settings: settingsOf(d) });
+      setup = null;
+    } catch { error = 'That did not work. Check the connection and try again.'; }
+    await refresh();
+    if (setup) renderSetup();
+  }
+
+  /** The lobby shows the chosen settings; they change on the setup screen ("Change settings"). */
+  function settingsSummary(mode: GameMode, raw: Record<string, unknown>) {
+    const st = normalizeSettings(raw);
+    const chosen = chosenDecades(raw);
+    const fact = (key: string, label: string, value: string) => h('div', { class: 'setting fact', 'data-setting': key },
+      h('span', { class: 'setting-label' }, label), h('span', { class: 'fact-value stepper-value' }, value));
+    return h('div', { class: 'settings-bar summary' },
+      fact('roundSeconds', 'Timer', `${st.roundSeconds} s`),
+      mode === 'timeline' ? fact('targetCards', 'Cards to win', String(st.targetCards)) : fact('rounds', 'Rounds', String(st.rounds)),
+      fact('decades', 'Decades', decadesSummary(chosen)),
+      fact('audio', 'Sound', AUDIO_LABELS[audioOutput(raw)]),
+      // The two newer settings show only when changed from the default, so the bar stays one line.
+      st.autoAdvance > 0 && fact('autoAdvance', 'Auto-advance', autoAdvanceLabel(st.autoAdvance)),
+      !lateJoinAllowed(raw) && fact('late-join', 'Late joiners', 'Off'));
+  }
+  const changeSettings = () => { if (state) { setup = { draft: setupOf(state.room), editing: true }; error = ''; renderSetup(); } };
+
   function lobbyView(s: PublicRoomState) {
     const mode = s.room.mode as GameMode;
-    const settings = normalizeSettings(s.room.settings);
     const check = checkCanStart(s.players);
     const players = [...s.players].sort((a, b) => a.joined_at.localeCompare(b.joined_at));
     const away = players.filter((p) => !p.connected).length;
     const address = joinAddressText(deps.pageUrl());
-    const modeButton = (m: GameMode) => h('button', {
-      class: `mode-btn${m === mode ? ' on' : ''}`, 'data-mode': m, 'aria-pressed': String(m === mode),
-      onclick: () => { if (m !== mode) void act(() => session!.updateRoom({ mode: m })); },
-    }, m === mode && icon('tick', 24, 'ic-accent'), MODE_LABELS[m]);
     if (players.length === 0 && kickMode) kickMode = false;
 
     return hostStage({ class: 'lobby', 'data-page': 'host', 'data-stage': 'lobby' },
@@ -172,22 +298,18 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           h('div', { class: `join-at${address.length > 22 ? ' long' : ''}` }, 'Join at ', h('b', {}, address))),
         h('div', { class: 'qr-block' }, qrElement(joinUrl(deps.pageUrl(), s.room.code)), h('span', {}, 'or scan')),
         h('div', { class: 'lobby-actions' },
-          h('div', { class: 'mode-switch', role: 'group', 'aria-label': 'Game mode' }, modeButton('closest_year'), modeButton('timeline')),
+          h('div', { class: 'mode-name', 'data-mode-name': mode }, MODE_LABELS[mode]),
           h('button', {
             class: 'hbtn primary start', 'data-action': 'start', disabled: check.ok ? null : true,
             onclick: () => void act(() => games![mode].start()),
           }, check.ok ? icon('play', 32) : null, check.ok ? 'Start game' : check.reason))),
-      h('div', { class: 'settings-bar' },
-        stepper('Timer', 'roundSeconds', settings.roundSeconds, ' s'),
-        mode === 'timeline'
-          ? stepper('Cards to win', 'targetCards', settings.targetCards)
-          : stepper('Rounds', 'rounds', settings.rounds),
-        decadesSetting(s.room.settings)),
+      settingsSummary(mode, s.room.settings),
       h('div', { class: 'players-head' },
         h('div', { class: 'title' },
           h('h2', {}, 'Players'),
           h('span', { class: 'count', 'data-count': String(players.length) }, `${players.length} joined · ${away} away`)),
         h('div', { class: 'tools' },
+          h('button', { class: 'hbtn quiet', 'data-action': 'change-settings', onclick: changeSettings }, 'Change settings'),
           h('button', { class: 'hbtn quiet', 'data-action': 'open-songs', onclick: openSongs }, 'Song settings'),
           players.length > 0 && h('button', {
             class: 'hbtn quiet', 'data-action': 'kick-mode', 'aria-pressed': String(kickMode),
@@ -212,12 +334,13 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   function render() {
     if (stopped) return;
-    if (!state) return;
+    if (!state) { renderSetup(); return; }
     games?.closest_year.onPublic(state); // each also resets itself when the room goes back to the lobby
     games?.timeline.onPublic(state);
-    if (songs && !inGame(state)) return; // the Songs screen draws itself
-    if (songs) { songs.close(); songs = null; }
-    if (!inGame(state)) show(root, lobbyView(state)); // in a game, the game's own screens draw themselves
+    if (inGame(state)) { setup = null; if (songs) { songs.close(); songs = null; } return; } // the game's own screens draw themselves
+    if (setup) { renderSetup(); return; }
+    if (songs) return; // the Songs screen draws itself
+    show(root, lobbyView(state));
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -228,7 +351,12 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       session, player: deps.player ?? htmlClipPlayer(), now: deps.now, rng: deps.rng,
       loadPool: deps.loadPool ?? defaultLoadPool,
       code: creds.code,
-      onLobby: () => void act(() => session!.newGame()), // a clean lobby: the finished game's rounds, scores and results are gone
+      // "Change settings" on the game-over screen: a clean lobby (the finished game's rounds, scores and results are gone),
+      // with the setup screen open over it.
+      onLobby: () => void act(async () => {
+        await session!.newGame();
+        if (state) setup = { draft: setupOf(state.room), editing: true };
+      }),
       onEnded: () => void ended(),
     };
     games = { closest_year: createHostGame(root, gameDeps), timeline: createHostTimeline(root, gameDeps) };
@@ -256,22 +384,27 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   }
 
   async function create() {
+    const d = setup?.draft ?? defaultSetup();
+    setup = null; error = '';
     renderStarting();
     try {
-      const creds = await createHostRoom(backend, 'closest_year', normalizeSettings({}) as unknown as Record<string, unknown>);
+      const creds = await createHostRoom(backend, d.mode, settingsOf(d));
       if (stopped) return; // the host left before the room was ready; it expires on its own
       await open(creds);
     } catch {
-      if (!stopped) renderStarting('Could not create a room. Check the connection.', true);
+      if (stopped) return;
+      setup = { draft: d, editing: false };
+      error = 'Could not create a room. Check the connection and try again.';
+      renderSetup();
     }
   }
 
   const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
   document.addEventListener('visibilitychange', onVisible);
 
-  // Nothing is remembered between visits: opening this page always starts a brand new game.
+  // Nothing is remembered between visits: opening this page always starts at the setup screen for a brand new game.
   clearOldHostStorage(kv);
-  void create();
+  renderSetup();
 
   return {
     hosting: () => session !== null,

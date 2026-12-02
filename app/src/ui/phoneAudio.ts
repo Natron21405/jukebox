@@ -1,0 +1,187 @@
+import { audioOutput, isPaused, normalizeSettings, timeLeftMs } from '../logic';
+import type { PublicRoomState } from '../net';
+import { h } from './dom';
+import { icon } from './kit';
+
+/**
+ * Sound on the phones (setup screen "Sound: Phones"). Each phone streams the round's clip from Apple's URL (never a
+ * copy), starting where the song has got to, so a phone that joins or reloads mid-song lines up with the others.
+ * It pauses with the host's Pause and stops when the round closes.
+ *
+ * Phones only allow sound after a tap. Any tap on the page (Join, the lobby's "Turn on sound", picking a year) unlocks
+ * it; if a clip is blocked anyway, a "Tap to hear the song" button floats at the top of the screen (clear of Lock In) until it plays.
+ */
+export interface PhoneClipPlayer {
+  /** Load `url` and play it from `atSeconds`. Rejects with NotAllowedError when the phone has not been tapped yet. */
+  play(url: string, atSeconds: number): Promise<void>;
+  pause(): void;
+  resume(): Promise<void>;
+  stop(): void;
+  /** Called inside a tap: plays a tiny silent sound so later clips may start without a tap. */
+  unlock(): Promise<void>;
+  /** A short soft beep, so a player can check their volume in the lobby (also unlocks). */
+  beep(): Promise<void>;
+  onError(fn: () => void): void;
+}
+
+/** A WAV file of `seconds` of a sine tone (`hz` 0 = silence), as a data URL. Tiny, so it is built on the spot. */
+function toneUrl(seconds: number, hz: number, volume = 0.2): string {
+  const rate = 8000;
+  const n = Math.max(1, Math.round(rate * seconds));
+  const bytes = new Uint8Array(44 + n * 2);
+  const v = new DataView(bytes.buffer);
+  const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) bytes[o + i] = s.charCodeAt(i); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const fade = Math.min(1, i / 200, (n - i) / 200); // no clicks at either end
+    v.setInt16(44 + i * 2, hz ? Math.round(Math.sin((2 * Math.PI * hz * i) / rate) * 32767 * volume * fade) : 0, true);
+  }
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+
+export function htmlPhoneClipPlayer(): PhoneClipPlayer {
+  // One element for everything: on iPhones the element that was started by a tap is the one allowed to play later.
+  const a = new Audio();
+  a.preload = 'auto';
+  a.setAttribute('playsinline', '');
+  let fail: () => void = () => undefined;
+  let clip = false; // the element holds a clip (errors on the silent or beep sound are not the clip's)
+  a.addEventListener('error', () => { if (clip) fail(); });
+  let silent = '', bell = '';
+  const short = async (url: string) => {
+    clip = false;
+    a.src = url;
+    await a.play();
+  };
+  return {
+    async play(url, at) {
+      clip = true;
+      // A media fragment seeks before the first sample plays, which setting currentTime cannot do reliably on iPhones.
+      a.src = at >= 1 ? `${url}#t=${at.toFixed(1)}` : url;
+      await a.play();
+    },
+    pause() { a.pause(); },
+    async resume() { if (clip && a.src) await a.play(); },
+    stop() { a.pause(); if (clip) { a.removeAttribute('src'); a.load(); clip = false; } },
+    async unlock() { if (!clip) await short(silent ||= toneUrl(0.05, 0)).catch(() => undefined); },
+    async beep() { if (!clip) await short(bell ||= toneUrl(0.25, 660)); },
+    onError(fn) { fail = fn; },
+  };
+}
+
+export interface PhoneAudio {
+  /** Feed every room update. */
+  update(s: PublicRoomState | null): void;
+  /** True when this room's sound plays on the phones. */
+  onPhones(): boolean;
+  /** Lobby button: a beep to check the volume (and the tap unlocks sound for the game). */
+  test(): Promise<boolean>;
+  stop(): void;
+}
+
+/** Seconds into the song: the round length minus the time left (frozen while paused). Under a second counts as the start. */
+export function clipOffsetSeconds(s: PublicRoomState, nowMs: number): number {
+  const left = timeLeftMs(s.round, nowMs);
+  if (left === null) return 0;
+  const at = normalizeSettings(s.room.settings).roundSeconds - left / 1000;
+  return at < 1 ? 0 : at;
+}
+
+export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => number; doc?: Document } = {}): PhoneAudio {
+  const doc = o.doc ?? document;
+  const now = o.now ?? Date.now;
+  let player: PhoneClipPlayer | null = o.player ?? null;
+  const get = () => (player ??= htmlPhoneClipPlayer());
+  let state: PublicRoomState | null = null;
+  let roundId = ''; // the round whose clip is loaded
+  let playing = false;
+  let blocked = false; // the phone refused to play without a tap
+  let failed = false;
+  let unlocked = false;
+  let stopped = false;
+  let attempt = 0;
+
+  const btn = h('button', { class: 'ph-sound-btn', type: 'button', 'data-action': 'play-sound' });
+  btn.hidden = true; // a tap on it is handled by onTap below, like any other tap on the page
+  doc.body.append(btn);
+
+  const paint = () => {
+    btn.hidden = stopped || !(blocked || failed) || !want();
+    btn.replaceChildren(icon('speaker', 22), failed ? 'Song won’t play · tap to retry' : 'Tap to hear the song');
+  };
+
+  const onPhones = () => !!state && audioOutput(state.room.settings) === 'phones';
+  /** The clip should be sounding (or paused) right now. */
+  const want = () => {
+    const s = state;
+    return !!s && onPhones() && s.room.status === 'playing' && !!s.round && s.round.game_no === s.room.game_no
+      && s.round.status === 'open' && !!s.round.clip_url;
+  };
+
+  function start() {
+    if (stopped || !want() || isPaused(state!.round)) return;
+    const s = state!;
+    const mine = ++attempt;
+    roundId = s.round!.id;
+    playing = true; blocked = false; failed = false; // one tap fires touchend and click: the second must not restart it
+    get().play(s.round!.clip_url!, clipOffsetSeconds(s, now())).then(() => {
+      if (mine !== attempt) return;
+      blocked = false; failed = false; unlocked = true; paint();
+    }).catch((e: unknown) => {
+      if (mine !== attempt) return;
+      playing = false;
+      if (e instanceof DOMException && e.name === 'NotAllowedError') blocked = true;
+      else if (!(e instanceof DOMException && e.name === 'AbortError')) failed = true; // Abort: a newer clip replaced it
+      paint();
+    });
+  }
+
+  function silence() {
+    attempt++;
+    if (roundId || playing) get().stop();
+    roundId = ''; playing = false; blocked = false; failed = false;
+    paint();
+  }
+
+  function sync() {
+    if (stopped) return;
+    if (!want()) { silence(); return; }
+    const r = state!.round!;
+    if (r.id !== roundId) { start(); return; }
+    if (isPaused(r)) { if (playing) { attempt++; playing = false; get().pause(); } paint(); return; }
+    if (!playing && !blocked && !failed) {
+      playing = true;
+      get().resume().catch(() => { playing = false; blocked = true; paint(); });
+    }
+    paint();
+  }
+
+  // Any tap counts: start a blocked clip at once, or (in a Phones room) unlock sound for the songs to come.
+  const onTap = () => {
+    if (stopped) return;
+    if ((blocked || failed) && want()) { start(); return; }
+    if (!unlocked && onPhones() && !playing) { unlocked = true; void get().unlock(); }
+  };
+  doc.addEventListener('click', onTap, true);
+  doc.addEventListener('touchend', onTap, true);
+  get().onError(() => { if (!stopped && want()) { failed = true; playing = false; paint(); } });
+
+  return {
+    update(s) { state = s; sync(); },
+    onPhones,
+    async test() {
+      try { await get().beep(); unlocked = true; return true; } catch { return false; }
+    },
+    stop() {
+      stopped = true;
+      silence();
+      doc.removeEventListener('click', onTap, true);
+      doc.removeEventListener('touchend', onTap, true);
+      btn.remove();
+    },
+  };
+}

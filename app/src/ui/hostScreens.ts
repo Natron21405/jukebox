@@ -1,4 +1,4 @@
-import { normalizeSettings, ordinal, type GameMode } from '../logic';
+import { audioOutput, normalizeSettings, ordinal, type GameMode } from '../logic';
 import type { PlayerRow } from '../net';
 import { h, type Child } from './dom';
 import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave, yearDial } from './kit';
@@ -11,13 +11,18 @@ import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave,
 
 export const MODE_NAME: Record<GameMode, string> = { closest_year: 'Closest Year', timeline: 'Timeline' };
 
+/** The room's sound is set to Phones: the host screen stays silent. */
+export const audioOnPhones = (s: { room: { settings: Record<string, unknown> } } | null): boolean => !!s && audioOutput(s.room.settings) === 'phones';
+
 /** "ROUND 4 / 15 · Closest Year" or "SUDDEN DEATH · Timeline" (the tag carries data-round-label). */
 export function stageTop(tag: string, rest: string, right: Child, pinkTag = false): HTMLElement {
   return h('header', { class: 'stage-top' },
     h('div', {}, h('span', { class: `tag${pinkTag ? ' pink' : ''}`, 'data-round-label': '' }, tag), rest ? ` · ${rest}` : ''),
     right ?? h('span', {}));
 }
-export const roomTag = (code: string) => h('span', { class: 'room-tag', 'data-room-code': code }, `Room ${code}`);
+/** The room code, always in the top-right corner of a game screen, so people can join mid-game (at the next song). */
+export const roomTag = (code: string) => h('span', { class: 'room-tag', 'data-room-code': code, 'aria-label': `Room code ${code.split('').join(' ')}` },
+  h('span', { class: 'room-tag-label' }, 'Room code'), h('b', {}, code));
 
 /** One player chip: pink check (locked in / here), or a dashed circle and dimmed (waiting / away). */
 export function playerChip(p: PlayerRow, on: boolean, tall = true, extra?: Child): HTMLElement {
@@ -43,6 +48,10 @@ export interface ListeningOpts {
   onPlay: () => void;
   onSkip: () => void;
   tools?: Child[];
+  /** The room code, shown top right. */
+  code: string;
+  /** Sound comes out of the phones: the host plays nothing, and says so under the countdown. */
+  onPhones?: boolean;
 }
 
 /** Listening: round label, quiet tools top right, big countdown over a 30-bar waveform, who has locked in. */
@@ -53,7 +62,8 @@ export function listeningView(o: ListeningOpts, ...extra: Child[]): HTMLElement 
   return hostStage({ class: 'listening', 'data-stage': 'listening' },
     stageTop(o.stageTag, o.stageRest, h('div', { class: 'tools' },
       ...(o.tools ?? []),
-      h('button', { class: 'hbtn quiet', 'data-action': 'skip', onclick: o.onSkip }, icon('skip', 24), 'Skip')), o.sudden),
+      h('button', { class: 'hbtn quiet', 'data-action': 'skip', onclick: o.onSkip }, icon('skip', 24), 'Skip'),
+      roomTag(o.code)), o.sudden),
     h('div', { class: 'timer-block', role: 'timer' },
       o.countdownEl,
       trouble
@@ -61,7 +71,8 @@ export function listeningView(o: ListeningOpts, ...extra: Child[]): HTMLElement 
           o.needTap && h('button', { class: 'hbtn primary', 'data-action': 'play', onclick: o.onPlay }, icon('play', 26), 'Tap to play the song'),
           o.clipFailed && h('span', { class: 'msg', role: 'alert', 'data-clip': 'failed' }, 'The clip would not play.'),
           o.clipFailed && h('button', { class: 'hbtn primary', 'data-action': 'skip-failed', onclick: o.onSkip }, icon('skip', 26), 'Skip this song'))
-        : o.waveEl),
+        : o.waveEl,
+      o.onPhones && !trouble && h('p', { class: 'on-phones', 'data-audio': 'phones' }, icon('phone', 26), 'Playing on everyone’s phones')),
     h('div', { class: 'roster' },
       o.progressEl,
       h('ul', { class: 'pgrid' }, ...shown.map((p) => playerChip(p, o.lockedIds.has(p.id))))),
@@ -159,12 +170,12 @@ export function revealTop(song: { title: string; artists: string[]; featuredArti
 }
 
 /** Bottom row of the reveal: "N more below" on the left, Space hint + the main button on the right. */
-export function revealFoot(more: HTMLElement, label: string, busy: boolean, onNext: () => void): HTMLElement {
+export function revealFoot(more: HTMLElement, label: string, busy: boolean, onNext: () => void, auto?: Child): HTMLElement {
   const btn = h('button', { class: 'hbtn primary', 'data-action': 'next', disabled: busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: onNext },
     label, icon('arrowRight', 26));
   bindSpace(() => btn);
   return h('div', { class: 'stage-foot' }, more,
-    h('div', { class: 'right' }, h('span', { class: 'kbd', 'aria-hidden': 'true' }, 'Space'), btn));
+    h('div', { class: 'right' }, auto, h('span', { class: 'kbd', 'aria-hidden': 'true' }, 'Space'), btn));
 }
 
 /** A table head row from [label, width-class or px, right-aligned]. */
@@ -177,19 +188,23 @@ export function tableHead(cols: Array<[string, number | 'flex', boolean?]>): HTM
 
 export function revealView(o: {
   stageClass: string; top: HTMLElement; head: HTMLElement; rows: HTMLElement[]; count: number; label: string; busy: boolean; onNext: () => void;
-  attrs?: Record<string, string>;
+  code: string; attrs?: Record<string, string>;
+  /** Auto-advance countdown (autoNext.ts), beside the main button. */
+  auto?: Child;
 }, ...extra: Child[]): HTMLElement {
   const more = moreLine();
   return hostStage({ class: `reveal ${o.stageClass}`, 'data-stage': 'reveal', ...(o.attrs ?? {}) },
+    h('div', { class: 'corner-code' }, roomTag(o.code)),
     o.top,
     scrollTable({ label: 'Round results and leaderboard', head: o.head, rows: o.rows, more, attrs: { 'data-leaderboard': String(o.count) } }),
-    revealFoot(more, o.label, o.busy, o.onNext),
+    revealFoot(more, o.label, o.busy, o.onNext, o.auto),
     ...extra);
 }
 
 /** Sudden death: the tied players as big cards with "vs", the rule in one line, and the button. */
 export function suddenDeathView(o: {
   mode: GameMode; code: string; contenders: Array<{ name: string; stat: string }>; rule: string; busy: boolean; onNext: () => void;
+  auto?: Child;
 }, ...extra: Child[]): HTMLElement {
   const btn = h('button', { class: 'hbtn primary', 'data-action': 'next', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: o.onNext },
     icon('play', 26), 'Play the tiebreaker');
@@ -208,7 +223,7 @@ export function suddenDeathView(o: {
         h('p', { class: 'home-title', style: 'line-height:104px' }, 'Tie for 1st')),
       h('div', { class: `sd-cards${many ? ' many' : ''}` }, ...cards),
       h('p', { class: 'sd-rule' }, ...o.rule.split('\n').flatMap((line, i) => (i ? [h('br'), line] : [line])))),
-    h('div', { class: 'stage-foot', style: 'margin-top:0' }, h('span', {}), btn),
+    h('div', { class: 'stage-foot', style: 'margin-top:0' }, h('span', {}), h('div', { class: 'right' }, o.auto, btn)),
     ...extra);
 }
 
@@ -217,6 +232,7 @@ export function nameList(names: readonly string[]): string {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** `a` is shown only when the table has three columns (Timeline: placements). */
 export interface OverRow { id: string; name: string; rank: number; total: string; a: string; b: string }
 
 /** Game over: winner on the left with 2nd and 3rd, the full leaderboard on the right, Change settings + Play again. */
@@ -224,17 +240,22 @@ export function overView(o: {
   mode: GameMode; code: string; topRest: string;
   winner: { name: string; score: string; stats: string; decidedBy: string } | null;
   podium: Array<{ place: number; name: string; score: string }>;
-  cols: [string, string, string]; rows: OverRow[]; winnerId: string | null;
+  cols: [string, string, string] | [string, string]; rows: OverRow[]; winnerId: string | null;
   busy: boolean; onLobby: () => void; onAgain: () => void;
 }, ...extra: Child[]): HTMLElement {
   const more = moreLine();
-  const head = tableHead([['#', 40], ['Player', 'flex'], [o.cols[0], 110, true], [o.cols[1], 100, true], [o.cols[2], 90, true]]);
+  const three = o.cols.length === 3;
+  const [subB, totalCol] = o.cols.slice(-2) as [string, string];
+  const cols: Array<[string, number | 'flex', boolean?]> = [['#', 40], ['Player', 'flex']];
+  if (three) cols.push([o.cols[0], 110, true]);
+  cols.push([subB, 100, true], [totalCol, 90, true]);
+  const head = tableHead(cols);
   const rows = o.rows.map((r) => h('div', {
     class: `lb-row tall${r.id === o.winnerId ? ' first' : ''}`, role: 'row', 'data-player': r.name, 'data-rank': String(r.rank),
   },
     h('span', { class: `c-rank${r.rank === 1 ? ' top' : ''}` }, String(r.rank)),
     h('span', { class: 'c-name', style: 'flex:1;min-width:0' }, r.name),
-    h('span', { class: 'c-sub', style: 'width:110px' }, r.a),
+    three && h('span', { class: 'c-sub', style: 'width:110px' }, r.a),
     h('span', { class: 'c-sub', style: 'width:100px' }, r.b),
     h('span', { class: 'c-num', style: 'width:90px', 'data-score': r.total }, r.total)));
   const again = h('button', { class: 'hbtn primary', 'data-action': 'play-again', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: o.onAgain },

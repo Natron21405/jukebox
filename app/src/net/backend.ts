@@ -42,7 +42,8 @@ export interface Backend {
   hostGetState(roomId: string, token: string): Promise<HostState>;
   hostGetAnswers(roomId: string, token: string, roundId: string): Promise<AnswerRow[]>;
   hostUpdateRoom(roomId: string, token: string, patch: { mode?: Mode; status?: RoomStatus; settings?: Record<string, unknown> }): Promise<RoomRow>;
-  hostStartRound(roomId: string, token: string, a: { songId: string; kind?: 'normal' | 'sudden_death'; seconds?: number }): Promise<RoundRow & { song_id: string }>;
+  /** `clipUrl`: the preview address phones play when the room's sound is on the phones (null otherwise). */
+  hostStartRound(roomId: string, token: string, a: { songId: string; kind?: 'normal' | 'sudden_death'; seconds?: number; clipUrl?: string | null }): Promise<RoundRow & { song_id: string }>;
   /** Pause (store the time left, clear ends_at) or resume (ends_at = now + time left) an open round. Null if not open. */
   hostPauseRound(roomId: string, token: string, roundId: string, paused: boolean): Promise<RoundRow | null>;
   hostCloseRound(roomId: string, token: string, roundId: string, status?: 'closed' | 'skipped'): Promise<RoundRow | null>;

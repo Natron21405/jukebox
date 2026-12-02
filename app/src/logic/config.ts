@@ -66,6 +66,15 @@ export const CONFIG = {
     rounds: { min: 5, max: 30, step: 1 },
     /** Seconds to answer each song. */
     roundSeconds: { min: 15, max: 90, step: 5 },
+    /** Where the song plays unless the host picks otherwise on the setup screen. */
+    audioDefault: 'host' as 'host' | 'phones',
+    /**
+     * Auto-advance: after each answer (and the sudden-death tie screen, and the last answer) the game moves on by
+     * itself after this many seconds. 0 = off, the default: the host presses Next as before.
+     */
+    autoAdvance: { min: 0, max: 60, step: 5, default: 0 },
+    /** New players may join a game that has started (they come in at the next song). */
+    lateJoinDefault: true,
   },
 
 

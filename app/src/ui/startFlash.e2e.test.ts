@@ -5,6 +5,7 @@ import { createFakeBackend, memoryKV, type Backend } from '../net';
 import { mountHost } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone } from './phone';
+import { hostFromSetup } from './testHost';
 
 // Made-up songs only.
 const POOL: GameSong[] = Array.from({ length: 40 }, (_, i) => ({
@@ -73,12 +74,9 @@ describe('Start game: the screens go straight to the game, with no flashing betw
     apps.push(await mountHost(hostRoot, {
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
     }));
+    hostFromSetup(hostRoot, { mode });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
-    if (mode === 'closest_year') {
-      q(hostRoot, '[data-mode=closest_year]')!.click();
-      await until(() => q(hostRoot, '[data-mode=closest_year]')!.getAttribute('aria-pressed') === 'true', 'mode switched');
-    }
     const phones: HTMLElement[] = [];
     for (const name of ['Ana', 'Ben', 'Cy']) {
       const r = document.createElement('div'); document.body.append(r);

@@ -11,7 +11,7 @@ export const NAME_TAKEN_MESSAGE = 'That name is already taken, please choose ano
 export type JoinDecision =
   | { kind: 'new' }
   | { kind: 'reclaim'; seatId: string }
-  | { kind: 'rejected'; reason: 'empty' | 'too-long' | 'taken' | 'full' };
+  | { kind: 'rejected'; reason: 'empty' | 'too-long' | 'taken' | 'full' | 'closed' };
 
 export const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -19,7 +19,8 @@ export const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowe
  * Join by name (used when the phone has lost its remembered seat).
  * A name held by a currently connected player is rejected; a disconnected seat is taken back.
  */
-export function decideJoin(seats: readonly Seat[], name: string): JoinDecision {
+/** `closed`: the game has started and the host turned off joining mid-game, so only existing seats may come back. */
+export function decideJoin(seats: readonly Seat[], name: string, closed = false): JoinDecision {
   const key = nameKey(name);
   if (!key) return { kind: 'rejected', reason: 'empty' };
   if (key.length > CONFIG.maxNameLength) return { kind: 'rejected', reason: 'too-long' };
@@ -27,6 +28,7 @@ export function decideJoin(seats: readonly Seat[], name: string): JoinDecision {
   if (existing) {
     return existing.connected ? { kind: 'rejected', reason: 'taken' } : { kind: 'reclaim', seatId: existing.id };
   }
+  if (closed) return { kind: 'rejected', reason: 'closed' };
   if (seats.length >= CONFIG.maxPlayers) return { kind: 'rejected', reason: 'full' };
   return { kind: 'new' };
 }

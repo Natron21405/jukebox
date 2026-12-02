@@ -99,7 +99,11 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     hostUpdateRoom: (room, token, patch) =>
       rpc<RoomRow>('host_update_room', { p_room: room, p_token: token, p_mode: patch.mode ?? null, p_status: patch.status ?? null, p_settings: patch.settings ?? null }),
     hostStartRound: (room, token, a) =>
-      rpc('host_start_round', { p_room: room, p_token: token, p_song_id: a.songId, p_kind: a.kind ?? 'normal', p_seconds: a.seconds ?? 40 }),
+      // p_clip_url only when the sound is on the phones, so host-screen games also work against a database without it.
+      rpc('host_start_round', {
+        p_room: room, p_token: token, p_song_id: a.songId, p_kind: a.kind ?? 'normal', p_seconds: a.seconds ?? 40,
+        ...(a.clipUrl ? { p_clip_url: a.clipUrl } : {}),
+      }),
     hostPauseRound: (room, token, round, paused) =>
       rpc('host_pause_round', { p_room: room, p_token: token, p_round: round, p_paused: paused }),
     hostCloseRound: (room, token, round, status = 'closed') =>

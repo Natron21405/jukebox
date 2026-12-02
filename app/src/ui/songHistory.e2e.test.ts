@@ -5,6 +5,7 @@ import { HostSession, createFakeBackend, memoryKV, type FakeBackend } from '../n
 import { mountHost } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone } from './phone';
+import { hostFromSetup } from './testHost';
 
 // Made-up songs only.
 const makePool = (n: number): GameSong[] => Array.from({ length: n }, (_, i) => ({
@@ -36,6 +37,7 @@ describe('song history screens (host + 2 phones, fake network)', () => {
     const kv = memoryKV();
     const hostRoot = root();
     apps.push(await mountHost(hostRoot, { backend, kv, pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => pool, player, rng: () => 0.5 }));
+    hostFromSetup(hostRoot);
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
     for (const name of ['Ana', 'Ben']) {
@@ -47,8 +49,6 @@ describe('song history screens (host + 2 phones, fake network)', () => {
       await until(() => !!q(r, '[data-you]'), `${name} joined`);
     }
     await until(() => hostRoot.querySelectorAll('[data-player]').length === 2, 'two players');
-    q(hostRoot, '[data-mode=closest_year]')!.click();
-    await until(() => q(hostRoot, '[data-mode=closest_year]')!.classList.contains('on'), 'mode switched');
     const db = new HostSession(backend, backend.hostCredsFor(code));
     return { hostRoot, db };
   }
@@ -163,8 +163,6 @@ describe('song history screens (host + 2 phones, fake network)', () => {
     expect((await db.state()).room.settings.decades).toEqual([1970]);
 
     q(hostRoot, '[data-action=songs-back]')!.click();
-    await inLobby(hostRoot);
-    q(hostRoot, '[data-mode=closest_year]')!.click();
     await startGame(hostRoot);
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=listening]') !== null, 'listening');

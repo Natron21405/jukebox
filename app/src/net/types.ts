@@ -42,6 +42,11 @@ export interface RoundRow {
   reveal: unknown | null;
   /** Set while the host has paused the round: the time it had left (ends_at is null then). Missing on old rows. */
   paused_remaining_ms?: number | null;
+  /**
+   * Sound on the phones only: the clip's streaming address (Apple's URL, never a copy), so each phone can play it.
+   * Null when the host screen plays the sound. Missing on old rows.
+   */
+  clip_url?: string | null;
 }
 
 export interface LockRow {
@@ -74,7 +79,8 @@ export interface PlayerResult {
   timeline?: Card[];
 }
 
-export type JoinFailReason = 'no-room' | 'empty' | 'too-long' | 'taken' | 'full';
+/** `closed`: the game has started and the host is not letting new players in (existing seats can still come back). */
+export type JoinFailReason = 'no-room' | 'empty' | 'too-long' | 'taken' | 'full' | 'closed';
 export type JoinKind = 'new' | 'resumed' | 'reclaimed';
 
 /** What the backend returns for a join attempt. */

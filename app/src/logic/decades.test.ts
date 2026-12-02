@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_DECADES, chooseNextSong, chosenDecades, countByDecade, decadeOf, seededRng, toggleDecade } from '.';
+import { ALL_DECADES, chooseNextSong, chosenDecades, countByDecade, decadeOf, decadesSummary, seededRng, toggleDecade } from '.';
 
 describe('decades', () => {
   it('maps a year to its decade', () => {
@@ -42,5 +42,12 @@ describe('decades', () => {
     expect([...seen].sort()).toEqual(['c', 'd']);
     const done = chooseNextSong(pool, { playedThisGame: played, decades: [1990] }, rng);
     expect(done.status).toBe('exhausted');
+  });
+  it('summarises the chosen decades for the lobby', () => {
+    expect(decadesSummary(ALL_DECADES)).toBe('All');
+    expect(decadesSummary([1980])).toBe('80s');
+    expect(decadesSummary([1960, 1970, 1980, 1990, 2000, 2010])).toBe('60s–10s');
+    expect(decadesSummary([1960, 1980, 2000])).toBe('60s · 80s · 00s');
+    expect(decadesSummary([1950, 1970, 1990, 2010])).toBe('4 decades');
   });
 });

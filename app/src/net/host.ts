@@ -21,8 +21,9 @@ export class HostSession {
   updateRoom(patch: { mode?: Mode; status?: RoomRow['status']; settings?: Record<string, unknown> }) {
     return this.backend.hostUpdateRoom(...this.a, patch);
   }
-  startRound(songId: string, o: { kind?: 'normal' | 'sudden_death'; seconds?: number } = {}) {
-    return this.backend.hostStartRound(...this.a, { songId, kind: o.kind, seconds: o.seconds ?? CONFIG.roundSeconds });
+  /** `clipUrl` is set only when the sound plays on the phones: it goes on the public round row so phones can stream it. */
+  startRound(songId: string, o: { kind?: 'normal' | 'sudden_death'; seconds?: number; clipUrl?: string | null } = {}) {
+    return this.backend.hostStartRound(...this.a, { songId, kind: o.kind, seconds: o.seconds ?? CONFIG.roundSeconds, clipUrl: o.clipUrl ?? null });
   }
   /** Pause (true) or resume (false) the open round: phones see the timer stop and start again. */
   pauseRound(roundId: string, paused: boolean): Promise<RoundRow | null> {

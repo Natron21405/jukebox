@@ -1,5 +1,5 @@
 import {
-  CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
+  audioOutput, CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
   resolveSuddenDeathRound, startingPairKey, timelineOutcome, timerExpired,
   type Card, type GameSong, type LobbySettings, type Outcome, type Rng, type TimelineRevealPayload,
 } from '../logic';
@@ -96,7 +96,9 @@ export class TimelineGame {
       );
       if (picked.status === 'exhausted') return { status: 'exhausted', resetWouldHelp: picked.resetWouldHelp };
       const kind = suddenDeathContenders(s.room.settings).length > 0 ? 'sudden_death' : 'normal';
-      const round = await this.d.session.startRound(picked.song.id, { kind, seconds: this.settings(s.room).roundSeconds });
+      // Sound on the phones: they need the clip's address (never the title, artist or year) while the round is open.
+      const clipUrl = audioOutput(s.room.settings) === 'phones' ? picked.song.previewUrl : null;
+      const round = await this.d.session.startRound(picked.song.id, { kind, seconds: this.settings(s.room).roundSeconds, clipUrl });
       this.roster = { roundId: round.id, ids: new Set(s.players.filter((p) => p.connected).map((p) => p.id)) };
       return { status: 'started', roundId: round.id, roundNo: round.round_no, kind, songId: picked.song.id };
     });

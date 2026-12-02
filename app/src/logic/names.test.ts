@@ -12,6 +12,10 @@ describe('joining by name', () => {
   it('a connected player\'s name is rejected, ignoring case and spacing', () => {
     expect(decideJoin(seats, ' alex ')).toEqual({ kind: 'rejected', reason: 'taken' });
   });
+  it('closed to new players (game started, joining mid-game off): new names refused, own dropped seat still taken back', () => {
+    expect(decideJoin(seats, 'Jo', true)).toEqual({ kind: 'rejected', reason: 'closed' });
+    expect(decideJoin(seats, 'sam lee', true)).toEqual({ kind: 'reclaim', seatId: '2' });
+  });
   it('a disconnected seat is taken back', () => {
     expect(decideJoin(seats, 'sam  LEE')).toEqual({ kind: 'reclaim', seatId: '2' });
   });

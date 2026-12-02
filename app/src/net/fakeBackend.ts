@@ -1,4 +1,4 @@
-import { decideJoin } from '../logic';
+import { decideJoin, lateJoinAllowed } from '../logic';
 import type { Backend } from './backend';
 import type {
   AnswerRow, Change, CreatedRoom, HostState, JoinRaw, LockRow, MyState, PlayerResult, PlayerRow, RoomRow, RoundRow,
@@ -166,7 +166,8 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       const clean = name.trim().replace(/\s+/g, ' ');
       const list = roomPlayers(roomId);
       // decideJoin uses CONFIG limits; the explicit limits passed in are checked as well, like the SQL does.
-      const d = decideJoin(list.map((p) => ({ id: p.id, name: p.name, connected: live(p) })), clean);
+      const closed = room.row.status !== 'lobby' && !lateJoinAllowed(room.row.settings); // as in join_room
+      const d = decideJoin(list.map((p) => ({ id: p.id, name: p.name, connected: live(p) })), clean, closed);
       if (d.kind === 'rejected') return { ok: false, reason: d.reason };
       if (clean.length > maxNameLength) return { ok: false, reason: 'too-long' };
       if (d.kind === 'reclaim') {
@@ -301,6 +302,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
         id: uid(), room_id: roomId, game_no: room.row.game_no, round_no: room.row.round_no, kind: a.kind ?? 'normal',
         status: 'open', started_at: nowIso(), ends_at: new Date(clock + (a.seconds ?? 40) * 1000).toISOString(), reveal: null,
         paused_remaining_ms: null,
+        clip_url: a.clipUrl && a.clipUrl.startsWith('https://') && a.clipUrl.length <= 500 ? a.clipUrl : null, // as in host_start_round
       };
       rounds.set(row.id, { row, songId: a.songId });
       history.push({ songId: a.songId, roomId, game: room.row.game_no });

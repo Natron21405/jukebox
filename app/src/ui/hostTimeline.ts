@@ -6,10 +6,11 @@ import type { HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout } from './dom';
 import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
 import {
-  DECIDED_BY, MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
+  audioOnPhones, DECIDED_BY, MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
   pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
+import { createAutoNext, pressNext } from './autoNext';
 import { noteAttrs } from './answerBlock';
 import type { HostGame, HostGameDeps } from './hostGame';
 
@@ -43,6 +44,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   let waveEl: HTMLElement | null = null;
   let stats: GameStats | null = null;
   let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
+  const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
   let statsKey = '';
   let loading: Promise<void> | null = null;
   let ackOver = false;
@@ -116,7 +118,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   }
   function startTick() {
     if (tick) return;
-    tick = setInterval(() => { paintTimers(); void autoEnd(); }, CONFIG.host.tickMs);
+    tick = setInterval(() => { paintTimers(); void autoEnd(); const due = auto.due(); if (due && pressNext(root)) auto.done(due); }, CONFIG.host.tickMs);
   }
   function stopTick() { clearInterval(tick); tick = undefined; }
 
@@ -203,6 +205,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
       const cards = tied[0]?.timeline.length ?? 0;
       const hits = tied[0]?.artist_hits ?? 0;
       return suddenDeathView({
+      auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
         mode, code: deps.code, busy, onNext: () => void next(),
         contenders: tied.map((p) => ({ name: p.name, stat: `${plural(p.timeline.length, 'card')} · ${plural(p.artist_hits, 'artist')}` })),
         rule: `Tied at ${plural(cards, 'card')} and ${plural(hits, 'artist')}. One more song: only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song.`,
@@ -224,6 +227,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const sudden = s.round?.kind === 'sudden_death';
     const contenders = suddenDeathContenders(s.room.settings);
     return listeningView({
+      code: deps.code, onPhones: audioOnPhones(s),
       stageTag: sudden ? 'SUDDEN DEATH' : roundTag(s), stageRest: MODE_NAME[mode], sudden,
       players: s.players, expectedIds: sudden && contenders.length ? contenders : s.players.map((p) => p.id),
       lockedIds: new Set(s.locked_player_ids), ...parts,
@@ -293,6 +297,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const label = o.status === 'continue' ? 'Next song' : o.status === 'suddenDeath' ? 'Sudden death' : 'Final results';
     const roundLabel = sudden ? `Sudden death · ${MODE_NAME[mode]}` : `Round ${rv.roundsPlayed} · ${MODE_NAME[mode]}`;
     return revealView({
+      code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
       stageClass: 'reveal-tl', top: revealTop(rv.song, roundLabel), head, rows, count: rows.length, label, busy,
       attrs: { 'data-placed-count': String(gained) },
       onNext: () => {
@@ -346,7 +351,9 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     if (stopped || !hs) return;
     countdownEl = null; progressEl = null; waveEl = null;
     const phase = gamePhase(hs);
-    if (phase !== 'listening') { player.stop(); playingRound = ''; needTap = false; clipFailed = false; clipPaused = false; }
+    // Sound set to Phones: the host screen plays nothing (each phone plays the clip itself, see phoneAudio.ts).
+    const hostSound = phase === 'listening' && !audioOnPhones(hs);
+    if (!hostSound) { player.stop(); playingRound = ''; needTap = false; clipFailed = false; clipPaused = false; }
     let node: Node;
     switch (phase) {
       case 'over': node = !ackOver && hs.round?.status === 'revealed' && hs.round.reveal ? revealScreen(hs) : overScreen(hs); break;
@@ -357,9 +364,9 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     }
     keepScroll(root, () => show(root, node));
     paintTimers();
-    if (phase === 'listening' && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipPaused = false; playClip(); }
+    if (hostSound && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipPaused = false; playClip(); }
     // Pause stops the clip where it is; Resume plays on from there.
-    if (phase === 'listening' && hs.round && playingRound === hs.round.id) {
+    if (hostSound && hs.round && playingRound === hs.round.id) {
       const paused = isPaused(hs.round);
       if (paused && !clipPaused) { clipPaused = true; if (player.pause) player.pause(); else player.stop(); }
       else if (!paused && clipPaused) { clipPaused = false; if (player.resume) void player.resume().catch(() => undefined); else playClip(); }

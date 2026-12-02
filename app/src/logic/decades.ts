@@ -27,3 +27,18 @@ export function countByDecade(songs: readonly { year: number }[]): Record<number
   for (const s of songs) { const d = decadeOf(s.year); if (d in out) out[d]++; }
   return out;
 }
+
+/**
+ * The chosen decades in a few characters, for the lobby: "All", "80s", "60s–10s" (a run next to each other),
+ * "60s · 80s · 00s" (up to three apart), otherwise "5 decades".
+ */
+export function decadesSummary(chosen: readonly number[]): string {
+  const short = (d: number) => `${String(d).slice(2)}s`;
+  const idx = ALL_DECADES.map((d, i) => (chosen.includes(d) ? i : -1)).filter((i) => i >= 0);
+  if (idx.length === ALL_DECADES.length) return 'All';
+  if (idx.length === 0) return 'All';
+  if (idx.length === 1) return short(ALL_DECADES[idx[0]]);
+  if (idx[idx.length - 1] - idx[0] === idx.length - 1) return `${short(ALL_DECADES[idx[0]])}–${short(ALL_DECADES[idx[idx.length - 1]])}`;
+  if (idx.length <= 3) return idx.map((i) => short(ALL_DECADES[i])).join(' · ');
+  return `${idx.length} decades`;
+}

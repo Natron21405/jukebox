@@ -5,6 +5,7 @@ import { createFakeBackend, memoryKV } from '../net';
 import { mountHost, type HostApp } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone, type PhoneApp } from './phone';
+import { hostFromSetup } from './testHost';
 
 // Made-up songs only.
 const POOL: GameSong[] = Array.from({ length: 12 }, (_, i) => ({
@@ -45,6 +46,8 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5,
     });
     apps.push(host);
+    // Timeline, and a short game: 4 cards to win (two correct placements from the two starting cards).
+    hostFromSetup(hostRoot, { mode: 'timeline', targetCards: 4 });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
 
@@ -61,15 +64,6 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
     }
     await until(() => hostRoot.querySelectorAll('[data-player]').length === 3, 'three players on the host');
 
-    // Closest Year is the default mode: choose Timeline. Shorten the game: 4 cards to win (two correct placements from the two starting cards).
-    expect(q(hostRoot, '[data-mode=closest_year]')!.classList.contains('on')).toBe(true);
-    q(hostRoot, '[data-mode=timeline]')!.click();
-    await until(() => q(hostRoot, '[data-mode=timeline]')!.classList.contains('on'), 'timeline chosen');
-    for (let want = 11; want >= 4; want--) {
-      q(hostRoot, '[aria-label="Less: Cards to win"]')!.click();
-      await until(() => q(hostRoot, '[data-setting=targetCards] .stepper-value')!.textContent === String(want), `target ${want}`);
-      await wait(20); // let the lobby settle, as a person tapping would
-    }
     await until(() => !(q<HTMLButtonElement>(hostRoot, '[data-action=start]')!.disabled), 'start enabled');
     q(hostRoot, '[data-action=start]')!.click();
     await until(() => q(hostRoot, '[data-stage=between]') !== null, 'host between rounds');

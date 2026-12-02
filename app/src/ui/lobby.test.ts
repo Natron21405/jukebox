@@ -5,6 +5,7 @@ import { createFakeBackend } from '../net';
 import { memoryKV } from '../net';
 import { mountHost, type HostApp } from './host';
 import { mountPhone, type PhoneApp } from './phone';
+import { hostFromSetup, type SetupChoice } from './testHost';
 
 const PAGE = 'https://example.test/jukebox/';
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -30,10 +31,11 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
   });
   const track = <T extends { stop(): Promise<void> }>(a: T) => { apps.push(a); return a; };
 
-  async function startHost(backend = createFakeBackend(), kv = memoryKV()) {
+  async function startHost(backend = createFakeBackend(), kv = memoryKV(), setup: SetupChoice = {}) {
     const root = newRoot();
     const app = track(await mountHost(root, { backend, kv, pageUrl: () => PAGE, loadPool: async () => POOL }));
-    await tick(); // the host page makes its game as soon as it opens
+    hostFromSetup(root, setup); // the setup screen comes first; Host game makes the room
+    await tick();
     return { root, app, backend, kv };
   }
   async function startPhone(backend: ReturnType<typeof createFakeBackend>, kv = memoryKV(), code = '', confirmRejoin = false) {
@@ -150,26 +152,103 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(app.hosting()).toBe(true);
   });
 
-  it('has no extra start page: opening the host page goes straight to the game, with a way back home', async () => {
-    const { root } = await startHost();
-    expect(q(root, '[data-action=create]')).toBeNull();
-    expect(q(root, '[data-room-code]')).not.toBeNull();
+  it('opens on the setup screen (no room yet), with the old defaults and a way back home; Host game makes the room', async () => {
+    const backend = createFakeBackend();
+    let made = 0;
+    const real = backend.createRoom.bind(backend);
+    backend.createRoom = (async (...a: Parameters<typeof real>) => { made++; return real(...a); }) as typeof backend.createRoom;
+    const root = newRoot();
+    const app = track(await mountHost(root, { backend, kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
+    await tick();
+    expect(q(root, '[data-stage=setup]')).not.toBeNull();
+    expect(q(root, '[data-room-code]')).toBeNull();
+    expect(made).toBe(0);
+    expect(app.hosting()).toBe(false);
     expect(q(root, 'a[data-action=home]')!.getAttribute('href')).toBe('#/');
+    // Defaults: Closest Year, 40 s, 15 rounds, every decade, sound on the host screen.
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe(`${CONFIG.roundSeconds} s`);
+    expect(q(root, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds));
+    expect(root.querySelectorAll('[data-decade][aria-pressed=true]').length).toBe(root.querySelectorAll('[data-decade]').length);
+    expect(q(root, '[data-audio=host]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-audio=phones]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(q(root, '[data-setting=autoAdvance] .stepper-value')!.textContent).toBe('Off');
+    expect(q(root, '[data-late-join=on]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-summary]')!.textContent).toBe('You press Next after each answer · latecomers join at the next song');
+
+    q(root, '[data-action=create]')!.click();
+    await tick();
+    expect(made).toBe(1);
+    expect(q(root, '[data-room-code]')).not.toBeNull();
+    expect(app.hosting()).toBe(true);
   });
 
-  it('if the room cannot be made, says so and offers Try again and Home', async () => {
+  it('the setup choices make the room; the lobby shows them (only the chosen game) and Change settings edits them', async () => {
+    const backend = createFakeBackend();
+    const { root } = await startHost(backend, memoryKV(), { mode: 'timeline', targetCards: 8, roundSeconds: 30, audio: 'phones' });
+    expect(q(root, '[data-stage=lobby]')).not.toBeNull();
+    // Only the chosen game is named; there is no switch to the other one.
+    expect(q(root, '[data-mode-name]')!.getAttribute('data-mode-name')).toBe('timeline');
+    expect(q(root, '[data-mode-name]')!.textContent).toBe('Timeline');
+    expect(root.textContent).not.toContain('Closest Year');
+    expect(q(root, '[data-mode]')).toBeNull();
+    expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
+    expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe('30 s');
+    expect(q(root, '[data-setting=decades] .stepper-value')!.textContent).toBe('All');
+    expect(q(root, '[data-setting=audio] .stepper-value')!.textContent).toBe('Phones');
+    expect(q(root, '[aria-label^="More"]')).toBeNull(); // read-only in the lobby
+    // Auto-advance and late joiners show only when changed from the default.
+    expect(q(root, '[data-setting=autoAdvance]')).toBeNull();
+    expect(q(root, '[data-setting=late-join]')).toBeNull();
+
+    // Change settings: the same screen, filled in; Save updates the same room (players keep their seats).
+    const code = roomCode(root);
+    const ann = await startPhone(backend, memoryKV(), code);
+    await submitJoin(ann.root, code, 'Ann');
+    await tick();
+    q(root, '[data-action=change-settings]')!.click();
+    expect(q(root, '[data-stage=setup]')).not.toBeNull();
+    expect(q(root, '[data-mode=timeline]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
+    q(root, '[data-mode=closest_year]')!.click();
+    q(root, '[data-audio=host]')!.click();
+    q(root, '[data-decade="1950"]')!.click();
+    q(root, '[aria-label="More: Auto-advance"]')!.click();
+    q(root, '[data-late-join=off]')!.click();
+    expect(q(root, '[data-summary]')!.textContent).toBe('The next song starts 5 s after each answer · no new players once it starts');
+    q(root, '[data-action=save-settings]')!.click();
+    await tick();
+    expect(q(root, '[data-stage=lobby]')).not.toBeNull();
+    expect(roomCode(root)).toBe(code);
+    expect(q(root, '[data-mode-name]')!.textContent).toBe('Closest Year');
+    expect(q(root, '[data-setting=audio] .stepper-value')!.textContent).toBe('Host screen');
+    expect(q(root, '[data-setting=decades] .stepper-value')!.textContent).toBe('60s–20s');
+    expect(q(root, '[data-setting=autoAdvance] .stepper-value')!.textContent).toBe('5 s');
+    expect(q(root, '[data-setting=late-join] .stepper-value')!.textContent).toBe('Off');
+    expect(names(root)).toEqual(['Ann']);
+    // Cancel leaves everything as it was.
+    q(root, '[data-action=change-settings]')!.click();
+    q(root, '[data-mode=timeline]')!.click();
+    q(root, '[data-action=cancel-settings]')!.click();
+    await tick();
+    expect(q(root, '[data-mode-name]')!.textContent).toBe('Closest Year');
+  });
+
+  it('if the room cannot be made, says so on the setup screen (choices kept) and Host game tries again', async () => {
     const backend = createFakeBackend();
     const real = backend.createRoom.bind(backend);
     let fail = true;
     backend.createRoom = (async (...a: Parameters<typeof real>) => { if (fail) throw new Error('offline'); return real(...a); }) as typeof backend.createRoom;
-    const { root, app } = await startHost(backend);
+    const { root, app } = await startHost(backend, memoryKV(), { mode: 'timeline' });
     expect(app.hosting()).toBe(false);
     expect(q(root, '[role=alert]')).not.toBeNull();
     expect(q(root, 'a[data-action=home]')).not.toBeNull();
+    expect(q(root, '[data-mode=timeline]')!.getAttribute('aria-pressed')).toBe('true');
     fail = false;
     q(root, '[data-action=create]')!.click();
     await tick();
     expect(roomCode(root)).toMatch(/^[A-Z]{4}$/);
+    expect(q(root, '[data-mode-name]')!.getAttribute('data-mode-name')).toBe('timeline');
   });
 
   it('two games can be hosted at once, each with its own players', async () => {
@@ -188,7 +267,8 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
   });
 
   it('changes the win target in Timeline mode and stays inside the allowed range', async () => {
-    const { root } = await startHost();
+    const root = newRoot();
+    track(await mountHost(root, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
     expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true'); // the default, shown first
     expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');

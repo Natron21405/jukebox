@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG, checkCanStart, cleanRoomCode, normalizeSettings, stepSetting } from './index';
+import { CONFIG, audioOutput, autoAdvanceLabel, checkCanStart, cleanRoomCode, lateJoinAllowed, normalizeSettings, stepSetting } from './index';
 
 describe('lobby settings', () => {
   it('fills defaults from CONFIG', () => {
     expect(normalizeSettings({})).toEqual({
       targetCards: CONFIG.timeline.targetCards, rounds: CONFIG.closestYear.rounds, roundSeconds: CONFIG.roundSeconds,
+      autoAdvance: 0, // off unless the host turns it on
     });
     expect(normalizeSettings(null).rounds).toBe(CONFIG.closestYear.rounds);
+  });
+  it('auto-advance: off by default, clamped to its range; join mid-game on unless turned off; labels', () => {
+    expect(normalizeSettings({ autoAdvance: 12 }).autoAdvance).toBe(12);
+    expect(normalizeSettings({ autoAdvance: 999 }).autoAdvance).toBe(CONFIG.lobby.autoAdvance.max);
+    expect(normalizeSettings({ autoAdvance: 'x' }).autoAdvance).toBe(0);
+    expect(stepSetting('autoAdvance', 0, 1)).toBe(5);
+    expect(stepSetting('autoAdvance', 0, -1)).toBe(0);
+    expect(autoAdvanceLabel(0)).toBe('Off');
+    expect(autoAdvanceLabel(10)).toBe('10 s');
+    expect(lateJoinAllowed({})).toBe(true);
+    expect(lateJoinAllowed(null)).toBe(true);
+    expect(lateJoinAllowed({ lateJoin: false })).toBe(false);
+    expect(lateJoinAllowed({ lateJoin: true })).toBe(true);
+    expect(audioOutput({})).toBe('host');
+    expect(audioOutput({ audio: 'phones' })).toBe('phones');
+    expect(audioOutput({ audio: 'speakers' })).toBe('host');
   });
   it('clamps and rounds out-of-range or junk values', () => {
     const s = normalizeSettings({ targetCards: 999, rounds: -4, roundSeconds: 'x' });

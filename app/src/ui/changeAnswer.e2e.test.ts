@@ -5,6 +5,7 @@ import { createFakeBackend, memoryKV, type FakeBackend } from '../net';
 import { mountHost } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone } from './phone';
+import { hostFromSetup } from './testHost';
 
 // Made-up songs only.
 const POOL: GameSong[] = Array.from({ length: 12 }, (_, i) => ({
@@ -51,6 +52,7 @@ describe('Change answer and Pause, end to end (host + 2 phones, fake network and
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5, onEnded: () => { ended++; },
     }));
+    hostFromSetup(hostRoot, { mode });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
     const phones: HTMLElement[] = [];
@@ -62,10 +64,6 @@ describe('Change answer and Pause, end to end (host + 2 phones, fake network and
       fire(q(r, 'form')!, 'submit');
       await until(() => !!q(r, '[data-you]'), `${name} joined`);
       phones.push(r);
-    }
-    if (mode === 'timeline') {
-      q(hostRoot, '[data-mode=timeline]')!.click();
-      await until(() => q(hostRoot, '[data-mode=timeline]')!.classList.contains('on'), 'timeline chosen');
     }
     await until(() => !(q<HTMLButtonElement>(hostRoot, '[data-action=start]')!.disabled), 'start enabled');
     q(hostRoot, '[data-action=start]')!.click();

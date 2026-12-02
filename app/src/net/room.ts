@@ -10,6 +10,7 @@ export const JOIN_MESSAGES: Record<JoinFailReason, string> = {
   'too-long': `That name is too long (max ${CONFIG.maxNameLength} letters).`,
   taken: NAME_TAKEN_MESSAGE,
   full: `This room is full (${CONFIG.maxPlayers}/${CONFIG.maxPlayers}).`,
+  closed: 'This game has already started, and the host is not letting new players in.',
 };
 
 /** Change name messages; "taken" gets its own line with a suggestion on the phone. */

@@ -53,9 +53,14 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   const sound = createPhoneAudio({ player: deps.audio });
   // How to play on your own: only from the Get ready screen's button (for someone who joined after the shared tutorial).
   let guide: PhoneGuide | null = null;
-  const openGuide = () => {
+  // A player who joins a game already under way gets the walkthrough straight away (Skip tutorial at the top), and it
+  // stays open through a song until they finish or skip it: they chose to read it, and they missed the shared one.
+  let offerGuide = false;
+  let guideStays = false;
+  const openGuide = (stays = false) => {
     if (!state || guide || stopped) return;
-    guide = openPhoneGuide(document.body, state.room.mode as GameMode, guideContext(state.room.settings), () => { guide = null; });
+    guideStays = stays;
+    guide = openPhoneGuide(document.body, state.room.mode as GameMode, guideContext(state.room.settings), () => { guide = null; guideStays = false; });
   };
   // The shared tutorial after lobby Start: the same step as the host's screen, until the host finishes or skips it.
   let synced: SyncedGuide | null = null;
@@ -183,7 +188,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
           const r = await joinGame(backend, kv, { code: c, name: name.value });
           if (stopped) return;
           busy = false;
-          if (r.ok) { await enter(r.seat); return; }
+          if (r.ok) { await enter(r.seat, true); return; }
           if (r.reason === 'no-room') { codeBad = c; sayCode(['No game uses ', h('b', {}, c), '. Check the code on the host’s screen.']); }
           else if (r.reason === 'full') { codeBad = c; sayCode(JOIN_MESSAGES.full); }
           else if (r.reason === 'closed') { codeBad = c; sayCode(JOIN_MESSAGES.closed); }
@@ -435,16 +440,21 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     sound.update(next);
     if (inGame(next)) renaming = false; // a started game closes the Change name form
     // A song started (the answer screen must not be hidden), or the host switched games: close How to play.
-    if (guide && ((next.round?.status === 'open') || next.room.mode !== guide.mode)) { guide.close(); guide = null; }
+    if (guide && ((next.round?.status === 'open' && !guideStays) || next.room.mode !== guide.mode)) { guide.close(); guide = null; }
+    if (offerGuide) {
+      offerGuide = false;
+      if (inGame(next) && tutorialStep(next.room.settings) === null) openGuide(true);
+    }
     syncTutorial(next);
     games?.closest_year.onPublic(next);
     games?.timeline.onPublic(next);
     if (!inGame(next) || !games) renderSeat(); // in a game, the game's own screens draw themselves
   }
 
-  async function enter(found: StoredSeat) {
+  async function enter(found: StoredSeat, fresh = false) {
     await endSession();
     seat = found;
+    offerGuide = fresh;
     renderSeat();
     session = await startPhoneSession(backend, found);
     unconn = session.onConnection?.(onConnection) ?? null;

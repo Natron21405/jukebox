@@ -1,4 +1,4 @@
-import { CONFIG, bestRound, finalStandings, gameStats, normalizeSettings, ordinal, statsFor, type BoardMode } from '../logic';
+import { CONFIG, bestRound, finalStandings, gameStats, normalizeSettings, tiebreakRows, ordinal, statsFor, type BoardMode } from '../logic';
 import { suddenDeathContenders, winnerOf } from '../game';
 import type { MyState, PlayerRow, PublicRoomState, RoundRow, StoredSeat } from '../net';
 import { h, type Child } from './dom';
@@ -176,6 +176,21 @@ export function watchScreen(c: Ctx): HTMLElement {
   });
 }
 
+/**
+ * Game over, but the host has not put the final results up yet: the winner stays a surprise until the host's screen
+ * shows it (phones switch the moment it does). Shown to everyone who has no last answer to look at.
+ */
+export function finaleScreen(c: Ctx): HTMLElement {
+  return phoneScreen('finale', {
+    head: [topRow(chip(c), 'GAME OVER')],
+    body: [heroMessage(wave('phone'), 'That’s the last song', 'The winner is coming up on the host’s screen. Your final place shows here right after.')],
+    foot: footNote('Watch the host’s screen'),
+  });
+}
+
+/** Under the last answer while the final results are still to come on the host's screen. */
+export const finaleNote = () => footNote('The winner is coming up on the host’s screen');
+
 /** The note on a contender's answer screen: who they are tied with, and the rule. */
 export function suddenNote(c: Ctx): HTMLElement {
   const others = contenderNames(c, true);
@@ -194,7 +209,7 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
   const list = players(c);
   const total = (p: PlayerRow) => (tl ? p.timeline.length : p.score);
   const win = winnerOf(c.my.room.settings);
-  const rows = finalStandings(boardMode(c.mode), list.map((p) => ({ id: p.id, name: p.name, total: total(p), hits: p.artist_hits })), win?.winnerId ?? null);
+  const rows = finalStandings(boardMode(c.mode), list.map((p) => ({ id: p.id, name: p.name, total: total(p), hits: p.artist_hits })), win?.winnerId ?? null, tiebreakRows(c.my.round));
   const me = rows.find((r) => r.id === c.my.player.id);
   const top = rows[0];
   const winner = list.find((p) => p.id === (win?.winnerId ?? top?.id));

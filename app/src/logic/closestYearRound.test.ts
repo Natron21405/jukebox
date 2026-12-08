@@ -24,6 +24,11 @@ describe('artistResult', () => {
   it('never accepts a featured artist', () => {
     expect(artistResult('Guest Person', song, null).hit).toBe(false);
   });
+  it('words a wrong artist plainly, and names only the extra name when the right artist is there too', () => {
+    expect(artistResult('Somebody Else', song, null).note).toBe('Wrong artist');
+    expect(artistResult('Zorblat Quartet, Bob', song, null).note).toBe('“bob” isn’t on this song');
+    expect(artistResult('Guest Person', song, null).note).toBe('Only a featured artist');
+  });
 });
 
 describe('buildReveal', () => {

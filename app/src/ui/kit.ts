@@ -31,10 +31,11 @@ const ICONS = {
   speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/>',
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4"/><path d="M12 17.5v.3"/>',
   screen: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
 } as const;
 export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';
 
-const STROKE: Partial<Record<IconName, number>> = { correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2 };
+const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2 };
 
 function svgFrom(markup: string): SVGElement {
   const t = document.createElement('template');
@@ -154,7 +155,26 @@ export function hostStage(props: Record<string, string>, ...children: Child[]): 
   }
   setStageScale();
   const { class: cls = '', ...rest } = props;
-  return h('div', { class: 'stage-wrap' }, h('main', { class: `stage ${cls}`.trim(), ...rest }, ...children));
+  return h('div', { class: 'stage-wrap' }, h('main', { class: `stage ${cls}`.trim(), ...rest }, ...children), rotateHint());
+}
+
+/**
+ * The host screens are a wide 16:9 canvas, so on a phone held upright everything shrinks to a thin strip. A cover asks
+ * to turn the phone sideways (CSS shows it only on a narrow portrait screen); "Keep it upright" hides it for this visit.
+ */
+let keepUpright = false;
+function rotateHint(): HTMLElement | null {
+  if (keepUpright) return null;
+  const el = h('div', { class: 'rotate-hint', role: 'dialog', 'aria-label': 'Turn your phone sideways', 'data-rotate-hint': '' },
+    h('div', { class: 'rotate-card' },
+      h('span', { class: 'rotate-icon' }, icon('phone', 72, 'ic-accent')),
+      h('div', { class: 'rotate-title' }, 'Turn your phone sideways'),
+      h('div', { class: 'rotate-note' }, 'The host screen is made for a wide screen. Everyone else plays on their own phone.'),
+      h('button', {
+        class: 'rotate-keep', type: 'button', 'data-action': 'keep-upright',
+        onclick: () => { keepUpright = true; document.querySelectorAll('[data-rotate-hint]').forEach((n) => n.remove()); },
+      }, 'Keep it upright')));
+  return el;
 }
 
 // ------------------------------------------------------------------ scrolling host table

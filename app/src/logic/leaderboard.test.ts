@@ -62,6 +62,19 @@ describe('final standings and place changes', () => {
     expect(finalStandings('closestYear', [p('a', 9), p('c', 4)], 'a').map((r) => r.rank)).toEqual([1, 2]);
     expect(finalStandings('closestYear', [p('a', 9), p('c', 4)], null).map((r) => r.rank)).toEqual([1, 2]);
   });
+  it('places the others in a sudden-death tie by how close they were in the tiebreaker', async () => {
+    const { finalStandings, tiebreakRows } = await import('./leaderboard');
+    const players = [p('a', 9), p('b', 9), p('c', 9), p('d', 9), p('e', 4)];
+    const round = { kind: 'sudden_death', status: 'revealed', reveal: { rows: [
+      { playerId: 'a', distance: 4 }, { playerId: 'b', distance: 1 }, { playerId: 'c', distance: 2 }, { playerId: 'd', distance: null },
+    ] } };
+    expect(finalStandings('closestYear', players, 'b', tiebreakRows(round)).map((r) => [r.id, r.rank]))
+      .toEqual([['b', 1], ['c', 2], ['a', 3], ['d', 4], ['e', 5]]);
+    // Equal distances share a place; a normal round is not a tiebreaker (the others share 2nd as before).
+    const even = { ...round, reveal: { rows: [{ playerId: 'a', distance: 3 }, { playerId: 'b', distance: 0 }, { playerId: 'c', distance: 3 }, { playerId: 'd', distance: 5 }] } };
+    expect(finalStandings('closestYear', players, 'b', tiebreakRows(even)).map((r) => r.rank)).toEqual([1, 2, 2, 4, 5]);
+    expect(tiebreakRows({ ...round, kind: 'normal' })).toEqual([]);
+  });
   it('place change compares the standings before and after the round', async () => {
     const { placeChange } = await import('./leaderboard');
     const players = [p('a', 10), p('b', 12), p('c', 8)];

@@ -52,6 +52,28 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
   const roomCode = (host: HTMLElement) => q(host, '[data-room-code]')!.getAttribute('data-room-code')!;
   const names = (host: HTMLElement) => [...host.querySelectorAll('[data-player]')].map((e) => e.getAttribute('data-player'));
 
+  it('copies the invite link for friends who are somewhere else', async () => {
+    const { root } = await startHost();
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { copied = t; } } });
+    q<HTMLButtonElement>(root, '[data-action=copy-invite]')!.click();
+    await tick();
+    expect(copied).toBe(`${PAGE}#/join/${roomCode(root)}`);
+    expect(q(root, '[data-action=copy-invite]')!.textContent).toContain('Link copied');
+  });
+
+  it('shows the invite link to copy by hand when the clipboard is blocked', async () => {
+    const { root } = await startHost();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied'); } } });
+    const exec = document.execCommand;
+    document.execCommand = () => false;
+    try {
+      q<HTMLButtonElement>(root, '[data-action=copy-invite]')!.click();
+      await tick();
+      expect(q(root, '[data-invite-link]')!.textContent).toContain(`#/join/${roomCode(root)}`);
+    } finally { document.execCommand = exec; }
+  });
+
   it('creates a room and shows the code, the join address and a QR code', async () => {
     const { root } = await startHost();
     expect(roomCode(root)).toMatch(/^[A-Z]{4}$/);

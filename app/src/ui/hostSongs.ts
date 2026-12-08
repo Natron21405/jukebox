@@ -4,7 +4,7 @@ import {
 } from '../logic';
 import type { HostSession, HostState } from '../net';
 import { h, show } from './dom';
-import { hostStage } from './kit';
+import { hostStage, icon } from './kit';
 import { RESET_EXPLAIN, confirmButton } from './songTools';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -54,7 +54,12 @@ export function openSongsScreen(root: HTMLElement, o: {
     show(root, hostStage({ class: 'songs-stage songs', 'data-stage': 'songs' },
       h('div', { class: 'stage-top' }, h('span', { class: 'tag' }, 'SONG SETTINGS'), back()),
       h('section', { class: 'panel decades-panel' },
-        h('h2', {}, 'Decades in this game'),
+        h('div', { class: 'panel-head' }, h('h2', {}, 'Decades in this game'),
+          h('span', { class: 'setting-count' }, chosen.length === ALL_DECADES.length ? `All ${ALL_DECADES.length}` : `${chosen.length} of ${ALL_DECADES.length}`),
+          chosen.length < ALL_DECADES.length && h('button', {
+            class: 'chip-all', type: 'button', 'data-action': 'all-decades', 'aria-label': 'Turn on all decades',
+            onclick: () => void act(() => o.session.updateRoom({ settings: { decades: [...ALL_DECADES] } })),
+          }, 'All')),
         h('div', { class: 'decade-grid', role: 'group', 'aria-label': 'Decades to include' },
           ...ALL_DECADES.map((d) => {
             const on = chosen.includes(d);
@@ -63,11 +68,9 @@ export function openSongsScreen(root: HTMLElement, o: {
               class: `decade-btn${on ? ' on' : ''}`, type: 'button', 'data-decade': String(d), 'aria-pressed': String(on),
               'aria-label': `${decadeLabel(d)}, ${plural(fresh[d] ?? 0, 'fresh song')}${onlyOne ? ', at least one decade must stay on' : ''}`,
               onclick: () => { if (!onlyOne) void act(() => o.session.updateRoom({ settings: { decades: toggleDecade(chosen, d) } })); },
-            }, h('span', { class: 'decade-name' }, decadeLabel(d)), h('span', { class: 'decade-count' }, String(fresh[d] ?? 0)));
+            }, h('span', { class: 'chip-mark', 'aria-hidden': 'true' }, icon('tick', 16)), h('span', { class: 'decade-name' }, decadeLabel(d)), h('span', { class: 'decade-count' }, String(fresh[d] ?? 0)));
           })),
-        h('p', { class: 'hint' }, chosen.length === ALL_DECADES.length
-          ? 'All decades are on. Tap a decade to leave it out. The number is how many fresh songs it has.'
-          : 'Only the highlighted decades are used. Tap a decade to add or remove it.')),
+        h('p', { class: 'hint' }, 'Ticked decades are in the game. Tap one to leave it out or add it back. The number is how many fresh songs it has.')),
       h('section', { class: 'panel songs-panel' },
         h('p', { class: 'lead', 'data-available': String(sum.available) }, `${sum.available} of ${sum.total} songs in your choices are still fresh`),
         h('p', { class: 'hint' }, `${plural(sum.played, 'song')} already played.`),

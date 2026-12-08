@@ -88,6 +88,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let error = '';
   let kickArmed: string | null = null;
   let kickMode = false; // "Kick a player" shows a remove button on every chip
+  let invite: 'idle' | 'copied' | 'failed' = 'idle'; // "Copy invite link" feedback, shown for a few seconds
+  let inviteTimer: ReturnType<typeof setTimeout> | undefined;
   let kickTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let songs: { close(): void } | null = null; // the Songs screen, while it is open
@@ -172,7 +174,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   // ------------------------------------------------------------------ setup screen
   /** Change one thing on the setup screen (nothing is saved until Host game / Save). */
-  const setDraft = (patch: Partial<GameSetup>) => { if (setup) { setup.draft = { ...setup.draft, ...patch }; renderSetup(); } };
+  const setDraft = (patch: Partial<GameSetup>) => { if (setup) { setup.draft = { ...setup.draft, ...patch }; error = ''; renderSetup(); } };
 
   /** A setting: label, then − value + in one pill. */
   function stepper(label: string, key: keyof LobbySettings, value: number, suffix = '', show = (v: number) => `${v}${suffix}`) {
@@ -186,43 +188,59 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         h('button', { class: 'pill-btn', 'aria-label': `More: ${label}`, disabled: value >= range.max ? true : null, onclick: () => step(1) }, '+')));
   }
 
-  function decadesSetting(chosen: number[]) {
-    return h('div', { class: 'setting', 'data-setting': 'decades' },
-      h('span', { class: 'setting-label' }, 'Decades'),
-      h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Decades to include' },
-        ...ALL_DECADES.map((d) => {
-          const on = chosen.includes(d);
-          const onlyOne = on && chosen.length === 1;
+  /**
+   * A multi-select row (Decades, Genres). Chosen chips have a pink outline, plum fill and a tick badge on the corner
+   * (the look of the chosen Game and Sound cards); off chips are grey outlines. The label shows "All 8" or "3 of 8 · All",
+   * where All turns everything back on. The last chip left on cannot be turned off: tapping it says why in the footer.
+   */
+  function chipSetting<T extends string | number>(o: {
+    key: string; attr: string; label: string; noun: string; items: Array<{ value: T; text: string; aria: string }>; chosen: T[];
+    toggle: (v: T) => void; setAll: () => void;
+  }) {
+    const n = o.chosen.length;
+    const total = o.items.length;
+    return h('div', { class: 'setting chips', 'data-setting': o.key },
+      h('span', { class: 'setting-label' }, o.label,
+        h('span', { class: 'setting-count', 'data-count': `${n}/${total}` }, n >= total ? `All ${total}` : `${n} of ${total}`,
+          n < total && ' · ',
+          n < total && h('button', {
+            class: 'chip-all', type: 'button', 'data-action': `all-${o.key}`, 'aria-label': `Turn on all ${o.label.toLowerCase()}`, onclick: o.setAll,
+          }, 'All'))),
+      h('div', { class: 'chip-row', role: 'group', 'aria-label': `${o.label} to include` },
+        ...o.items.map((it) => {
+          const on = o.chosen.includes(it.value);
+          const last = on && n === 1;
           return h('button', {
-            class: `decade-btn${on ? ' on' : ''}`, 'data-decade': String(d), 'aria-pressed': String(on),
-            'aria-label': `${decadeLabel(d)}${onlyOne ? ', at least one decade must stay on' : ''}`,
-            onclick: () => { if (!onlyOne) setDraft({ decades: toggleDecade(chosen, d) }); },
-          }, `${String(d).slice(2)}s`);
+            class: `opt-chip${on ? ' on' : ''}`, type: 'button', [`data-${o.attr}`]: String(it.value), 'aria-pressed': String(on),
+            'aria-disabled': last ? 'true' : null, title: last ? `At least one ${o.noun} has to stay on` : null,
+            'aria-label': `${it.aria}${last ? `, at least one ${o.noun} must stay on` : ''}`,
+            onclick: () => {
+              if (!last) { o.toggle(it.value); return; }
+              error = `At least one ${o.noun} has to stay on.`; renderSetup();
+            },
+          }, h('span', { class: 'chip-mark', 'aria-hidden': 'true' }, icon('tick', 16)), it.text);
         })));
   }
 
-  function genresSetting(chosen: Genre[]) {
-    return h('div', { class: 'setting', 'data-setting': 'genres' },
-      h('span', { class: 'setting-label' }, 'Genres'),
-      h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Genres to include' },
-        ...GENRES.map((g) => {
-          const on = chosen.includes(g.key);
-          const onlyOne = on && chosen.length === 1;
-          return h('button', {
-            class: `decade-btn${on ? ' on' : ''}`, 'data-genre': g.key, 'aria-pressed': String(on),
-            'aria-label': `${g.label}${onlyOne ? ', at least one genre must stay on' : ''}`,
-            onclick: () => { if (!onlyOne) setDraft({ genres: toggleGenre(chosen, g.key) }); },
-          }, g.label);
-        })));
-  }
+  const decadesSetting = (chosen: number[]) => chipSetting({
+    key: 'decades', attr: 'decade', label: 'Decades', noun: 'decade', chosen,
+    items: ALL_DECADES.map((d) => ({ value: d, text: `${String(d).slice(2)}s`, aria: decadeLabel(d) })),
+    toggle: (d) => setDraft({ decades: toggleDecade(chosen, d) }), setAll: () => setDraft({ decades: [...ALL_DECADES] }),
+  });
 
-  /** Hits / Everything / Deep cuts as small buttons (what the chosen one does is in the summary line). */
+  const genresSetting = (chosen: Genre[]) => chipSetting({
+    key: 'genres', attr: 'genre', label: 'Genres', noun: 'genre', chosen,
+    items: GENRES.map((g) => ({ value: g.key, text: g.label, aria: g.label })),
+    toggle: (g) => setDraft({ genres: toggleGenre(chosen, g) }), setAll: () => setDraft({ genres: GENRES.map((g) => g.key) }),
+  });
+
+  /** Hits / Everything / Deep cuts: one segmented control, one lit segment (what the chosen one does is in the summary line). */
   function popularitySetting(value: Popularity) {
     return h('div', { class: 'setting', 'data-setting': 'popularity' },
       h('span', { class: 'setting-label' }, 'Songs'),
-      h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Which songs' },
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Which songs' },
         ...(['hits', 'everything', 'deep'] as const).map((p) => h('button', {
-          class: `decade-btn${p === value ? ' on' : ''}`, 'data-popularity': p, 'aria-pressed': String(p === value),
+          class: `seg-btn${p === value ? ' on' : ''}`, type: 'button', 'data-popularity': p, 'aria-pressed': String(p === value),
           title: POPULARITY_NOTES[p],
           onclick: () => { if (p !== value) setDraft({ popularity: p }); },
         }, POPULARITY_LABELS[p]))));
@@ -241,15 +259,15 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           h('span', { class: 'choice-note' }, o.note)))));
   }
 
-  /** On / Off as two buttons, in the look of the decade buttons. */
+  /** On / Off as a two-part segmented control. */
   function onOff(attr: string, label: string, on: boolean, set: (on: boolean) => void) {
     const btn = (v: boolean) => h('button', {
-      class: `decade-btn${v === on ? ' on' : ''}`, [`data-${attr}`]: v ? 'on' : 'off', 'aria-pressed': String(v === on),
+      class: `seg-btn${v === on ? ' on' : ''}`, type: 'button', [`data-${attr}`]: v ? 'on' : 'off', 'aria-pressed': String(v === on),
       onclick: () => { if (v !== on) set(v); },
     }, v ? 'On' : 'Off');
     return h('div', { class: 'setting', 'data-setting': attr },
       h('span', { class: 'setting-label' }, label),
-      h('div', { class: 'decade-row', role: 'group', 'aria-label': label }, btn(true), btn(false)));
+      h('div', { class: 'seg', role: 'group', 'aria-label': label }, btn(true), btn(false)));
   }
 
   /** One plain line under the choices: what the less obvious settings will do. */
@@ -277,17 +295,16 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           { value: 'closest_year', title: MODE_LABELS.closest_year, note: 'Guess each song’s year. Closer scores more.' },
           { value: 'timeline', title: MODE_LABELS.timeline, note: 'Build a timeline. First to the target wins.' },
         ], (mode) => setDraft({ mode })),
-        h('div', { class: 'settings-bar' },
-          stepper('Timer', 'roundSeconds', d.roundSeconds, ' s'),
-          tl ? stepper('Cards to win', 'targetCards', d.targetCards) : stepper('Rounds', 'rounds', d.rounds),
-          decadesSetting(d.decades)),
-        mixReady.genres && h('div', { class: 'settings-bar' }, genresSetting(d.genres)),
+        mixReady.popularity && h('div', { class: 'settings-bar' }, popularitySetting(d.popularity)),
+        h('div', { class: 'settings-bar chips-bar' }, decadesSetting(d.decades)),
+        mixReady.genres && h('div', { class: 'settings-bar chips-bar' }, genresSetting(d.genres)),
         choice('audio', 'Sound', d.audio, [
           { value: 'host', title: AUDIO_LABELS.host, icon: 'screen', note: 'Songs play from this screen, for one room.' },
           { value: 'phones', title: AUDIO_LABELS.phones, icon: 'phone', note: 'Songs play on every phone. Play from anywhere.' },
         ], (audio) => setDraft({ audio })),
         h('div', { class: 'settings-bar' },
-          mixReady.popularity && popularitySetting(d.popularity),
+          stepper('Timer', 'roundSeconds', d.roundSeconds, ' s'),
+          tl ? stepper('Cards to win', 'targetCards', d.targetCards) : stepper('Rounds', 'rounds', d.rounds),
           stepper('Auto-advance', 'autoAdvance', d.autoAdvance, '', autoAdvanceLabel),
           onOff('late-join', 'Late joiners', d.lateJoin, (lateJoin) => setDraft({ lateJoin })))),
       h('div', { class: 'stage-foot' },
@@ -339,6 +356,15 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       st.autoAdvance > 0 && fact('autoAdvance', 'Auto-advance', autoAdvanceLabel(st.autoAdvance)),
       !lateJoinAllowed(raw) && fact('late-join', 'Late joiners', 'Off'));
   }
+  // Remote play: the host copies the join link and pastes it into a group chat or video call. The link is built from
+  // this page's own address, so it follows the site to a new domain without a code change.
+  const copyInvite = async (code: string) => {
+    const ok = await copyText(joinUrl(deps.pageUrl(), code));
+    invite = ok ? 'copied' : 'failed';
+    clearTimeout(inviteTimer);
+    inviteTimer = setTimeout(() => { invite = 'idle'; render(); }, ok ? 2500 : 8000);
+    render();
+  };
   const changeSettings = () => { if (state) { setup = { draft: setupOf(state.room), editing: true }; error = ''; renderSetup(); } };
 
   function lobbyView(s: PublicRoomState) {
@@ -368,6 +394,9 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           h('h2', {}, 'Players'),
           h('span', { class: 'count', 'data-count': String(players.length) }, `${players.length} joined · ${away} away`)),
         h('div', { class: 'tools' },
+          h('button', {
+            class: 'hbtn quiet', 'data-action': 'copy-invite', onclick: () => void copyInvite(s.room.code),
+          }, icon(invite === 'copied' ? 'tick' : 'link', 26), invite === 'copied' ? 'Link copied' : 'Copy invite link'),
           h('button', { class: 'hbtn quiet', 'data-action': 'change-settings', onclick: changeSettings }, 'Change settings'),
           h('button', { class: 'hbtn quiet', 'data-action': 'open-songs', onclick: openSongs }, 'Song settings'),
           players.length > 0 && h('button', {
@@ -376,8 +405,10 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           }, icon('kick', 26), kickMode ? 'Done' : 'Kick a player'),
           homeLink())),
       players.length === 0
-        ? h('p', { class: 'pempty' }, 'Waiting for players. Scan the code or type it in at the address above.')
+        ? h('p', { class: 'pempty' }, 'Waiting for players. Scan the code, type it in at the address above, or send friends who are somewhere else the invite link.')
         : h('ul', { class: 'pgrid players' }, ...players.map(playerItem)),
+      invite === 'failed' && h('p', { class: 'stage-alert', role: 'alert', 'data-invite-link': '' },
+        'Could not copy. Send this link: ', h('b', {}, joinUrl(deps.pageUrl(), s.room.code))),
       error && h('p', { class: 'stage-alert', role: 'alert' }, error),
     );
   }
@@ -477,4 +508,22 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       await teardown();
     },
   };
+}
+
+/** Copies `text` to the clipboard. Falls back to a hidden text box for browsers without the Clipboard API. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall through */ }
+  try {
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.setAttribute('readonly', '');
+    t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.append(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    return ok;
+  } catch { return false; }
 }

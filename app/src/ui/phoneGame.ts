@@ -1,5 +1,5 @@
 import { CONFIG, isPaused, normalizeSettings, ordinal, placeChange, rankOf, timeLeftMs, yearRangeOf } from '../logic';
-import { ClosestYearGame, phoneView, sendAnswer, type ClosestYearReveal, type PhoneView } from '../game';
+import { ClosestYearGame, finalShownOn, phoneView, sendAnswer, type ClosestYearReveal, type PhoneView } from '../game';
 import type { MyState, PhoneSession, PlayerRow, PublicRoomState, StoredSeat } from '../net';
 import { h, show } from './dom';
 import { yearResult } from './kit';
@@ -9,7 +9,7 @@ import {
 } from './phoneKit';
 import {
   changeAnswerFoot, closeWithin, countingScreen, gameOverScreen, hostReady, liveHead, lockedScreen, quietHead, roundTimer, suddenNote, syncTiming,
-  timesUpScreen, waitingScreen, watchScreen, type Ctx,
+  finaleNote, finaleScreen, timesUpScreen, waitingScreen, watchScreen, type Ctx,
 } from './phoneShared';
 import { createYearPicker, type YearPicker } from './yearPicker';
 
@@ -52,6 +52,10 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   let draft: { roundId: string; year: number | null; artist: string } | null = null;
   // The game just ended: the last round's result shows first, until "See final standings" is tapped.
   let finalSeen = '';
+  // Game over: how long this phone has waited for the host to show the final results (see finalReady).
+  let finalWaitFor = '';
+  let finalWaitOver = false;
+  let finalWaitTimer: ReturnType<typeof setTimeout> | undefined;
   let localLock: { roundId: string; year: number | null; artist: string } | null = null;
   // Re-arms the answer screen's time-up cut-off after a pause or resume moved the end of the round.
   let rearm: (() => void) | null = null;
@@ -84,7 +88,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   function onPublic(s: PublicRoomState) {
     pub = s;
     if (s.room.mode !== 'closest_year' || s.room.status === 'lobby') { lastKey = ''; drawn = ''; my = null; clearTimers(); return; }
-    const key = `${s.room.status}|${s.room.game_no}|${s.room.mode}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.players.find((p) => p.id === seat.playerId)?.score ?? ''}`; // my score changes when the host overrides an artist
+    const key = `${s.room.status}|${finalShownOn(s.room.settings)}|${s.room.game_no}|${s.room.mode}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.players.find((p) => p.id === seat.playerId)?.score ?? ''}`; // my score changes when the host overrides an artist
     if (key !== lastKey) { lastKey = key; void refresh(); }
     if (syncTiming(my?.round, s.round)) rearm?.(); // the host paused or resumed: the timer follows on its own
     paintProgress();
@@ -295,12 +299,29 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   function finalFoot(state: MyState) {
     const id = state.round?.id;
     if (state.room.status !== 'over' || !id) return null;
+    if (!finalReady(state)) return finaleNote(); // the winner is the host's to reveal first
     return bigButton('See final standings', { 'data-action': 'final' }, 'primary', () => { finalSeen = id; draw(); });
+  }
+
+  /**
+   * May this phone show the final standings? Only once the host has put them up (settings.finalShown), or, if that never
+   * comes (the host screen closed), CONFIG.net.finalWaitSeconds after this phone saw the game end.
+   */
+  function finalReady(state: MyState) {
+    if (finalShownOn(state.room.settings)) return true;
+    const id = state.round?.id ?? '';
+    if (finalWaitFor !== id) {
+      finalWaitFor = id; finalWaitOver = false;
+      clearTimeout(finalWaitTimer);
+      finalWaitTimer = setTimeout(() => { finalWaitOver = true; drawn = ''; draw(); }, CONFIG.net.finalWaitSeconds * 1000);
+    }
+    return finalWaitOver;
   }
 
   // ------------------------------------------------------------------ choose and draw
   function draw() {
-    if (stopped || !my || my.room.mode !== 'closest_year') return;
+    // Back in the lobby (or the room just went there): the lobby screen is phone.ts's, so a late read must not draw over it.
+    if (stopped || !my || my.room.mode !== 'closest_year' || my.room.status === 'lobby' || pub?.room.status === 'lobby') return;
     const view = phoneView(my);
     const round = my.round;
     // Forget a local lock from an older round.
@@ -309,17 +330,18 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     let stage: string = view.stage;
     const locallyLocked = localLock && round && localLock.roundId === round.id && stage === 'answer';
     const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && (view.mine.year !== null || view.mine.typed.trim() !== '');
-    if (view.over) stage = finalResult ? 'result' : 'over';
+    if (view.over) stage = finalResult ? 'result' : finalReady(my) ? 'over' : 'finale';
     else if (locallyLocked) stage = 'locked';
     if (stage === 'locked' && round?.status === 'closed') stage = 'counting';
-    const key = `${stage}|${view.over}|${round?.id ?? ''}|${view.score}|${view.mine ? view.mine.total : ''}|${normalizeSettings(my.room.settings).rounds}`;
+    const key = `${stage}|${view.over}|${view.over && finalReady(my)}|${round?.id ?? ''}|${view.score}|${view.mine ? view.mine.total : ''}|${normalizeSettings(my.room.settings).rounds}`;
     if (key === drawn) return;
     drawn = key;
     clearTimers();
 
     const c = ctx(my);
     let node: Node;
-    if (stage === 'over') node = gameOverScreen(c, deps.onLeave, phone.rounds ? () => phone.rounds!(my!.room.game_no) : null);
+    if (stage === 'finale') node = finaleScreen(c);
+    else if (stage === 'over') node = gameOverScreen(c, deps.onLeave, phone.rounds ? () => phone.rounds!(my!.room.game_no) : null);
     else if (stage === 'result') node = resultScreen(view, my);
     else if (stage === 'watching') node = watchScreen(c);
     else if (stage === 'counting') node = countingScreen(c);
@@ -336,6 +358,6 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   return {
     onPublic,
     refresh,
-    stop() { stopped = true; clearTimeout(retryTimer); clearTimers(); },
+    stop() { stopped = true; clearTimeout(retryTimer); clearTimeout(finalWaitTimer); clearTimers(); },
   };
 }

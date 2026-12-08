@@ -83,3 +83,10 @@ export function groupStacks(timeline: readonly Card[]): CardStack[] {
 export function stackSlots(timeline: readonly Card[]): number[] {
   return [...groupStacks(timeline).map((s) => s.start), timeline.length];
 }
+
+/** Where a song of this year belongs on a timeline, in words: "Between 1967 and 1979", or "Next to 1985" when the timeline already holds that year. */
+export function rightSlotLabel(timeline: readonly Card[], year: number): string {
+  const lo = timeline.filter((c) => c.year < year).length;
+  const hi = timeline.filter((c) => c.year <= year).length;
+  return hi > lo ? `Next to ${year}` : slotLabel(timeline, lo);
+}

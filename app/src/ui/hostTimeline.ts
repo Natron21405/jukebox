@@ -1,7 +1,7 @@
 import {
-  CONFIG, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, type GameSong, type GameStats, type TimelineRevealRow,
+  CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, tiebreakRows, type GameSong, type GameStats, type TimelineRevealRow,
 } from '../logic';
-import { TimelineGame, gamePhase, suddenDeathContenders, winnerOf, type NextRound, type TimelineReveal } from '../game';
+import { TimelineGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type NextRound, type TimelineReveal } from '../game';
 import type { HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout } from './dom';
 import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
@@ -163,9 +163,14 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   const endNow = () => guarded(async () => { await game?.endRound(); });
   const override = (playerId: string, v: boolean | null) => guarded(async () => { await game?.setArtistOverride(playerId, v); });
   const resetPlayed = () => guarded(async () => { await session.resetPlayed(); });
-  // "Final results": make sure the room really is over (repairing a missing outcome), then show the winner screen.
-  const finish = () => guarded(async () => { await (await ensureGame()).repairOutcome(); ackOver = true; });
-  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); await session.updateRoom({ settings: { tutorial: null } }); ackOver = false; }); // same group: no tutorial again; // only after it worked, so a failed try stays on the winner screen
+  // "Final results": make sure the room really is over (repairing a missing outcome), show the winner screen, and tell
+  // the phones (settings.finalShown), which hold the winner back until now. A failed write never blocks the host.
+  const finish = () => guarded(async () => {
+    await (await ensureGame()).repairOutcome();
+    ackOver = true;
+    await session.updateRoom({ settings: { finalShown: true } }).catch(() => undefined);
+  });
+  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); await session.updateRoom({ settings: { tutorial: null } }); ackOver = false; }); // same group: no tutorial again. Only after it worked, so a failed try stays on the winner screen
 
   // Start always means a brand-new game: clear the old rounds, scores and results first, so a finished game can never come back.
   async function start() {
@@ -320,9 +325,9 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const w = winnerOf(s.room.settings);
     const stats = loadStats(s);
     const goal = target(s);
-    const ranked = rankBoard('timeline', s.players.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })));
-    const order = w ? [...ranked.filter((r) => r.id === w.winnerId), ...ranked.filter((r) => r.id !== w.winnerId)] : ranked;
-    const rankOfRow = (r: (typeof ranked)[number]) => (w && r.id !== w.winnerId && r.rank === 1 ? 2 : r.rank);
+    // Final places: a settled tie for first puts the winner alone in 1st, the others by their sudden-death answer.
+    const order = finalStandings('timeline', s.players.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })), w?.winnerId ?? null, tiebreakRows(s.round));
+    const rankOfRow = (r: (typeof order)[number]) => r.rank;
     const st = (id: string) => (stats ? statsFor(stats, id) : null);
     const total = stats?.rounds ?? roundsPlayed(s);
     const win = order[0] && w ? order[0] : null;
@@ -364,7 +369,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     if (!hostSound) { player.stop(); playingRound = ''; needTap = false; clipFailed = false; clipPaused = false; }
     let node: Node;
     switch (phase) {
-      case 'over': node = !ackOver && hs.round?.status === 'revealed' && hs.round.reveal ? revealScreen(hs) : overScreen(hs); break;
+      case 'over': node = !ackOver && !finalShownOn(hs.room.settings) && hs.round?.status === 'revealed' && hs.round.reveal ? revealScreen(hs) : overScreen(hs); break;
       case 'reveal': node = suddenIntro === hs.round?.id ? betweenScreen(hs) : revealScreen(hs); break;
       case 'listening': node = listeningScreen(hs); break;
       case 'closed': node = closedScreen(hs); break;

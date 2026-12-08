@@ -720,7 +720,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .tut-art { display: flex; justify-content: center; align-items: center; min-height: 6em; padding: 1em; border-radius: var(--r-card); background: var(--surface-2); }
 .tut-words { display: flex; flex-direction: column; gap: 0.4em; }
 .tut-title { margin: 0; font-size: 1.45em; line-height: 1.2; font-weight: 700; display: flex; align-items: center; gap: 0.5em; }
-.tut-n { flex: none; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 0.75em; display: inline-flex; align-items: center; justify-content: center; }
+.tut-n { flex: none; width: 1.5em; height: 1.5em; line-height: 1; font-variant-numeric: tabular-nums; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 0.75em; display: inline-flex; align-items: center; justify-content: center; }
 .tut-text { margin: 0; color: var(--muted); line-height: 1.4; }
 .tut-text:first-of-type { color: var(--text); }
 .tut-small { margin: 0; font-size: 0.85em; color: var(--muted); text-align: center; }
@@ -835,8 +835,8 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .home-foot { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .home-how { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 28px; text-decoration: none; padding: 8px 20px; border-radius: 999px; background: var(--surface); }
 
-/* Setup screen: How hosting works panel */
-.setup .stage-top .tools { display: flex; gap: 16px; }
+/* Setup screen: Hosting instructions panel */
+.setup .stage-top .tools { display: flex; gap: 56px; }
 .host-guide-cover { position: absolute; inset: 0; z-index: 20; background: var(--bg); padding: var(--host-pad-y) var(--host-pad-x); display: flex; flex-direction: column; gap: 24px; }
 .host-guide-head { display: flex; align-items: center; justify-content: space-between; }
 .host-guide-head h2 { margin: 0; font-size: 52px; }

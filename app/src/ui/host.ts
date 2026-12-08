@@ -145,14 +145,14 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   }
   const homeLink = () => h('a', { class: 'hbtn quiet', href: HOME_HASH, 'data-action': 'home' }, icon('home', 24), 'Home');
 
-  // "How hosting works": the hosting steps over the setup screen (a panel, not a page, so nothing chosen is lost).
+  // "Hosting instructions": the hosting steps over the setup screen (a panel, not a page, so nothing chosen is lost).
   let hostGuide = false;
-  const guideButton = () => h('button', { class: 'hbtn quiet', 'data-action': 'host-guide', onclick: () => { hostGuide = true; renderSetup(); } }, icon('help', 24), 'How hosting works');
+  const guideButton = () => h('button', { class: 'hbtn quiet', 'data-action': 'host-guide', onclick: () => { hostGuide = true; renderSetup(); } }, icon('help', 24), 'Hosting instructions');
   function hostGuideCover() {
     const close = h('button', { class: 'hbtn primary', 'data-action': 'close-guide', 'aria-keyshortcuts': 'Space', onclick: () => { hostGuide = false; renderSetup(); } }, 'Got it');
     bindSpace(() => close);
-    return h('div', { class: 'host-guide-cover', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'How hosting works', 'data-host-guide': '' },
-      h('div', { class: 'host-guide-head' }, h('h2', {}, 'How hosting works'), close),
+    return h('div', { class: 'host-guide-cover', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Hosting instructions', 'data-host-guide': '' },
+      h('div', { class: 'host-guide-head' }, h('h2', {}, 'Hosting instructions'), close),
       h('div', { class: 'host-guide-steps' }, ...guideSteps('host', guideContext(null)).map((st, i) => stepBlock(st, i + 1, 'stage'))));
   }
 

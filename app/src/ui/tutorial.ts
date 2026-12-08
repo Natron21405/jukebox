@@ -6,7 +6,7 @@ import { icon, wave } from './kit';
  * How to play / how to host. One set of steps per guide, shown in three places:
  *   - the phone walkthrough in the lobby (phoneGuide.ts): one step per page, Timeline has a practice placement
  *   - the host's screen before the first song (rulesView in hostScreens.ts): the player steps side by side
- *   - the How to play page (#/how) and the setup screen's "How hosting works" panel
+ *   - the How to play page (#/how) and the setup screen's "Hosting instructions" panel
  * Examples use made-up years only: no real songs, artists or titles.
  */
 
@@ -187,29 +187,29 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
   return [
     {
       title: 'Use a screen everyone can see', art: hostScreenArt,
-      text: ['Open Jukebox on a TV, laptop or tablet everyone can see. Everyone else plays on their phone.', 'Playing apart? Pick Sound: Phones and share your screen on a call.'],
+      text: ['Open Jukebox on a TV, laptop or tablet that everyone can see. Players use their phones.', 'Not in the same room? Set Sound to Phones and share your screen on a video call.'],
     },
     {
       title: 'Pick a game', art: () => h('div', { class: 'tut-modes' },
         h('div', {}, h('b', {}, 'Closest Year'), h('span', {}, 'Guess each year. Most points wins.')),
         h('div', {}, h('b', {}, 'Timeline'), h('span', {}, 'Place songs in order. First to the target wins.'))),
-      text: ['The defaults work well. Boxed decades are in; tap one to leave it out.', 'Auto-advance plays the next song by itself. Late joiners lets people join mid-game.'],
+      text: ['The defaults work well. Decades with a box around them are included. Tap a decade to leave it out.', 'Auto-advance plays the next song by itself. Late joiners lets people join mid-game.'],
     },
     {
       title: 'Get everyone in', art: codeArt,
-      text: ['Friends scan the QR code, or type the room code at the address on screen. Press Start game when everyone is in.'],
+      text: ['Players scan the QR code, or go to the address on the screen and type the room code. Press Start game when everyone is in.'],
     },
     {
-      title: 'Show the rules, then play', art: nextArt,
-      text: ['The screen shows how to play first. Then press Play first song.', 'A song ends when time runs out or everyone locks in. Press Next song (or Space) to go on.'],
+      title: 'Tutorial, then play', art: nextArt,
+      text: ['The screen shows a tutorial on how to play. Skip it if everyone already knows how to play.', 'A song ends when time runs out or everyone locks in. Press Next song (or Space) to go on.'],
     },
     {
-      title: 'Artist judging is optional', art: judgeArt,
-      text: ['The game checks artist answers for you, typos included. Only if it got one wrong, tap Count it or Reject on that row. Auto undoes your call.'],
+      title: 'Artist answers', art: judgeArt,
+      text: ['The game checks artist answers for you and is flexible with spelling. To make a correction, tap Count it or Reject on that player’s row.'],
     },
     {
       title: 'Pause, skip and finish', art: toolsArt,
-      text: ['Pause stops the music and timer; End game is in there. Skip swaps the song without using up a round.', 'At the end, Play again keeps everyone in.'],
+      text: ['Pause stops the music and timer. End game is in the pause menu. Skip swaps the song without using up a round.', 'At the end, Play again keeps everyone in.'],
     },
   ];
 }

@@ -342,9 +342,10 @@ Nathan has answered every earlier question, and the answers are built into this 
 
 **Later versions (not in v1, but do not design them out)**
 
-- Playing the song on every phone as well as the host.
+- ~~Playing the song on every phone as well as the host.~~ Built (setup screen "Sound: Phones").
 - Title guessing as a second bonus.
 - Teams, and a speed bonus.
+- **Async "challenge" play (Nathan wants this, 2026-12-08).** Someone makes a challenge with a fixed set of songs; each player plays all of them on their own time, solo or in a group, and results unlock when everyone is done or at a deadline. Closest Year fits as is (each song's points stand alone); Timeline works if everyone gets the same songs in the same order. Sudden death does not fit, so ties are shared or broken by total years off. No host is online, so scoring and the artist matcher must run on the server (new Supabase tables for challenges and answers, plus a scoring function). Cheating is easier alone (Shazam; the public song list holds every year), so accept it or move years off the public file. Before building it, improve the home page and first screens so people can tell the party game and the challenge apart and know what they are starting.
 
 ## Milestones and acceptance criteria
 

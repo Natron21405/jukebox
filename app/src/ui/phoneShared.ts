@@ -113,6 +113,8 @@ export function waitingScreen(c: Ctx, below?: Child): HTMLElement {
     head: [roundTop(c)],
     body: [heroMessage(wave('phone'), lateJoiner ? 'You’re in for the next song' : 'Get ready',
       'The next song is coming up. Keep an eye on the host’s screen.'), below],
+    // Opens the How to play walkthrough (phone.ts listens for this action), for late joiners who missed the lobby.
+    foot: h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'how-to-play' }, 'How to play'),
   });
 }
 

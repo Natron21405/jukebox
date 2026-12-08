@@ -9,6 +9,8 @@ import { bigButton, brandMark, errorLine, heroMessage, phoneScreen, topRow, youC
 import { createPhoneGame, type PhoneGame } from './phoneGame';
 import { createPhoneTimeline } from './phoneTimeline';
 import { createPhoneAudio, type PhoneClipPlayer } from './phoneAudio';
+import { openPhoneGuide, openSyncedGuide, type PhoneGuide, type SyncedGuide } from './phoneGuide';
+import { guideContext, tutorialStep } from './tutorial';
 
 export interface PhoneDeps {
   backend: Backend;
@@ -49,6 +51,26 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   let renaming = false;
   // Sound on the phones: follows every room update, silent unless the host chose Phones on the setup screen.
   const sound = createPhoneAudio({ player: deps.audio });
+  // How to play on your own: only from the Get ready screen's button (for someone who joined after the shared tutorial).
+  let guide: PhoneGuide | null = null;
+  const openGuide = () => {
+    if (!state || guide || stopped) return;
+    guide = openPhoneGuide(document.body, state.room.mode as GameMode, guideContext(state.room.settings), () => { guide = null; });
+  };
+  // The shared tutorial after lobby Start: the same step as the host's screen, until the host finishes or skips it.
+  let synced: SyncedGuide | null = null;
+  const syncTutorial = (s: PublicRoomState | null) => {
+    const step = s && inGame(s) && !s.round ? tutorialStep(s.room.settings) : null;
+    if (step === null || (synced && synced.mode !== s!.room.mode)) { synced?.close(); synced = null; }
+    if (step === null || !s) return;
+    guide?.close(); guide = null;
+    synced ??= openSyncedGuide(document.body, s.room.mode as GameMode, guideContext(s.room.settings));
+    synced.show(step);
+  };
+  const howToClick = (e: Event) => {
+    if ((e.target as Element | null)?.closest?.('[data-action=how-to-play]')) openGuide();
+  };
+  root.addEventListener('click', howToClick);
 
   // The Reconnecting cover lives beside the root, so the game screens can keep drawing underneath it.
   const cover = h('div', { class: 'ph-cover', 'data-reconnecting': '' });
@@ -59,6 +81,8 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   const endSession = async () => {
     const s = session, u = unwatch;
     games?.closest_year.stop(); games?.timeline.stop(); games = null;
+    guide?.close(); guide = null;
+    synced?.close(); synced = null;
     unconn?.(); unconn = null;
     clearTimeout(downTimer); cover.hidden = true;
     session = null; unwatch = null; state = null; seat = null;
@@ -410,6 +434,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     state = next;
     sound.update(next);
     if (inGame(next)) renaming = false; // a started game closes the Change name form
+    // A song started (the answer screen must not be hidden), or the host switched games: close How to play.
+    if (guide && ((next.round?.status === 'open') || next.room.mode !== guide.mode)) { guide.close(); guide = null; }
+    syncTutorial(next);
     games?.closest_year.onPublic(next);
     games?.timeline.onPublic(next);
     if (!inGame(next) || !games) renderSeat(); // in a game, the game's own screens draw themselves
@@ -467,6 +494,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       await endSession();
       sound.stop();
       cover.remove();
+      root.removeEventListener('click', howToClick);
     },
   };
 }

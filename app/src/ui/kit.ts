@@ -29,6 +29,7 @@ const ICONS = {
   ended: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9.5 9.5h5v5h-5z"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
   speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/>',
+  help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4"/><path d="M12 17.5v.3"/>',
   screen: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
 } as const;
 export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';

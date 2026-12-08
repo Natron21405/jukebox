@@ -4,6 +4,7 @@ import './ui/style.css';
 import { browserKV, createSupabaseBackend } from './net';
 import { supabase } from './supabase';
 import { mountHome } from './ui/home';
+import { mountHow } from './ui/howPage';
 import { mountHost } from './ui/host';
 import { mountPhone } from './ui/phone';
 import { parseRoute } from './ui/route';
@@ -32,9 +33,17 @@ async function route() {
     current = await mountPhonePreview(root, Number(devPhone[1] || 11));
     return;
   }
+  // Dev only: a whole game in one page for playtests (src/dev/playSandbox.ts), and its two frames.
+  const devPlay = import.meta.env.DEV ? /^#\/dev-(play|frame)\/?(\w*)/.exec(location.hash) : null;
+  if (devPlay) {
+    const { mountPlaySandbox, mountSandboxFrame } = await import('./dev/playSandbox');
+    current = devPlay[1] === 'play' ? await mountPlaySandbox(root, Number(devPlay[2] || 3)) : await mountSandboxFrame(root, devPlay[2]);
+    return;
+  }
   const r = parseRoute(location.hash);
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
   current = r.page === 'home' ? mountHome(root)
+    : r.page === 'how' ? mountHow(root, r.tab)
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href })
     : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
   window.scrollTo(0, 0);

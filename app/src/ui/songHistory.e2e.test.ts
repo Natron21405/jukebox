@@ -36,7 +36,7 @@ describe('song history screens (host + 2 phones, fake network)', () => {
     const backend: FakeBackend = createFakeBackend(Date.now());
     const kv = memoryKV();
     const hostRoot = root();
-    apps.push(await mountHost(hostRoot, { backend, kv, pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => pool, player, rng: () => 0.5 }));
+    apps.push(await mountHost(hostRoot, { tutorial: false, backend, kv, pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => pool, player, rng: () => 0.5 }));
     hostFromSetup(hostRoot);
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;

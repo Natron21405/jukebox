@@ -56,6 +56,14 @@ export const CONFIG = {
     shortRangeYears: 40,
   },
 
+  /** The shared How to play at the start of a game (host's screen and every phone in step). */
+  tutorial: {
+    /** Each step moves on by itself after this long, unless the host presses Next first. The last step waits for the host. */
+    stepSeconds: 12,
+    /** Timeline's "tap where this song goes" practice step gets longer, so everyone can try it. */
+    practiceStepSeconds: 18,
+  },
+
   host: {
     /** How often the host screen redraws the countdown and checks whether the round should end. */
     tickMs: 1000,

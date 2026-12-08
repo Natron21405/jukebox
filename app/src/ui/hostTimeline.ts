@@ -10,6 +10,8 @@ import {
   pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
+import { createHostTutorial } from './hostTutorial';
+import { tutorialStep } from './tutorial';
 import { createAutoNext, pressNext } from './autoNext';
 import { noteAttrs } from './answerBlock';
 import type { HostGame, HostGameDeps } from './hostGame';
@@ -44,6 +46,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   let waveEl: HTMLElement | null = null;
   let stats: GameStats | null = null;
   let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
+  const tutorial = createHostTutorial('timeline', session, now); // the shared How to play after lobby Start
   const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
   let statsKey = '';
   let loading: Promise<void> | null = null;
@@ -82,7 +85,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   function onPublic(s: PublicRoomState) {
     pub = s;
     if (s.room.mode !== 'timeline' || s.room.status === 'lobby') { stopTick(); lastKey = ''; return; }
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.round?.ends_at ?? ''}|${s.round?.paused_remaining_ms ?? ''}|${s.locked.length}|${s.players.map((p) => `${p.timeline.length}${p.artist_hits}${p.connected ? 1 : 0}`).join(',')}`;
+    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.round?.ends_at ?? ''}|${s.round?.paused_remaining_ms ?? ''}|${s.locked.length}|${s.players.map((p) => `${p.timeline.length}${p.artist_hits}${p.connected ? 1 : 0}`).join(',')}|${tutorialStep(s.room.settings) ?? ''}`;
     if (key === lastKey) return;
     lastKey = key;
     void ensureGame().then(async () => { await reload(); startTick(); void autoEnd(); void repair(); }).catch(() => { notice = 'The song list could not be loaded. Trying again…'; draw(); retryLater(); });
@@ -118,7 +121,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   }
   function startTick() {
     if (tick) return;
-    tick = setInterval(() => { paintTimers(); void autoEnd(); const due = auto.due(); if (due && pressNext(root)) auto.done(due); }, CONFIG.host.tickMs);
+    tick = setInterval(() => { paintTimers(); tutorial.tick(hs?.room.settings); void autoEnd(); const due = auto.due(); if (due && pressNext(root)) auto.done(due); }, CONFIG.host.tickMs);
   }
   function stopTick() { clearInterval(tick); tick = undefined; }
 
@@ -162,12 +165,13 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   const resetPlayed = () => guarded(async () => { await session.resetPlayed(); });
   // "Final results": make sure the room really is over (repairing a missing outcome), then show the winner screen.
   const finish = () => guarded(async () => { await (await ensureGame()).repairOutcome(); ackOver = true; });
-  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); ackOver = false; }); // only after it worked, so a failed try stays on the winner screen
+  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); await session.updateRoom({ settings: { tutorial: null } }); ackOver = false; }); // same group: no tutorial again; // only after it worked, so a failed try stays on the winner screen
 
   // Start always means a brand-new game: clear the old rounds, scores and results first, so a finished game can never come back.
   async function start() {
     const g = await ensureGame();
     await g.playAgain();
+    await session.updateRoom({ settings: { tutorial: deps.tutorial === false ? null : { step: 0 } } }); // lobby Start: everyone goes through How to play together
     ackOver = false;
     await reload();
   }
@@ -213,6 +217,10 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     }
     const first = roundsPlayed(s) === 0;
     const st = normalizeSettings(s.room.settings);
+    if (first) {
+      const tut = tutorial.view({ settings: s.room.settings, players: s.players, code: deps.code, busy, onPlay: () => void next() });
+      if (tut) { for (const a of alerts()) if (a) tut.append(a); return tut; }
+    }
     return betweenView({
       stageTag: roundTag(s), stageRest: MODE_NAME[mode], code: deps.code, players: s.players, busy, onNext: () => void next(),
       line: first ? 'Everyone ready? Phones out.' : 'Next song coming up',

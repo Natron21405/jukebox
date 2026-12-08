@@ -113,7 +113,7 @@ describe('Play Again, host and phones (UI level, fake network)', () => {
     const audio = fakePlayer();
     const hostRoot = root();
     const mountOne = async () => {
-      const h = await mountHost(hostRoot, {
+      const h = await mountHost(hostRoot, { tutorial: false,
         backend, kv, pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: audio.p, rng: () => 0.5,
       });
       apps.push(h);
@@ -297,7 +297,7 @@ describe('Play Again survives a bad network (UI level)', () => {
     const hostRoot = root();
     const kv = memoryKV();
     const mountOne = async () => {
-      const h = await mountHost(hostRoot, { backend: b, kv, pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: audio.p, rng: () => 0.5 });
+      const h = await mountHost(hostRoot, { tutorial: false, backend: b, kv, pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: audio.p, rng: () => 0.5 });
       apps.push(h);
       return h;
     };

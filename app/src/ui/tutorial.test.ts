@@ -164,4 +164,30 @@ describe('the shared How to play after lobby Start (host + phones on the fake ba
     for (const p of t.phones) await p.app.stop();
     await t.host.stop();
   });
+
+  it('someone who joins mid-game gets the walkthrough at once; it stays open through the song until they skip it', async () => {
+    const t = await setup();
+    t.hostRoot.querySelector<HTMLButtonElement>('[data-action=start]')!.click();
+    await tick(40);
+    t.hostRoot.querySelector<HTMLButtonElement>('[data-action=tutorial-skip]')!.click();
+    await tick(80);
+    expect(t.hostRoot.querySelector('[data-stage=listening]')).not.toBeNull(); // a song is on
+    expect(document.querySelector('[data-guide]')).toBeNull(); // the players who were there don't get it
+    const code = t.hostRoot.querySelector('[data-room-code]')?.getAttribute('data-room-code')
+      ?? t.phones[0].root.ownerDocument.querySelector('[data-room-code]')?.getAttribute('data-room-code');
+    const root = document.createElement('div'); document.body.append(root);
+    const app = await mountPhone(root, { backend: t.backend, kv: memoryKV(), initialCode: code ?? '' });
+    root.querySelector<HTMLInputElement>('#name')!.value = 'Cy';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await tick(60);
+    expect(document.querySelectorAll('[data-guide]:not([data-synced])')).toHaveLength(1);
+    t.advance(2000);
+    await tick(40);
+    expect(document.querySelectorAll('[data-guide]:not([data-synced])')).toHaveLength(1); // still open during the song
+    document.querySelector<HTMLButtonElement>('[data-action=guide-skip]')!.click();
+    expect(document.querySelector('[data-guide]')).toBeNull();
+    await app.stop();
+    for (const p of t.phones) await p.app.stop();
+    await t.host.stop();
+  });
 });

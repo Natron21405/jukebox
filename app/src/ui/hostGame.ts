@@ -248,6 +248,8 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   // ------------------------------------------------------------------ pieces
   const mode = 'closest_year' as const;
   const closeWithin = Math.max(...CONFIG.closestYear.pointsTable.map((r) => r.maxDistance));
+  /** Best possible round (exact year + artist): the reveal celebrates it with a PERFECT tag. */
+  const maxRound = Math.max(...CONFIG.closestYear.pointsTable.map((r) => r.points)) + CONFIG.artistBonus;
   const roundsPlayed = (s: HostState) => (typeof s.room.settings.roundsPlayed === 'number' ? (s.room.settings.roundsPlayed as number) : 0);
   /** "ROUND 4 / 15" while playing (the round in progress), the round just played on the reveal. */
   const roundTag = (s: HostState) => {
@@ -339,7 +341,10 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
             resultMark(kind, 24, kind === 'none' ? undefined : r!.distance === 0 ? 'Exact' : `Off by ${r!.distance}`)),
         ],
         artist: artistCell(r, sudden),
-        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),
+        round: !sudden && pts >= maxRound
+          ? h('span', { class: 'c-num c-round perfect', 'data-points': String(pts), 'data-perfect': 'true' },
+            h('span', { class: 'pts' }, h('i', { class: 'spark', 'aria-hidden': 'true' }), `+${pts}`), h('span', { class: 'perfect-tag' }, 'Perfect'))
+          : h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),
         total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
       };
     });

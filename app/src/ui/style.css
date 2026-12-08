@@ -1155,3 +1155,12 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .lobby-tools { flex: none; display: flex; align-items: center; gap: 16px; }
 .menu-btn.quiet { border-color: transparent; color: var(--muted); }
 .menu-btn.quiet:hover { color: var(--text); border-color: var(--line); }
+
+/* A perfect round (exact year + artist): pink +N with a sparkle, small PERFECT tag underneath. Reject stays in the artist cell. */
+.reveal .c-round.perfect { display: inline-flex; flex-direction: column; align-items: flex-end; color: var(--accent); line-height: 1; }
+.reveal .c-round.perfect .pts { display: inline-flex; align-items: center; gap: 6px; line-height: 1; }
+.reveal .c-round.perfect .spark { width: 20px; height: 20px; flex: none; background: var(--accent); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+.reveal .c-round.perfect .perfect-tag { font-size: 14px; line-height: 16px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; }
+.reveal .pcard .c-round.perfect { align-items: flex-start; }
+.reveal .pcard .c-round.perfect .spark { width: 26px; height: 26px; }
+.reveal .pcard .c-round.perfect .perfect-tag { font-size: 18px; line-height: 20px; }

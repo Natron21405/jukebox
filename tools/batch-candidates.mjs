@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Turn data/work/missing-hits-*.tsv into a batch candidate list, keeping only real US hits.
-//   node tools/batch-candidates.mjs [--peak 40] [--weeks 4] [--out data/work/batch-candidates.json] [--chart FILE]
+//   node tools/batch-candidates.mjs [--peak 40] [--weeks 4] [--artists "A,B"] [--out data/work/batch-candidates.json] [--chart FILE]
+// --artists: also add every qualifying chart hit where one of these artists is in the main credit (not only
+// featured), even if it was not in the Deezer missing-hits list. Same peak/weeks/holiday/in-game rules.
 // Rule (Nathan, 2026-12-08): peaked at #peak or better on the Billboard Hot 100 AND spent at least --weeks weeks
 // in the Top 40 (drops one-week album-release entries). Holiday songs and songs already in the game are dropped.
 // Chart history: utdata/rwd-billboard-data (downloaded to data/work/hot-100.csv unless --chart is given).
@@ -84,12 +86,25 @@ async function main() {
     poolKeys.get(k).push([...s.artists, ...(s.featuredArtists || [])].map(norm).join(' '));
   }
   const removed = loadRemovedTitles();
+  const named = String(arg('--artists', '')).split(',').map((x) => x.trim()).filter(Boolean);
+  if (named.length) {
+    const have = new Set(hits.map((h) => `${norm(h.artist)}#${bare(h.title)}`));
+    for (const name of named) {
+      const a = norm(name);
+      const titles = new Map();
+      for (const [k, rows] of byTitle) {
+        const r = rows.find((x) => has(norm(splitPerformer(x.performer).main), a));
+        if (r && !titles.has(k)) titles.set(k, r.title);
+      }
+      for (const [k, title] of titles) if (!have.has(`${a}#${k}`)) { hits.push({ artist: name, fans: 0, title, rank: 0, named: true }); have.add(`${a}#${k}`); }
+    }
+  }
   const counts = { input: hits.length, charted: 0, peakOk: 0, weeksOk: 0, holiday: 0, inGame: 0, removed: 0, dupInBatch: 0 };
   const out = [];
   const seen = new Set();
   for (const h of hits) {
     const a = norm(h.artist);
-    const weeks = (byTitle.get(bare(h.title)) || []).filter((r) => has(norm(r.performer), a));
+    const weeks = (byTitle.get(bare(h.title)) || []).filter((r) => has(norm(h.named ? splitPerformer(r.performer).main : r.performer), a));
     if (!weeks.length) continue;
     counts.charted++;
     const peak = Math.min(...weeks.map((r) => Number(r.current_week)));
@@ -117,10 +132,11 @@ async function main() {
       weeksTop40: top40,
       chartDebut: first.chart_week,
       deezerRank: h.rank,
+      source: h.named ? 'named-artist' : 'deezer-missing-hits',
       artistFans: h.fans,
     });
   }
-  out.sort((x, y) => y.deezerRank - x.deezerRank);
+  out.sort((x, y) => y.deezerRank - x.deezerRank || x.peak - y.peak || y.weeksTop40 - x.weeksTop40);
   fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
   const dec = {};
   for (const c of out) { const d = `${c.chartDebut.slice(0, 3)}0s`; dec[d] = (dec[d] || 0) + 1; }

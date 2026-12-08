@@ -10,7 +10,7 @@ export const GENRES = [
   { key: 'hiphop', label: 'Hip-hop' },
   { key: 'rnb', label: 'R&B & Soul' },
   { key: 'country', label: 'Country' },
-  { key: 'dance', label: 'Dance & EDM' },
+  { key: 'dance', label: 'Dance' },
   { key: 'alternative', label: 'Alternative' },
   { key: 'other', label: 'Other' },
 ] as const;

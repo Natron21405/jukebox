@@ -86,13 +86,23 @@ export interface PhoneSession {
   rounds?(gameNo: number): Promise<RoundRow[]>;
   /** Told when the connection drops (offline, or a heartbeat failed) and when it is back. Returns a stop function. */
   onConnection?(cb: (ok: boolean) => void): () => void;
+  /** Told whether the host screen is present (now, and on every change). Returns a stop function. */
+  onHost?(cb: (here: boolean) => void): () => void;
   /** Stop presence and heartbeat, and tell the database this seat is away. */
   stop(): Promise<void>;
 }
 
 /** Keep a seat alive: presence (instant) plus a heartbeat (works even if the host screen is not open). */
 export async function startPhoneSession(backend: Backend, seat: StoredSeat): Promise<PhoneSession> {
-  const untrack = await backend.trackPresence(seat.code, seat.playerId);
+  let stopped = false;
+  // Host presence: unknown (null) until the presence channel first reports.
+  let hostHere: boolean | null = null;
+  const hostListeners = new Set<(here: boolean) => void>();
+  const untrack = await backend.trackPresence(seat.code, seat.playerId, (here) => {
+    if (stopped || here === hostHere) return;
+    hostHere = here;
+    for (const l of hostListeners) l(here);
+  });
   // Connection watch: a failed heartbeat or the browser going offline counts as cut off; while cut off we ping
   // every offlineProbeSeconds so the "Reconnecting…" screen goes away as soon as the line is back.
   let ok = true;
@@ -113,7 +123,6 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
   if (typeof window !== 'undefined') { window.addEventListener('offline', onOffline); window.addEventListener('online', onOnline); }
   beat();
   const timer = setInterval(beat, CONFIG.net.heartbeatSeconds * 1000);
-  let stopped = false;
   return {
     seat,
     submit: (roundId, a) => backend.submitAnswer(seat.seatToken, roundId, a),
@@ -121,12 +130,18 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
     state: () => backend.getMyState(seat.seatToken),
     rounds: (gameNo) => backend.getRounds(seat.roomId, gameNo),
     onConnection(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    onHost(cb) {
+      hostListeners.add(cb);
+      if (hostHere !== null) cb(hostHere);
+      return () => { hostListeners.delete(cb); };
+    },
     async stop() {
       if (stopped) return;
       stopped = true;
       clearInterval(timer);
       clearTimeout(probe);
       listeners.clear();
+      hostListeners.clear();
       if (typeof window !== 'undefined') { window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline); }
       await (untrack as () => Promise<void> | void)();
       await backend.seatPing(seat.seatToken, false).catch(() => undefined);

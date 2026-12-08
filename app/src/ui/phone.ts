@@ -82,6 +82,13 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   cover.hidden = true;
   root.after(cover);
   let downTimer: ReturnType<typeof setTimeout> | undefined;
+  // The host screen left (closed, reloaded or cut off): a second cover, "Waiting for the host…", then "has closed".
+  const hostCover = h('div', { class: 'ph-cover', 'data-host-away': '' });
+  hostCover.hidden = true;
+  cover.after(hostCover);
+  let unhost: (() => void) | null = null;
+  let hostHere: boolean | null = null;
+  let hostTimers: Array<ReturnType<typeof setTimeout>> = [];
 
   const endSession = async () => {
     const s = session, u = unwatch;
@@ -89,7 +96,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     guide?.close(); guide = null;
     synced?.close(); synced = null;
     unconn?.(); unconn = null;
+    unhost?.(); unhost = null;
     clearTimeout(downTimer); cover.hidden = true;
+    clearHostTimers(); hostCover.hidden = true; hostHere = null;
     session = null; unwatch = null; state = null; seat = null;
     sound.update(null);
     if (u) await Promise.resolve(u()).catch(() => undefined);
@@ -403,12 +412,15 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   }
 
   // ------------------------------------------------------------------ reconnecting
-  function paintCover() {
-    if (!seat) return;
+  function coverHead() {
     const me = state?.players.find((p) => p.id === seat!.playerId);
     const stat = !me ? '' : state!.room.mode === 'timeline' ? `${me.timeline.length}/${normalizeSettings(state!.room.settings).targetCards} cards` : `${me.score} pts`;
+    return [topRow(youChip(seat!.name, stat), `ROOM ${seat!.code}`)];
+  }
+  function paintCover() {
+    if (!seat) return;
     cover.replaceChildren(phoneScreen('reconnecting', {
-      head: [topRow(youChip(seat.name, stat), `ROOM ${seat.code}`)],
+      head: coverHead(),
       body: [heroMessage(wave('phone', 'idle'), 'Reconnecting…', 'Your seat and score are saved. Keep this page open and it will catch up on its own.')],
       foot: [
         h('div', { class: 'ph-field-hint center' }, 'Still stuck after a few seconds?'),
@@ -422,10 +434,60 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       if (!cover.hidden) {
         cover.hidden = true;
         if (inGame(state)) void games?.[state!.room.mode as GameMode]?.refresh();
+        // This phone was the one cut off: give presence a fresh chance to find the host before blaming it.
+        if (hostHere !== true) armHostTimers();
       }
       return;
     }
-    downTimer = setTimeout(() => { if (!stopped && seat) { paintCover(); cover.hidden = false; } }, CONFIG.net.reconnectingAfterSeconds * 1000);
+    downTimer = setTimeout(() => {
+      if (!stopped && seat) { paintCover(); cover.hidden = false; hostCover.hidden = true; }
+    }, CONFIG.net.reconnectingAfterSeconds * 1000);
+  }
+
+  // ------------------------------------------------------------------ the host screen left
+  // Presence tells us within seconds when the host tab closes or reloads (a reload ends the game: the host's key lives
+  // only in that page), and within about a minute when its connection silently dies. A short wait first, so a blip or
+  // End game (which deletes the room a moment after the host leaves) never flashes this; then "Waiting for the host…";
+  // later "has closed" with a way out. If the host comes back at any point, the cover simply goes away.
+  function clearHostTimers() { hostTimers.forEach(clearTimeout); hostTimers = []; }
+  function armHostTimers() {
+    clearHostTimers();
+    hostCover.hidden = true;
+    hostTimers = [
+      setTimeout(() => paintHostCover('away'), CONFIG.net.hostAwaySeconds * 1000),
+      setTimeout(() => paintHostCover('gone'), CONFIG.net.hostGoneSeconds * 1000),
+    ];
+  }
+  function paintHostCover(stage: 'away' | 'gone') {
+    if (stopped || !seat || hostHere === true) return;
+    if (!cover.hidden) return; // this phone is the one cut off: "Reconnecting…" says so
+    if (state?.room.status === 'over') return; // the game is finished: keep the final standings on screen
+    const { name } = seat;
+    hostCover.replaceChildren(phoneScreen('host-away', {
+      attrs: { 'data-host-stage': stage },
+      head: coverHead(),
+      body: [stage === 'away'
+        ? heroMessage(wave('phone', 'idle'), 'Waiting for the host…', 'The host’s screen lost its connection. Your seat and score are saved, and the game picks up as soon as it’s back.')
+        : heroMessage(icon('ended', 88, 'ic-muted'), 'The host’s screen has closed', 'This game can’t go on without it. If the host starts a new game, join with the new code.')],
+      foot: stage === 'away' ? undefined : [
+        h('div', { class: 'ph-field-hint center' }, 'If the host’s screen comes back, this page picks up on its own.'),
+        bigButton('Join another game', { 'data-action': 'join-another' }, 'primary', () => void (async () => {
+          await endSession();
+          leaveSeat(kv);
+          if (!stopped) renderJoin({ prefill: { code: '', name } }); // the old code is dead: a new game has a new one
+        })()),
+      ],
+    }));
+    hostCover.hidden = false;
+  }
+  function onHost(here: boolean) {
+    hostHere = here;
+    if (!here) { armHostTimers(); return; }
+    clearHostTimers();
+    if (!hostCover.hidden) {
+      hostCover.hidden = true;
+      if (inGame(state)) void games?.[state!.room.mode as GameMode]?.refresh();
+    }
   }
 
   // ------------------------------------------------------------------ room updates
@@ -458,6 +520,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     renderSeat();
     session = await startPhoneSession(backend, found);
     unconn = session.onConnection?.(onConnection) ?? null;
+    // Until presence first reports, the host counts as not seen yet (a room whose host page is already gone).
+    armHostTimers();
+    unhost = session.onHost?.(onHost) ?? null;
     const onLeave = () => void leave();
     games = {
       closest_year: createPhoneGame(root, { phone: session, seat: found, onLeave }),
@@ -472,6 +537,8 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
 
   const onVisible = () => {
     if (document.visibilityState !== 'visible' || !seat) return;
+    // Back from the lock screen: presence may be stale, so give it a fresh moment before showing the host cover.
+    if (hostHere !== true) armHostTimers();
     if (inGame(state)) void games?.[state!.room.mode as GameMode]?.refresh();
     void backend.getMyState(seat.seatToken).then((m) => {
       if (!m && seat && !stopped) void gone('check');
@@ -504,6 +571,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       await endSession();
       sound.stop();
       cover.remove();
+      hostCover.remove();
       root.removeEventListener('click', howToClick);
     },
   };

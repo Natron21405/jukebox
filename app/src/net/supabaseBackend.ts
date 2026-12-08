@@ -3,6 +3,9 @@ import type { Backend } from './backend';
 import type { AnswerRow, Change, HostState, JoinRaw, LockRow, MyState, PlayerRow, RenameRaw, RoomRow, RoundRow, SubmitRaw, UnlockRaw } from './types';
 
 /** Backend over a real Supabase project: reads are plain selects, writes are RPC calls (see supabase/migrations). */
+/** Presence key prefix for the host screen (player keys are their uuids). */
+const HOST_KEY = 'host-';
+
 export function createSupabaseBackend(sb: SupabaseClient): Backend {
   const rpc = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
     const { data, error } = await sb.rpc(fn, args);
@@ -65,17 +68,22 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       return closer(ch);
     },
 
-    async trackPresence(code, playerId) {
+    async trackPresence(code, playerId, onHost) {
       const ch = sb.channel(`presence:${code.toUpperCase()}`, { config: { presence: { key: playerId } } });
+      const hostHere = () => Object.keys(ch.presenceState()).some((k) => k.startsWith(HOST_KEY));
+      if (onHost) ch.on('presence', { event: 'sync' }, () => onHost(hostHere()));
       await channelReady(ch, 'trackPresence');
       await ch.track({ at: Date.now() });
       return closer(ch);
     },
     async watchPresence(code, onPresent) {
-      const ch = sb.channel(`presence:${code.toUpperCase()}`, { config: { presence: { key: `host-${Math.random().toString(36).slice(2, 8)}` } } });
-      ch.on('presence', { event: 'sync' }, () => onPresent(Object.keys(ch.presenceState())));
+      const ch = sb.channel(`presence:${code.toUpperCase()}`, { config: { presence: { key: `${HOST_KEY}${Math.random().toString(36).slice(2, 8)}` } } });
+      // The host is present too (phones watch for it), so its own key is left out of the player list.
+      const players = () => Object.keys(ch.presenceState()).filter((k) => !k.startsWith(HOST_KEY));
+      ch.on('presence', { event: 'sync' }, () => onPresent(players()));
       await channelReady(ch, 'watchPresence');
-      onPresent(Object.keys(ch.presenceState()));
+      await ch.track({ host: true, at: Date.now() });
+      onPresent(players());
       return closer(ch);
     },
 

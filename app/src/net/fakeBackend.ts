@@ -80,6 +80,12 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
   };
   const presentIds = (code: string) => [...(present.get(code)?.keys() ?? [])];
   const notifyPresence = (code: string) => watchers.get(code)?.forEach((f) => f(presentIds(code)));
+  // Phones that want to know whether the host screen is present (a host is present while it watches presence).
+  const hostListeners = new Map<string, Set<(here: boolean) => void>>();
+  const notifyHost = (code: string) => {
+    const here = (watchers.get(code)?.size ?? 0) > 0;
+    hostListeners.get(code)?.forEach((f) => f(here));
+  };
 
   const api: FakeBackend = {
     advance(ms) { clock += ms; },
@@ -129,13 +135,19 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       return () => { subs.get(roomId)?.delete(onChange); };
     },
 
-    async trackPresence(code, playerId) {
+    async trackPresence(code, playerId, onHost) {
       const c = code.toUpperCase();
       if (!present.has(c)) present.set(c, new Map());
       const m = present.get(c)!;
       m.set(playerId, (m.get(playerId) ?? 0) + 1);
       notifyPresence(c);
+      if (onHost) {
+        if (!hostListeners.has(c)) hostListeners.set(c, new Set());
+        hostListeners.get(c)!.add(onHost);
+        onHost((watchers.get(c)?.size ?? 0) > 0);
+      }
       return () => {
+        if (onHost) hostListeners.get(c)?.delete(onHost);
         const n = (m.get(playerId) ?? 1) - 1;
         if (n <= 0) m.delete(playerId); else m.set(playerId, n);
         notifyPresence(c);
@@ -146,7 +158,8 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       if (!watchers.has(c)) watchers.set(c, new Set());
       watchers.get(c)!.add(onPresent);
       onPresent(presentIds(c));
-      return () => { watchers.get(c)?.delete(onPresent); };
+      notifyHost(c);
+      return () => { watchers.get(c)?.delete(onPresent); notifyHost(c); };
     },
 
     async joinRoom({ code, name, seatToken, maxPlayers, maxNameLength }): Promise<JoinRaw> {

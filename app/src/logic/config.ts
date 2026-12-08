@@ -104,6 +104,13 @@ export const CONFIG = {
     actionTimeoutSeconds: 20,
     /** A phone shows "Reconnecting…" once it has been cut off (offline, or a heartbeat failed) for this long. */
     reconnectingAfterSeconds: 3,
+    /**
+     * The host screen dropped out of presence (tab closed, reloaded, or its connection died). After this long, phones
+     * show "Waiting for the host…": short enough to explain a stall, long enough to ride out a blip or End game.
+     */
+    hostAwaySeconds: 8,
+    /** After this long without the host screen, phones say it has closed and offer to join another game. */
+    hostGoneSeconds: 60,
     /** While cut off, a phone pings this often to notice as soon as the connection is back. */
     offlineProbeSeconds: 3,
     /**

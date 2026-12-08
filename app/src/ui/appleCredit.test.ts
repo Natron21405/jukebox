@@ -1,0 +1,31 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { appleCredit, appleMusicUrl, revealTop } from './hostScreens';
+import { mountHome } from './home';
+
+describe('Apple attribution and legal line', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('links each reveal to an Apple Music search for title and main artist', () => {
+    expect(appleMusicUrl('Made Up Song', ['Fake Band', 'Guest'])).toBe('https://music.apple.com/us/search?term=Made%20Up%20Song%20Fake%20Band');
+    const el = appleCredit('Made Up Song', ['Fake Band']);
+    expect(el.textContent).toContain('Preview courtesy of Apple Music');
+    const a = el.querySelector<HTMLAnchorElement>('a[data-action=apple-music]')!;
+    expect(a.getAttribute('target')).toBe('_blank');
+    expect(a.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('shows the credit on the reveal', () => {
+    const top = revealTop({ title: 'Made Up Song', artists: ['Fake Band'], featuredArtists: [], year: 1999 }, 'Round 1');
+    expect(top.querySelector('.apple-credit')).not.toBeNull();
+  });
+
+  it('puts the age note and not-affiliated line on the home page', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountHome(root);
+    const legal = root.querySelector('[data-legal]')!.textContent!;
+    expect(legal).toContain('13');
+    expect(legal).toContain('Not affiliated');
+  });
+});

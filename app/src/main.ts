@@ -1,3 +1,5 @@
+import '@fontsource/nunito/latin-500.css';
+import '@fontsource/nunito/latin-700.css';
 import './ui/style.css';
 import { browserKV, createSupabaseBackend } from './net';
 import { supabase } from './supabase';

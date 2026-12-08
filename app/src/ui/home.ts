@@ -18,6 +18,9 @@ export function mountHome(root: HTMLElement): HomeApp {
         h('a', { class: 'hbtn primary', href: HOST_HASH, 'data-action': 'go-host' }, icon('play', 30), 'Create a room')),
       card('Join a game', 'Someone else is hosting. Enter their room code and your name, then answer from this device.',
         h('a', { class: 'hbtn raised', href: JOIN_HASH, 'data-action': 'go-join' }, icon('enter', 30), 'Join a game'))),
-    h('p', { class: 'home-foot' }, 'Music plays from the host screen or from every phone · up to 20 players'))));
+    h('p', { class: 'home-foot' }, 'Music plays from the host screen or from every phone · up to 20 players'),
+    h('p', { class: 'home-legal', 'data-legal': '' },
+      'For players 13 and up. Song previews courtesy of Apple Music; all music belongs to its rights holders. ',
+      'Not affiliated with or endorsed by Apple, Jackbox Games or Hitster.'))));
   return { async stop() { /* nothing to clean up */ } };
 }

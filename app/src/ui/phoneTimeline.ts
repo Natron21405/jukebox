@@ -1,5 +1,5 @@
-import { CONFIG, isPaused, normalizeSettings, slotLabel, slotRange, timeLeftMs, yearRangeOf, type Card } from '../logic';
-import { TimelineGame, sendTimelineAnswer, timelinePhoneView, type TimelinePhoneView, type TimelineReveal } from '../game';
+import { CONFIG, isPaused, normalizeSettings, rightSlotLabel, slotLabel, slotRange, timeLeftMs, yearRangeOf, type Card } from '../logic';
+import { TimelineGame, finalShownOn, sendTimelineAnswer, timelinePhoneView, type TimelinePhoneView, type TimelineReveal } from '../game';
 import type { MyState, PublicRoomState } from '../net';
 import { h, show } from './dom';
 import { icon, yearResult } from './kit';
@@ -9,7 +9,7 @@ import {
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 import {
   changeAnswerFoot, closeWithin, countingScreen, gameOverScreen, hostReady, liveHead, lockedScreen, quietHead, roundTimer, roundsPlayed, syncTiming,
-  suddenNote, timesUpScreen, waitingScreen, watchScreen, type Ctx,
+  finaleNote, finaleScreen, suddenNote, timesUpScreen, waitingScreen, watchScreen, type Ctx,
 } from './phoneShared';
 import { cardRow, createTimelinePicker, defaultTitle, type TimelinePicker, type TitleOf } from './timelinePicker';
 import { createYearPicker, type YearPicker } from './yearPicker';
@@ -37,6 +37,10 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
   let draft: { roundId: string; slot: number | null; year: number | null; artist: string } | null = null;
   // The game just ended: the last round's result shows first, until "See final standings" is tapped.
   let finalSeen = '';
+  // Game over: how long this phone has waited for the host to show the final results (see finalReady).
+  let finalWaitFor = '';
+  let finalWaitOver = false;
+  let finalWaitTimer: ReturnType<typeof setTimeout> | undefined;
   let localLock: { roundId: string; slot: number | null; year: number | null; artist: string } | null = null;
   let lastYear: number | null = null;
   // Re-arms the answer screen's time-up cut-off after a pause or resume moved the end of the round.
@@ -94,7 +98,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     pub = s;
     if (s.room.mode !== 'timeline' || s.room.status === 'lobby') { lastKey = ''; drawn = ''; my = null; clearTimers(); return; }
     const me = s.players.find((p) => p.id === seat.playerId);
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${me?.timeline.length ?? ''}|${me?.artist_hits ?? ''}`; // artist hits change when the host overrides
+    const key = `${s.room.status}|${finalShownOn(s.room.settings)}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${me?.timeline.length ?? ''}|${me?.artist_hits ?? ''}`; // artist hits change when the host overrides
     if (key !== lastKey) { lastKey = key; void refresh(); }
     if (syncTiming(my?.round, s.round)) rearm?.(); // the host paused or resumed: the timer follows on its own
     paintProgress();
@@ -274,6 +278,8 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     const row = view.mine;
     const sudden = state.round?.kind === 'sudden_death';
     const played = reveal?.roundsPlayed ?? roundsPlayed(state.room.settings);
+    // Joined while this song was playing: they had no timeline yet, so this song was never theirs (not "time's up").
+    if (!sudden && view.timeline.length === 0) return waitingScreen(c);
     if (!row || (sudden ? row.year === null : row.slot === null && !row.typed.trim())) return timesUpScreen(c, played);
     const head = quietHead(c, sudden ? 'Tiebreaker result' : 'Round result', 'Everyone’s answers are on the host’s screen', true, played);
 
@@ -301,7 +307,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
       ? { kind: 'none' as const, word: 'No placement', line: 'Time ran out before you picked a spot' }
       : row.correct
         ? { kind: 'correct' as const, word: 'Correct', line: `You placed it ${lowerFirst(where!)}` }
-        : { kind: 'miss' as const, word: 'Miss', line: `You placed it ${lowerFirst(where!)}` };
+        : { kind: 'miss' as const, word: 'Miss', line: `You placed it ${lowerFirst(where!)}.${reveal ? ` It goes ${lowerFirst(rightSlotLabel(before, reveal.song.year))}.` : ''}` };
     const target = normalizeSettings(state.room.settings).targetCards;
     const toGo = target - view.timeline.length;
     const artistLine = row.typed.trim()
@@ -334,29 +340,47 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
   function finalFoot(state: MyState) {
     const id = state.round?.id;
     if (state.room.status !== 'over' || !id) return null;
+    if (!finalReady(state)) return finaleNote(); // the winner is the host's to reveal first
     return bigButton('See final standings', { 'data-action': 'final' }, 'primary', () => { finalSeen = id; draw(); });
+  }
+
+  /**
+   * May this phone show the final standings? Only once the host has put them up (settings.finalShown), or, if that never
+   * comes (the host screen closed), CONFIG.net.finalWaitSeconds after this phone saw the game end.
+   */
+  function finalReady(state: MyState) {
+    if (finalShownOn(state.room.settings)) return true;
+    const id = state.round?.id ?? '';
+    if (finalWaitFor !== id) {
+      finalWaitFor = id; finalWaitOver = false;
+      clearTimeout(finalWaitTimer);
+      finalWaitTimer = setTimeout(() => { finalWaitOver = true; drawn = ''; draw(); }, CONFIG.net.finalWaitSeconds * 1000);
+    }
+    return finalWaitOver;
   }
 
   // ------------------------------------------------------------------ choose and draw
   function draw() {
-    if (stopped || !my) return;
+    // Back in the lobby (or the room just went there): the lobby screen is phone.ts's, so a late read must not draw over it.
+    if (stopped || !my || my.room.mode !== 'timeline' || my.room.status === 'lobby' || pub?.room.status === 'lobby') return;
     const view = timelinePhoneView(my);
     const round = my.round;
     if (localLock && localLock.roundId !== round?.id) localLock = null;
 
     let stage: string = view.stage;
     const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && (view.input === 'year' ? view.mine.year !== null : view.mine.slot !== null || view.mine.typed.trim() !== '');
-    if (view.over) stage = finalResult ? 'result' : 'over';
+    if (view.over) stage = finalResult ? 'result' : finalReady(my) ? 'over' : 'finale';
     else if (localLock && round && localLock.roundId === round.id && stage === 'answer') stage = 'locked';
     if (stage === 'locked' && round?.status === 'closed') stage = 'counting';
-    const key = `${stage}|${view.over}|${round?.id ?? ''}|${view.timeline.length}|${view.artistHits}|${view.mine ? `${view.mine.correct}${view.mine.artistHit}` : ''}`;
+    const key = `${stage}|${view.over}|${view.over && finalReady(my)}|${round?.id ?? ''}|${view.timeline.length}|${view.artistHits}|${view.mine ? `${view.mine.correct}${view.mine.artistHit}` : ''}`;
     if (key === drawn) return;
     drawn = key;
     clearTimers();
 
     const c = ctx(my);
     let node: Node;
-    if (stage === 'over') node = gameOverScreen(c, deps.onLeave, phone.rounds ? () => phone.rounds!(my!.room.game_no) : null);
+    if (stage === 'finale') node = finaleScreen(c);
+    else if (stage === 'over') node = gameOverScreen(c, deps.onLeave, phone.rounds ? () => phone.rounds!(my!.room.game_no) : null);
     else if (stage === 'result') node = resultScreen(view, my);
     else if (stage === 'watching') node = watchScreen(c);
     else if (stage === 'counting') node = countingScreen(c);
@@ -374,7 +398,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     paintProgress();
   }
 
-  return { onPublic, refresh, stop() { stopped = true; clearTimeout(retryTimer); clearTimers(); } };
+  return { onPublic, refresh, stop() { stopped = true; clearTimeout(retryTimer); clearTimeout(finalWaitTimer); clearTimers(); } };
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

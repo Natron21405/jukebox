@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlacement, chooseSlot, correctSlots, describeSlots, groupStacks, keepSlot, slotLabel, slotRange, stackSlots, validSlot, type Card } from './index';
+import { rightSlotLabel, applyPlacement, chooseSlot, correctSlots, describeSlots, groupStacks, keepSlot, slotLabel, slotRange, stackSlots, validSlot, type Card } from './index';
 
 const tl = (...years: number[]): Card[] => years.map((year) => ({ year }));
 
@@ -89,3 +89,13 @@ describe('slotRange (host table)', () => {
   });
 });
 
+
+describe('rightSlotLabel (where a missed song belonged)', () => {
+  const tl: Card[] = [{ year: 1967 }, { year: 1979 }, { year: 1985 }];
+  it('names the gap, the ends, or the same-year card', () => {
+    expect(rightSlotLabel(tl, 1971)).toBe('Between 1967 and 1979');
+    expect(rightSlotLabel(tl, 1950)).toBe('Before 1967');
+    expect(rightSlotLabel(tl, 2001)).toBe('After 1985');
+    expect(rightSlotLabel(tl, 1979)).toBe('Next to 1979');
+  });
+});

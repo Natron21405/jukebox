@@ -710,3 +710,96 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .songs-stage .hint { text-align: left; font-size: 24px; color: var(--muted); }
 .songs-stage .lead { font-size: 28px; }
 .songs-stage .confirm-box .btn, .stage-alert .confirm-box .btn { font-size: 24px; min-height: 56px; }
+
+/* Host screens on a phone held upright: ask to turn it sideways (kit.ts rotateHint). Not scaled with the stage. */
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (max-width: 700px) {
+  .rotate-hint { display: flex; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; padding: 32px; background: var(--bg); color: var(--text); font-family: var(--font); }
+}
+.rotate-card { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 320px; text-align: center; }
+.rotate-icon { display: inline-flex; animation: rotate-turn 2.4s ease-in-out infinite; }
+@keyframes rotate-turn { 0%, 30% { transform: rotate(0deg); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+@media (prefers-reduced-motion: reduce) { .rotate-icon { animation: none; transform: rotate(-90deg); } }
+.rotate-title { font-size: 28px; font-weight: var(--w-bold); line-height: 1.2; }
+.rotate-note { font-size: 18px; color: var(--muted); line-height: 1.4; }
+.rotate-keep { margin-top: 12px; height: 48px; padding: 0 20px; border: 2px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 18px; font-weight: var(--w-bold); cursor: pointer; }
+
+/* Phone: "More below" pill pinned to the bottom of the scrolling middle (phoneKit.ts moreBelow). */
+.ph-more {
+  position: sticky; bottom: 8px; align-self: center; flex: none; margin-top: -40px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 999px;
+  background: var(--raised); color: var(--text); font: inherit; font-size: var(--p-tiny); font-weight: var(--w-bold);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); cursor: pointer;
+}
+.ph-more[hidden] { display: none; }
+
+/* Short phones (about 700px tall or less, e.g. 360 x 640): tighter spacing and smaller big numbers, so the artist box
+   and the first Timeline gaps fit above Lock in. */
+@media (max-height: 700px) {
+  :root { --p-year: 48px; --p-timer: 36px; --p-state: 22px; --p-title: 28px; --p-hero: 80px; }
+  .ph-head { padding-top: 10px; gap: 10px; }
+  .ph-state { min-height: 46px; }
+  .ph-word { line-height: 28px; }
+  .timer-box { height: 46px; padding: 0 12px; }
+  .timer-box .n { line-height: 46px; }
+  .timer-bar { height: 8px; }
+  .ph-center { padding: 12px 16px; gap: 12px; }
+  .ph-card { padding: 12px 14px; gap: 8px; }
+  .year-readout { line-height: 56px; }
+  .year-track { margin-top: 8px; margin-bottom: 0; }
+  .ph-foot { padding-top: 6px; }
+}
+
+/* Narrow phones (360px and under): smaller header text so the name, the round label and the state word all fit. */
+@media (max-width: 370px) {
+  .player-chip { font-size: 16px; padding: 0 10px; gap: 6px; max-width: 64%; }
+  .ph-label { font-size: 13px; letter-spacing: 1px; }
+  .ph-word { font-size: 21px; }
+  .ph-sub { font-size: var(--p-tiny); }
+}
+
+/* Setup screen: multi-select chips (Decades, Genres). Chosen = pink outline, plum fill and a tick badge on the corner
+   (the chosen Game/Sound card look); off = grey outline. The badge sits outside the text so a chip never changes width. */
+.chip-row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.opt-chip {
+  position: relative; height: 48px; padding: 0 14px; display: inline-flex; align-items: center;
+  border: 2px solid var(--line); border-radius: var(--r-control); background: transparent;
+  color: var(--muted); font: inherit; font-size: 24px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+.chip-mark {
+  position: absolute; top: -9px; right: -9px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 3px var(--bg);
+  display: none; place-items: center;
+}
+.opt-chip.on { background: var(--you); border-color: var(--accent); color: var(--text); }
+.opt-chip.on .chip-mark { display: grid; }
+.opt-chip:hover { border-color: var(--muted); color: var(--text); }
+.opt-chip.on:hover { border-color: var(--accent); }
+.opt-chip[aria-disabled="true"] { cursor: not-allowed; }
+.opt-chip:focus-visible, .seg-btn:focus-visible, .chip-all:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.setup-body .settings-bar.chips-bar { height: 56px; }
+.setting.chips .setting-label { width: 150px; flex: none; display: flex; flex-direction: column; line-height: 26px; }
+.setting-count { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.chip-all { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.chip-all:hover { text-decoration: underline; text-underline-offset: 4px; }
+.setup .setting[data-setting=popularity] .setting-label { width: 150px; }
+
+/* Setup screen: single choice (Songs, Late joiners) as one segmented track with one lit segment, no tick. */
+.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--inset); }
+.seg-btn {
+  height: 40px; padding: 0 18px; border: 2px solid transparent; border-radius: 10px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 24px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+.seg-btn:hover { color: var(--text); }
+.seg-btn.on { background: var(--you); border-color: var(--accent); color: var(--text); cursor: default; }
+.setup-body.roomy-less { gap: 16px; }
+/* Song settings page: the same chosen look on the big decade tiles. */
+.songs-stage .decade-btn { position: relative; }
+.songs-stage .decade-btn.on { background: var(--you); }
+.songs-stage .decade-btn.on .chip-mark { display: grid; box-shadow: 0 0 0 3px var(--surface-2); }
+.songs-stage .decade-btn:not(.on) .decade-name { color: var(--muted); }
+.songs-stage .decade-btn:hover { border-color: var(--muted); color: var(--text); }
+.songs-stage .decade-btn.on:hover { border-color: var(--accent); }
+.songs-stage .panel-head { display: flex; align-items: baseline; gap: 16px; }
+.songs-stage .panel-head .setting-count { font-size: 28px; color: var(--muted); }
+.songs-stage .panel-head .chip-all { font-size: 28px; }

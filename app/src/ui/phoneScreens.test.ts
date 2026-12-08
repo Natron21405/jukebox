@@ -9,7 +9,7 @@ const seat = { code: 'ABCD', roomId: 'r', playerId: 'p1', seatToken: 'tok', name
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const player = (id: string, name: string, score: number) => ({ id, room_id: 'r', name, connected: true, score, artist_hits: 0, timeline: [], joined_at: '' });
 const room = (status: 'playing' | 'over', roundsPlayed: number) =>
-  ({ id: 'r', code: 'ABCD', mode: 'closest_year' as const, status, game_no: 1, round_no: roundsPlayed, settings: { yearMin: 1960, yearMax: 2020, rounds: 5, roundsPlayed }, created_at: '', updated_at: '' });
+  ({ id: 'r', code: 'ABCD', mode: 'closest_year' as const, status, game_no: 1, round_no: roundsPlayed, settings: { yearMin: 1960, yearMax: 2020, rounds: 5, roundsPlayed } as Record<string, unknown>, created_at: '', updated_at: '' });
 const SONG = { id: 's1', title: 'Paper Lanterns', artists: ['Sparrowfield'], featuredArtists: [], year: 1991 };
 
 function revealed(row: Record<string, unknown> | null, status: 'playing' | 'over' = 'playing'): MyState {
@@ -54,14 +54,36 @@ describe('phone result screens (Closest Year)', () => {
     game.stop();
   });
 
-  it('the game ended on this round: its result first, then "See final standings" opens the game-over screen', async () => {
-    const { root, game } = mount(revealed({ year: 1991, distance: 0, yearPoints: 5, total: 5 }, 'over'));
+  it('the game ended on this round: its result first; the winner waits for the host, then "See final standings" opens the game-over screen', async () => {
+    const state = revealed({ year: 1991, distance: 0, yearPoints: 5, total: 5 }, 'over');
+    const { root, game } = mount(state);
     await wait(20);
     expect(root.querySelector('[data-stage=result]')).not.toBeNull();
+    // The host has not shown the final results yet: no button, no winner, a note instead.
+    expect(root.querySelector('[data-action=final]')).toBeNull();
+    expect(root.querySelector('[data-winner]')).toBeNull();
+    expect(root.textContent).toContain('The winner is coming up on the host’s screen');
+    // The host shows them: the button appears.
+    state.room.settings = { ...state.room.settings, finalShown: true };
+    game.onPublic({ room: state.room, round: state.round, players: [state.player, player('p2', 'Ben', 5)], locked: [] } as unknown as PublicRoomState);
+    await wait(20);
     root.querySelector<HTMLButtonElement>('[data-action=final]')!.click();
     expect(root.querySelector('[data-stage=over]')).not.toBeNull();
     expect(root.querySelector('[data-winner]')!.getAttribute('data-winner')).toBe('Ben');
     expect(root.textContent).toContain('3 behind Ben');
+    game.stop();
+  });
+
+  it('a player with no last answer sees "That’s the last song" until the host shows the winner, then the standings', async () => {
+    const state = revealed(null, 'over');
+    const { root, game } = mount(state);
+    await wait(20);
+    expect(root.querySelector('[data-stage=finale]')).not.toBeNull();
+    expect(root.querySelector('[data-winner]')).toBeNull();
+    state.room.settings = { ...state.room.settings, finalShown: true };
+    game.onPublic({ room: state.room, round: state.round, players: [state.player, player('p2', 'Ben', 5)], locked: [] } as unknown as PublicRoomState);
+    await wait(20);
+    expect(root.querySelector('[data-winner]')!.getAttribute('data-winner')).toBe('Ben');
     game.stop();
   });
 });

@@ -223,7 +223,7 @@ describe('Play Again, host and phones (UI level, fake network)', () => {
     // Change settings: a clean lobby with the setup screen open over it; Save goes back to the lobby.
     q(hostRoot, '[data-action=back-to-lobby]')!.click();
     await until(() => !!q(hostRoot, '[data-action=save-settings]'), 'setup screen');
-    await until(() => phones.every((p) => stage(p) === 'waiting'), 'phones wait in the lobby');
+    await until(() => phones.every((p) => stage(p) === 'lobby'), 'phones wait in the lobby'); // the real lobby screen, not "Get ready"
     q(hostRoot, '[aria-label="Less: Rounds"]')!.click();
     expect(q(hostRoot, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(rounds - 1));
     q(hostRoot, '[data-action=save-settings]')!.click();
@@ -251,7 +251,7 @@ describe('Play Again, host and phones (UI level, fake network)', () => {
 
     q(hostRoot, '[data-action=back-to-lobby]')!.click();
     await until(() => !!q(hostRoot, '[data-action=save-settings]'), 'setup screen');
-    await until(() => phones.every((p) => stage(p) === 'waiting'), 'phones wait in the lobby');
+    await until(() => phones.every((p) => stage(p) === 'lobby'), 'phones wait in the lobby'); // the real lobby screen, not "Get ready"
     q(hostRoot, '[aria-label="More: Cards to win"]')!.click();
     q(hostRoot, '[data-action=save-settings]')!.click();
     await until(() => !!q(hostRoot, '[data-action=start]'), 'lobby');

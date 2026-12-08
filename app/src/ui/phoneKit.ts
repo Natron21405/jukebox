@@ -22,10 +22,35 @@ export interface PhoneScreenParts {
 
 /** The phone frame: 100dvh, fluid up to about 480px, header / scrolling middle / pinned bottom bar. */
 export function phoneScreen(stage: string, p: PhoneScreenParts): HTMLElement {
+  const center = h('div', { class: 'ph-center' }, ...(p.body ?? []));
+  const body = h('div', { class: 'ph-body' }, center);
+  moreBelow(body, center);
   return h('main', { class: `screen phone ph${p.cls ? ` ${p.cls}` : ''}`, 'data-stage': stage, ...(p.attrs ?? {}) },
     p.head ? h('header', { class: 'ph-head' }, ...p.head) : null,
-    h('div', { class: 'ph-body' }, h('div', { class: 'ph-center' }, ...(p.body ?? []))),
+    body,
     p.foot ? h('footer', { class: 'ph-foot' }, ...(Array.isArray(p.foot) ? p.foot : [p.foot])) : null);
+}
+
+/**
+ * A small "More below" pill pinned to the bottom of a phone screen's scrolling middle, shown only while part of it is
+ * out of sight below (short phones: the artist box, Timeline gaps, the game-over list). Tapping it scrolls down.
+ */
+function moreBelow(body: HTMLElement, content: HTMLElement) {
+  const hint = h('button', { class: 'ph-more', type: 'button', 'data-more-below': '', tabindex: '-1', 'aria-hidden': 'true' }, icon('chevronDown', 18), 'More below');
+  hint.hidden = true;
+  hint.addEventListener('click', () => body.scrollBy({ top: Math.max(120, body.clientHeight * 0.6), behavior: 'smooth' }));
+  body.append(hint);
+  let ro: ResizeObserver | null = null;
+  const paint = () => {
+    if (!body.isConnected) { ro?.disconnect(); return; } // the screen was replaced (removing it fires one last resize)
+    hint.hidden = body.scrollHeight - body.scrollTop - body.clientHeight <= 32; // a sliver of padding or a hint line is not worth a pill
+  };
+  body.addEventListener('scroll', paint, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(paint);
+    ro.observe(body); ro.observe(content);
+  }
+  requestAnimationFrame(paint);
 }
 
 /** "Priya · 27 pts": pink dot, name, muted stat. Never wraps; a long name is cut with an ellipsis. */

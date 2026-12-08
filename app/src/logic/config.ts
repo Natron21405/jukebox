@@ -105,6 +105,11 @@ export const CONFIG = {
     reconnectingAfterSeconds: 3,
     /** While cut off, a phone pings this often to notice as soon as the connection is back. */
     offlineProbeSeconds: 3,
+    /**
+     * Game over: phones keep the winner back until the host shows the final results (settings.finalShown). If that never
+     * arrives (the host screen closed), phones show the standings anyway after this long.
+     */
+    finalWaitSeconds: 120,
   },
 
   matcher: {

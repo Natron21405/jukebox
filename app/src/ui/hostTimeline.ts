@@ -256,13 +256,13 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   }
 
   /** The artist cell (Timeline: no points, it is the tiebreak): pass / no pass, and the host's one override control. */
-  function artistCell(row: TimelineRevealRow | undefined, sudden: boolean, compact: boolean) {
+  function artistCell(row: TimelineRevealRow | undefined, sudden: boolean) {
     if (sudden) return h('span', { class: 'c-artist tl', 'data-mark': 'artist', 'data-ok': 'none' }, h('span', { class: 'typed none' }, '—'));
     if (!row || row.typed === '') {
       return h('span', { class: 'c-artist tl', 'data-mark': 'artist', 'data-ok': 'none', 'data-artist-hit': 'false' }, h('span', { class: 'typed none' }, 'No artist'));
     }
     return artistGuess({
-      playerId: row.playerId, typed: row.typed, hit: row.artistHit, override: row.override, compact, tl: true, set: override,
+      playerId: row.playerId, typed: row.typed, hit: row.artistHit, override: row.override, tl: true, set: override,
       attrs: { 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
     });
   }
@@ -302,7 +302,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
         },
         rank: b.rank, name: b.name,
         guess: [placed, result],
-        artist: artistCell(r, sudden, tier === 'c'),
+        artist: artistCell(r, sudden),
         total: h('span', { class: 'c-cards' },
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { class: r?.correct ? 'gained' : '', style: `width:${pct}%` })),
           h('span', { class: 'c-num', 'data-lb-hits': String(b.hits), title: `${plural(b.hits, 'artist')} named` }, `${b.total}/${goal}`)),
@@ -316,7 +316,6 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
       code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
       stageClass: 'reveal-tl', top: revealTop(rv.song, roundLabel, tier), entries, tier, label, busy,
       cols: ['#', 'Player', sudden ? 'Year guess' : 'Placed it', 'Artist', 'Cards'],
-      hint: tier === 'c' && !sudden && rv.rows.some((r) => r.typed !== ''),
       attrs: { 'data-placed-count': String(gained) },
       onNext: () => {
         if (o.status === 'winner') void finish();

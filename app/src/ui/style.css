@@ -1051,43 +1051,45 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .stage-compact .host-menu { top: 112px; width: 460px; }
 .stage-compact .menu-item { height: 72px; font-size: 32px; }
 
-/* ------------------------------------------------------------------ Reveal: song card + a board that fits */
+/* ------------------------------------------------------------------ Reveal: song card + leaderboard */
 .reveal .rv-song { flex: none; height: auto; display: flex; align-items: center; gap: 56px; padding: 24px 40px; border-radius: var(--r-panel); background: var(--surface-2); }
-.reveal.tier-c .rv-song { padding: 0; background: transparent; gap: 48px; }
 .reveal .reveal-year-col { width: auto; }
 .reveal .reveal-year { line-height: 1; }
 .reveal.tier-a .reveal-year { font-size: 132px; }
-.reveal.tier-b .reveal-year { font-size: 112px; }
-.reveal.tier-c .reveal-year { font-size: 100px; }
+.reveal.tier-b .reveal-year { font-size: 104px; }
 .reveal .reveal-song { padding-bottom: 0; gap: 6px; }
 .reveal .reveal-title, .reveal .reveal-artist {
   white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere;
 }
 .reveal.tier-a .reveal-title { font-size: 84px; }
 .reveal.tier-b .reveal-title { font-size: 64px; }
-.reveal.tier-c .reveal-title { font-size: 52px; }
 .reveal.tier-a .reveal-artist { font-size: 44px; }
 .reveal.tier-b .reveal-artist { font-size: 36px; }
-.reveal.tier-c .reveal-artist { font-size: 32px; }
 .reveal .reveal-artist .feat { font-weight: 500; }
-.reveal .rv-board { position: relative; inset: auto; flex: 1; min-height: 0; margin-top: 16px; padding-bottom: 0; overflow-y: auto; }
+.reveal .rv-board { position: relative; inset: auto; flex: 1; min-height: 0; margin-top: 16px; padding-bottom: 0; display: flex; flex-direction: column; }
 .reveal .rv-foot { margin-top: 12px; height: 64px; display: flex; align-items: center; gap: 24px; }
 .reveal .rv-foot .corner-code { position: static; }
-.reveal .foot-hint { display: flex; align-items: center; gap: 8px; font-size: 22px; color: var(--muted); }
-.reveal .foot-hint .ic-correct { color: var(--correct); }
-.reveal .foot-hint .ic-miss { color: var(--miss); }
 
-/* Rows (tiers B and C): a grid per row, rows stretch to fill the height up to a max, then the board centres. */
-.reveal .rows, .reveal .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
-.reveal .rows .lb-head, .reveal .col .lb-head, .reveal .rows .lb-row, .reveal .col .lb-row {
-  display: grid; grid-template-columns: var(--cols); gap: 16px; align-items: center; margin: 0; padding: 0 20px;
-}
-.reveal .lb-head { flex: none; height: 32px; }
+/* Leaderboard (4 or more players): the same tall rows at any count; past five the list scrolls. */
+.reveal .lb-head, .reveal .rows .lb-row { display: grid; grid-template-columns: var(--cols); gap: 16px; align-items: center; margin: 0; padding: 0 24px; }
+.reveal .lb-head { flex: none; height: 36px; font-size: 24px; }
 .reveal .lb-head span:nth-last-child(-n+2) { text-align: right; }
 .reveal.reveal-tl .lb-head span:nth-last-child(2) { text-align: left; }
-.reveal .rows .lb-row, .reveal .col .lb-row { flex: 1 1 0; height: auto; background: transparent; }
-.reveal .rows .lb-row:nth-child(even), .reveal .col .lb-row:nth-child(even) { background: var(--surface-2); }
-.reveal .rows .lb-row.top, .reveal .col .lb-row.top { background: var(--you); }
+.reveal .rv-scroll { position: relative; flex: 1; min-height: 0; }
+.reveal .rows { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--row-gap); padding-bottom: 8px; overflow-y: auto; }
+.reveal .rows .lb-row {
+  flex: none; height: var(--row-h); border-radius: 16px; background: var(--surface-2); font-size: 28px;
+}
+.reveal .rows .lb-row.top { background: var(--you); }
+.reveal.tier-b .c-name, .reveal.tier-b .c-guess, .reveal.tier-b .c-placed, .reveal.tier-b .c-num { font-size: 32px; line-height: 40px; }
+.reveal.tier-b.reveal-cy { --cols: 48px 210px 340px minmax(0, 1fr) 96px 96px; }
+.reveal.tier-b.reveal-tl { --cols: 48px 210px 370px minmax(0, 1fr) 250px; }
+.reveal .rv-scroll .lb-fade { height: 64px; }
+.reveal .rv-more {
+  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px 0 12px;
+  border-radius: 18px; background: var(--raised); color: var(--muted); font-size: 22px; font-weight: 700; pointer-events: none; white-space: nowrap;
+}
+.reveal .rv-more .ic { color: var(--accent); }
 .reveal .c-name { width: auto; min-width: 0; }
 .reveal .c-guesscell { display: flex; align-items: center; gap: 16px; min-width: 0; white-space: nowrap; }
 .reveal .c-guess, .reveal .c-placed, .reveal .c-result, .reveal .c-tlresult { width: auto; }
@@ -1095,21 +1097,6 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .reveal .c-artist { width: auto; min-width: 0; overflow: hidden; }
 .reveal .c-num { width: auto; }
 .reveal .c-cards { width: auto; }
-.reveal.tier-b .rows .lb-row { min-height: 40px; max-height: 80px; font-size: 28px; }
-.reveal.tier-b .c-name, .reveal.tier-b .c-guess, .reveal.tier-b .c-placed, .reveal.tier-b .c-num { font-size: 32px; line-height: 40px; }
-.reveal.tier-b.reveal-cy { --cols: 48px 210px 340px minmax(0, 1fr) 96px 96px; }
-.reveal.tier-b.reveal-tl { --cols: 48px 210px 370px minmax(0, 1fr) 250px; }
-.reveal.tier-c .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
-.reveal.tier-c .col .lb-head, .reveal.tier-c .col .lb-row { gap: 10px; padding: 0 12px; }
-.reveal.tier-c .col .lb-head { font-size: 22px; height: 26px; }
-.reveal.tier-c .col .lb-row { min-height: 38px; max-height: 64px; font-size: 22px; }
-.reveal.tier-c .c-name { font-size: 24px; }
-.reveal.tier-c .c-guess, .reveal.tier-c .c-placed, .reveal.tier-c .c-num { font-size: 24px; line-height: 30px; }
-.reveal.tier-c .c-guesscell { gap: 8px; }
-.reveal.tier-c .result-word, .reveal.tier-c .c-result .off { display: none; }
-.reveal.tier-c .c-cards .bar { display: none; }
-.reveal.tier-c.reveal-cy { --cols: 34px 128px 112px minmax(0, 1fr) 56px 56px; }
-.reveal.tier-c.reveal-tl { --cols: 34px 128px 190px minmax(0, 1fr) 76px; }
 
 /* Cards (tier A): one big card per player. */
 .reveal .cards { display: flex; flex-direction: row; justify-content: center; align-items: stretch; gap: 32px; }
@@ -1147,20 +1134,13 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .judge-one.quiet { border-color: var(--line); color: var(--muted); font-weight: 500; }
 .judge-one.quiet:hover { color: var(--text); }
 .judge-one.mine { border-color: var(--accent); color: var(--accent); }
-.vbtn {
-  flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: var(--r-chip);
-  background: transparent; cursor: pointer; position: relative; padding: 0;
-}
-.vbtn:hover { border-color: var(--muted); }
-.vbtn.mine { border-color: var(--accent); }
-.vbtn.mine::after, .reveal .c-artist .mark.mine::after {
+.reveal .c-artist .mark.mine::after {
   content: ''; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
 }
-.judge-one:focus-visible, .vbtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.judge-one:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-.reveal.tier-b .rv-song { padding: 18px 36px; }
-.reveal .rows .judge-one, .reveal .col .judge-one { height: 36px; }
-.reveal.tier-c .vbtn { width: 34px; height: 34px; }
+.reveal.tier-b .rv-song { padding: 16px 36px; }
+.reveal .rows .judge-one { height: 40px; }
 /* Tier A cards on a short board (a very long title on a small screen): tighter cards instead of a scroll. */
 .reveal .cards.tight .pcard { padding: 14px 24px; gap: 4px; }
 .reveal .cards.tight .pc-name { font-size: 32px; line-height: 38px; }
@@ -1168,3 +1148,6 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .reveal .cards.tight .c-guess, .reveal .cards.tight .c-placed, .reveal .cards.tight .pc-val, .reveal .cards.tight .c-artist { font-size: 26px; line-height: 32px; }
 .reveal .cards.tight .c-round { font-size: 40px; line-height: 44px; }
 .reveal .cards.tight .c-total { font-size: 32px; }
+.lobby-tools { flex: none; display: flex; align-items: center; gap: 16px; }
+.menu-btn.quiet { border-color: transparent; color: var(--muted); }
+.menu-btn.quiet:hover { color: var(--text); border-color: var(--line); }

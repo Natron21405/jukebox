@@ -443,7 +443,6 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       class: 'menu-item', role: 'menuitem', type: 'button', 'data-action': action, onclick: () => { close(); fn(); },
     }, icon(ic, 28), label);
     return h('div', { class: 'host-menu', role: 'menu', 'aria-label': 'Host menu', 'data-host-menu': '' },
-      item('change-settings', 'sliders', 'Change settings', changeSettings),
       item('open-songs', 'note', 'Song settings', openSongs),
       hasPlayers && item('kick-mode', 'kick', 'Remove a player', () => { kickMode = true; kickArmed = null; render(); }),
       h('hr', {}),
@@ -465,10 +464,14 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           h('span', { class: 'tag' }, 'JUKEBOX'), h('span', {}, '·'),
           h('span', { class: 'mode', 'data-mode-name': mode }, MODE_LABELS[mode]),
           lobbyFacts(mode, s.room.settings)),
-        h('button', {
+        h('div', { class: 'lobby-tools' },
+          // Last-second changes (a decade, the timer...): everyone stays in the room with their seat.
+          h('button', { class: 'menu-btn quiet', type: 'button', 'data-action': 'change-settings', onclick: () => { menuOpen = false; changeSettings(); } },
+            icon('sliders', 28), 'Change settings'),
+          h('button', {
           class: 'menu-btn', type: 'button', 'data-action': 'host-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen),
           onclick: () => { menuOpen = !menuOpen; render(); if (menuOpen) root.querySelector<HTMLElement>('.host-menu .menu-item')?.focus(); },
-        }, icon('menu', 28), 'Host menu')),
+        }, icon('menu', 28), 'Host menu'))),
       h('div', { class: 'lobby-main' },
         h('div', { class: 'lobby-hero' },
           h('div', { class: 'join' },

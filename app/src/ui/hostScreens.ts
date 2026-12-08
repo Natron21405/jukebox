@@ -191,9 +191,16 @@ export function tableHead(cols: Array<[string, number | 'flex', boolean?]>): HTM
   }, label)));
 }
 
-/** How the reveal lays out its players: A = a big card each (1-3), B = one roomy table (4-8), C = two columns (9-20). */
-export type RevealTier = 'a' | 'b' | 'c';
-export const revealTier = (n: number): RevealTier => (n <= 3 ? 'a' : n <= 8 ? 'b' : 'c');
+/**
+ * How the reveal lays out its players: A = a big card each (1-3 players), B = a leaderboard of tall rows (4 or more).
+ * B rows are the same size at any player count: 5 fit, and from 6 players the list scrolls.
+ */
+export type RevealTier = 'a' | 'b';
+export const revealTier = (n: number): RevealTier => (n <= 3 ? 'a' : 'b');
+/** Leaderboard row height and gap on the reveal (canvas px), and how many rows show before it scrolls. */
+const ROW_H = 72;
+const ROW_GAP = 10;
+const ROWS_SHOWN = 5;
 
 /** Top of both reveal screens: the song card. Year over the dial, then the round label, title and artist (never cut short). */
 export function revealTop(song: { title: string; artists: string[]; featuredArtists: string[]; year: number }, label: string, tier: RevealTier = 'b'): HTMLElement {
@@ -202,7 +209,7 @@ export function revealTop(song: { title: string; artists: string[]; featuredArti
   return h('div', { class: `reveal-top rv-song tier-${tier}` },
     h('div', { class: 'reveal-year-col' },
       h('div', { class: 'reveal-year', 'data-answer-year': String(song.year), 'aria-label': `Released in ${song.year}` }, String(song.year)),
-      yearDial(song.year, tier === 'a' ? 520 : tier === 'b' ? 440 : 380)),
+      yearDial(song.year, tier === 'a' ? 520 : 440)),
     h('div', { class: 'reveal-song' },
       h('div', { class: 'label' }, label),
       h('div', { class: 'reveal-title', 'data-answer-song': '' }, song.title),
@@ -214,7 +221,7 @@ export function revealTop(song: { title: string; artists: string[]; featuredArti
 
 /** Title sizes per tier: [title max, title floor, artist max, artist floor, song card height cap]. */
 const FIT: Record<RevealTier, [number, number, number, number, number]> = {
-  a: [84, 40, 44, 26, 330], b: [64, 34, 36, 24, 260], c: [52, 30, 32, 24, 200],
+  a: [84, 40, 44, 26, 330], b: [64, 34, 36, 24, 260],
 };
 
 /**
@@ -227,7 +234,7 @@ export function fitRevealTitle(stage: HTMLElement) {
   const title = card?.querySelector<HTMLElement>('.reveal-title');
   const artist = card?.querySelector<HTMLElement>('.reveal-artist');
   if (!card || !title || !artist || card.offsetHeight === 0) return; // not laid out (tests)
-  const tier = (/tier-([abc])/.exec(card.className)?.[1] ?? 'b') as RevealTier;
+  const tier = (/tier-([ab])/.exec(card.className)?.[1] ?? 'b') as RevealTier;
   const [tMax, tMin, aMax, aMin, cap0] = FIT[tier];
   // The board needs its minimum height (cards at their natural height, or every row at its smallest), so the song
   // card gets only what is left, up to its cap.
@@ -238,9 +245,9 @@ export function fitRevealTitle(stage: HTMLElement) {
   let boardMin = 0;
   if (board && tier === 'a') boardMin = Math.max(0, ...[...board.querySelectorAll<HTMLElement>('.pcard')].map((c) => c.scrollHeight));
   else if (board) {
-    const col = board.querySelector<HTMLElement>('.col') ?? board;
-    const rows = col.querySelectorAll('.lb-row').length;
-    boardMin = (tier === 'c' ? 26 : 32) + rows * (tier === 'c' ? 38 : 40) + rows * 4;
+    // Room for the head and up to five rows; more than that scrolls.
+    const rows = Math.min(ROWS_SHOWN, board.querySelectorAll('.lb-row').length);
+    boardMin = 36 + rows * ROW_H + (rows - 1) * ROW_GAP;
   }
   const cap = Math.min(cap0, inner - (foot ? foot.offsetHeight + 12 : 76) - 16 - boardMin);
   const lines = (el: HTMLElement, size: number) => Math.round(el.offsetHeight / (size * 1.1));
@@ -289,23 +296,28 @@ export function revealView(o: {
   cols: string[];
   label: string; busy: boolean; onNext: () => void;
   code: string; attrs?: Record<string, string>;
-  /** Shown in the foot when the verdict icons are the override buttons (tier C). */
-  hint?: boolean;
   /** Auto-advance countdown (autoNext.ts), beside the main button. */
   auto?: Child;
 }, ...extra: Child[]): HTMLElement {
-  const head = () => h('div', { class: 'lb-head', role: 'row' }, ...o.cols.map((c) => h('span', { role: 'columnheader' }, c)));
+  const head = h('div', { class: 'lb-head', role: 'row' }, ...o.cols.map((c) => h('span', { role: 'columnheader' }, c)));
   const attrs = { role: 'table', 'aria-label': 'Round results and leaderboard', 'data-leaderboard': String(o.entries.length) };
   let board: HTMLElement;
   if (o.tier === 'a') {
     board = h('div', { class: 'rv-board lb cards', ...attrs }, ...o.entries.map((e) => revealCard(e, { guess: o.cols[2], artist: o.cols[3] })));
-  } else if (o.tier === 'b') {
-    board = h('div', { class: 'rv-board lb rows', ...attrs }, head(), ...o.entries.map(revealRow));
   } else {
-    const half = Math.ceil(o.entries.length / 2);
-    board = h('div', { class: 'rv-board lb cols', ...attrs },
-      h('div', { class: 'col' }, head(), ...o.entries.slice(0, half).map(revealRow)),
-      h('div', { class: 'col' }, head(), ...o.entries.slice(half).map(revealRow)));
+    // A leaderboard of tall rows under a fixed head; past five rows it scrolls, with a small "more below" hint.
+    const list = h('div', { class: 'lb rows', ...attrs, style: `--row-h:${ROW_H}px;--row-gap:${ROW_GAP}px` }, ...o.entries.map(revealRow));
+    const more = h('div', { class: 'rv-more', 'aria-hidden': 'true', hidden: true });
+    const fade = h('div', { class: 'lb-fade', 'aria-hidden': 'true', hidden: true });
+    const update = () => {
+      const view = list.scrollTop + list.clientHeight;
+      const below = list.clientHeight > 0 ? [...list.children].filter((r) => (r as HTMLElement).offsetTop + (r as HTMLElement).offsetHeight / 2 > view).length : 0;
+      more.hidden = below === 0; fade.hidden = below === 0;
+      more.replaceChildren(...(below > 0 ? [icon('chevronDown', 22), `${below} more · scroll`] : []));
+    };
+    list.addEventListener('scroll', update, { passive: true });
+    if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(update);
+    board = h('div', { class: 'rv-board' }, head, h('div', { class: 'rv-scroll' }, list, fade, more));
   }
   const btn = h('button', { class: 'hbtn primary', 'data-action': 'next', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: o.onNext },
     o.label, icon('arrowRight', 26));
@@ -315,7 +327,6 @@ export function revealView(o: {
     board,
     h('div', { class: 'stage-foot rv-foot' },
       h('div', { class: 'corner-code' }, roomTag(o.code)),
-      o.hint && h('span', { class: 'foot-hint' }, icon('correct', 22), icon('miss', 22), 'Click a mark to overrule the artist check'),
       h('div', { class: 'right' }, o.auto, h('span', { class: 'kbd', 'aria-hidden': 'true' }, 'Space'), btn)),
     ...extra);
   if (typeof requestAnimationFrame !== 'undefined') {
@@ -328,33 +339,23 @@ export function revealView(o: {
 
 /**
  * The artist guess on a reveal row, with the host's override: only the action that would change the verdict shows
- * (Count it on a miss, a quieter Reject on a hit, Undo your call once the host has overruled). In tier C there is no
- * room for words, so the verdict mark itself is the button.
+ * (Count it on a miss, a quieter Reject on a hit, Undo your call once the host has overruled).
  */
 export function artistGuess(o: {
-  playerId: string; typed: string; hit: boolean; override: boolean | null; plus?: string; compact: boolean; tl?: boolean;
+  playerId: string; typed: string; hit: boolean; override: boolean | null; plus?: string; tl?: boolean;
   attrs: Record<string, string>; set: (playerId: string, v: boolean | null) => unknown;
 }): HTMLElement {
   const next: boolean | null = o.override !== null ? null : !o.hit;
-  const value = next === null ? 'auto' : String(next);
-  const mark = icon(o.hit ? 'correct' : 'miss', 24, o.hit ? 'r-correct' : 'r-miss');
   const mine = o.override !== null;
-  const action = next === null ? 'Undo your call' : next ? 'Count it' : 'Reject';
-  const control = o.compact
-    ? h('button', {
-      class: `vbtn${mine ? ' mine' : ''}`, type: 'button', 'data-override': value,
-      'aria-label': `Artist ${o.hit ? 'counted' : 'not counted'}. ${action}`, title: action, onclick: () => void o.set(o.playerId, next),
-    }, mark)
-    : null;
   return h('span', { class: `c-artist${o.tl ? ' tl' : ''}`, ...o.attrs },
-    control ?? h('span', { class: `mark${mine ? ' mine' : ''}` }, mark),
+    h('span', { class: `mark${mine ? ' mine' : ''}` }, icon(o.hit ? 'correct' : 'miss', 24, o.hit ? 'r-correct' : 'r-miss')),
     h('span', { class: 'typed', title: o.typed }, `“${o.typed}”`),
-    o.hit && o.plus && !o.compact && h('span', { class: 'plus' }, o.plus),
-    !o.compact && h('button', {
-      class: `judge-one${next === null ? ' mine' : next ? '' : ' quiet'}`, type: 'button', 'data-override': value,
+    o.hit && o.plus && h('span', { class: 'plus' }, o.plus),
+    h('button', {
+      class: `judge-one${next === null ? ' mine' : next ? '' : ' quiet'}`, type: 'button', 'data-override': next === null ? 'auto' : String(next),
       title: next === null ? 'You overruled the spelling check. Undo hands it back.' : null,
       onclick: () => void o.set(o.playerId, next),
-    }, action));
+    }, next === null ? 'Undo your call' : next ? 'Count it' : 'Reject'));
 }
 
 /** Sudden death: the tied players as big cards with "vs", the rule in one line, and the button. */

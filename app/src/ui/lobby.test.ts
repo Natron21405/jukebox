@@ -226,16 +226,15 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
     expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe('30 s');
     expect(q(root, '[aria-label^="More"]')).toBeNull(); // read-only in the lobby
-    // The lobby's top line holds only the length and the timer; the rest is under Host menu > Change settings.
+    // The lobby's top line holds only the length and the timer; Change settings sits beside the Host menu.
     expect(q(root, '[data-setting=decades]')).toBeNull();
-    expect(q(root, '[data-action=change-settings]')).toBeNull();
+    expect(q(root, '[data-action=change-settings]')).not.toBeNull();
 
     // Change settings: the same screen, filled in; Save updates the same room (players keep their seats).
     const code = roomCode(root);
     const ann = await startPhone(backend, memoryKV(), code);
     await submitJoin(ann.root, code, 'Ann');
     await tick();
-    q(root, '[data-action=host-menu]')!.click();
     q(root, '[data-action=change-settings]')!.click();
     expect(q(root, '[data-stage=setup]')).not.toBeNull();
     expect(q(root, '[data-mode=timeline]')!.getAttribute('aria-pressed')).toBe('true');
@@ -256,14 +255,12 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, '[data-mode-name]')!.textContent).toBe('Closest Year');
     expect(names(root)).toEqual(['Ann']);
     // The saved choices come back on Change settings.
-    q(root, '[data-action=host-menu]')!.click();
     q(root, '[data-action=change-settings]')!.click();
     expect(q(root, '[data-audio=host]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(root, '[data-summary]')!.textContent).toBe('60s–20s · 30 s to answer · Next song after 5 s · No late joiners');
     q(root, '[data-action=cancel-settings]')!.click();
     await tick();
     // Cancel leaves everything as it was.
-    q(root, '[data-action=host-menu]')!.click();
     q(root, '[data-action=change-settings]')!.click();
     q(root, '[data-mode=timeline]')!.click();
     q(root, '[data-action=cancel-settings]')!.click();
@@ -349,7 +346,6 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     q(root, '[data-action=create]')!.click();
     await tick(30);
     // The room keeps them: Change settings shows them again.
-    q(root, '[data-action=host-menu]')!.click();
     q(root, '[data-action=change-settings]')!.click();
     expect(q(root, '[data-summary]')!.textContent).toContain('Hits · All decades · Rock ·');
   });

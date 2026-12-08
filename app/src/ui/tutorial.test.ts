@@ -32,7 +32,7 @@ describe('How to play content', () => {
   it('follows the room settings (rounds, cards to win, where the sound plays)', () => {
     const cy = guideSteps('closest_year', guideContext({ rounds: 8, roundSeconds: 30, audio: 'phones' })).flatMap((s) => s.text).join(' ');
     expect(cy).toContain('After 8 songs');
-    expect(cy).toContain('30 seconds');
+    expect(cy).not.toContain('seconds'); // the time depends on the game, so the steps don't name it
     expect(cy).toContain('from your phone');
     const tl = guideSteps('timeline', guideContext({ targetCards: 6 })).flatMap((s) => s.text).join(' ');
     expect(tl).toContain(`First to 6 cards wins`);

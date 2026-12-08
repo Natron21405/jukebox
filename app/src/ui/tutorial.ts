@@ -139,7 +139,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
     return [
       {
         title: 'Guess the year', onRules: true, short: 'Tap a decade on your phone, then fine-tune the year.', art: yearArt,
-        text: [`A song plays ${sound}. On your phone, tap a decade (it jumps to the middle), then fine-tune with −1 and +1. You have ${ctx.roundSeconds} seconds.`, 'The answer and scores show on the host’s screen after each song.'],
+        text: [`A song plays ${sound}. On your phone, tap a decade (it jumps to the middle), then fine-tune with −1 and +1.`, 'The answer and scores show on the host’s screen after each song.'],
       },
       {
         title: 'Closer scores more', onRules: true, short: 'Exact year scores 5. A few years off still scores.', art: pointsArt,
@@ -147,15 +147,15 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       },
       {
         title: 'Name the artist', onRules: true, short: `Type who sings it for +${CONFIG.artistBonus}. Close spelling is fine.`, art: () => artistArt(`+${CONFIG.artistBonus} pts`),
-        text: [`Type who sings it for ${CONFIG.artistBonus} more points. Close spelling is fine. No idea? Leave it blank.`],
+        text: [`Type who sings it for ${CONFIG.artistBonus} more points. Close spelling is fine. No idea? Guess, or leave it blank.`],
       },
       {
         title: 'Lock in', art: lockArt,
-        text: ['Press Lock in when you’re happy. You can change your answer until time runs out.', 'Your year stays on your phone for the next song, so move it each time.'],
+        text: ['Press Lock in when you’re happy. You can change your answer until time runs out.'],
       },
       {
-        title: 'Most points wins', onRules: true, short: `After ${ctx.rounds} songs. A tie for 1st plays one more song.`, art: () => winArt([`${ctx.rounds} songs`, 'Tie for 1st? One more song: closest year wins.']),
-        text: [`After ${ctx.rounds} songs, the most points wins. A tie for 1st plays one more song.`],
+        title: 'Most points wins', onRules: true, short: `After ${ctx.rounds} songs. A tie for 1st goes to sudden death.`, art: () => winArt([`${ctx.rounds} songs`, 'Tie for 1st? Sudden death: closest year wins.']),
+        text: [`After ${ctx.rounds} songs, the most points wins. A tie for 1st goes to sudden death.`],
       },
     ];
   }
@@ -180,7 +180,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       },
       {
         title: `First to ${ctx.targetCards} wins`, onRules: true, short: `Your 2 start cards count, so ${need} right answers wins.`, art: () => winArt([`${ctx.targetCards} cards`, `Your 2 start cards count, so ${need} right answers wins.`]),
-        text: [`First to ${ctx.targetCards} cards wins. Your 2 start cards count, so you need ${need} right.`, 'Still tied after artists? One more song: the tied players type a year, and the closest wins.'],
+        text: [`First to ${ctx.targetCards} cards wins. Your 2 start cards count, so you need ${need} right.`, 'Still tied after artists? Sudden death: one more song, the tied players type a year, and the closest wins.'],
       },
     ];
   }

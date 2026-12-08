@@ -462,13 +462,13 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .pempty { border: 2px dashed var(--line); border-radius: var(--r-control); padding: 24px; color: var(--muted); font-size: var(--h-caption); text-align: center; }
 
 /* ---------- Home ---------- */
-.home-stage { justify-content: center; gap: 56px; }
+.home-stage { justify-content: center; gap: 32px; }
 .logo-mark { flex: none; display: block; }
-.home-brand { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.home-title { font-size: 96px; line-height: 100px; font-weight: 700; margin: 0; }
+.home-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.home-title { font-size: 84px; line-height: 88px; font-weight: 700; margin: 0; }
 .home-tag { font-size: 28px; color: var(--muted); }
 .home-cards { display: flex; justify-content: center; gap: 32px; }
-.home-card { width: 520px; min-height: 300px; border-radius: var(--r-panel); background: var(--surface); padding: 36px; display: flex; flex-direction: column; gap: 12px; }
+.home-card { width: 520px; min-height: 236px; border-radius: var(--r-panel); background: var(--surface); padding: 32px; display: flex; flex-direction: column; gap: 12px; }
 .home-card h2 { font-size: 40px; line-height: 48px; font-weight: 700; margin: 0; }
 .home-card p { font-size: 24px; line-height: 32px; color: var(--muted); }
 .home-card .hbtn { margin-top: auto; height: 80px; font-size: 32px; border-radius: 14px; gap: 14px; }

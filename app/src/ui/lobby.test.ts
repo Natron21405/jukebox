@@ -188,15 +188,24 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(app.hosting()).toBe(false);
     expect(q(root, 'a[data-action=home]')!.getAttribute('href')).toBe('#/');
     // Defaults: Closest Year, 40 s, 15 rounds, every decade, sound on the host screen.
+    // The first view: game, sound and length; everything else is summed up on the More options card.
     expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe(`${CONFIG.roundSeconds} s`);
     expect(q(root, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds));
-    expect(root.querySelectorAll('[data-decade][aria-pressed=true]').length).toBe(root.querySelectorAll('[data-decade]').length);
     expect(q(root, '[data-audio=host]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(root, '[data-audio=phones]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(q(root, '[data-setting=roundSeconds]')).toBeNull();
+    expect(q(root, '[data-summary]')!.textContent).toBe(`All decades · ${CONFIG.roundSeconds} s to answer · You press Next · Late joiners welcome`);
+    expect(q(root, '[data-changed]')).toBeNull();
+    // More options: the song mix and the pacing, at their defaults; Done goes back.
+    q(root, '[data-action=more-options]')!.click();
+    expect(q(root, '[data-view=more]')).not.toBeNull();
+    expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe(`${CONFIG.roundSeconds} s`);
+    expect(root.querySelectorAll('[data-decade][aria-pressed=true]').length).toBe(root.querySelectorAll('[data-decade]').length);
     expect(q(root, '[data-setting=autoAdvance] .stepper-value')!.textContent).toBe('Off');
     expect(q(root, '[data-late-join=on]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(q(root, '[data-summary]')!.textContent).toBe('You press Next after each answer · latecomers join at the next song');
+    expect(q(root, '[data-action=reset-more]')).toBeNull(); // nothing to reset
+    q(root, '[data-action=more-done]')!.click();
+    expect(q(root, '[data-view=main]')).not.toBeNull();
 
     q(root, '[data-action=create]')!.click();
     await tick();
@@ -216,12 +225,10 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, '[data-mode]')).toBeNull();
     expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
     expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe('30 s');
-    expect(q(root, '[data-setting=decades] .stepper-value')!.textContent).toBe('All');
-    expect(q(root, '[data-setting=audio] .stepper-value')!.textContent).toBe('Phones');
     expect(q(root, '[aria-label^="More"]')).toBeNull(); // read-only in the lobby
-    // Auto-advance and late joiners show only when changed from the default.
-    expect(q(root, '[data-setting=autoAdvance]')).toBeNull();
-    expect(q(root, '[data-setting=late-join]')).toBeNull();
+    // The lobby's top line holds only the length and the timer; Change settings sits beside the Host menu.
+    expect(q(root, '[data-setting=decades]')).toBeNull();
+    expect(q(root, '[data-action=change-settings]')).not.toBeNull();
 
     // Change settings: the same screen, filled in; Save updates the same room (players keep their seats).
     const code = roomCode(root);
@@ -234,20 +241,25 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
     q(root, '[data-mode=closest_year]')!.click();
     q(root, '[data-audio=host]')!.click();
+    q(root, '[data-action=more-options]')!.click();
     q(root, '[data-decade="1950"]')!.click();
     q(root, '[aria-label="More: Auto-advance"]')!.click();
     q(root, '[data-late-join=off]')!.click();
-    expect(q(root, '[data-summary]')!.textContent).toBe('The next song starts 5 s after each answer · no new players once it starts');
+    q(root, '[data-action=more-done]')!.click();
+    expect(q(root, '[data-summary]')!.textContent).toBe('60s–20s · 30 s to answer · Next song after 5 s · No late joiners');
+    expect(q(root, '[data-changed]')!.textContent).toBe('4 changed');
     q(root, '[data-action=save-settings]')!.click();
     await tick();
     expect(q(root, '[data-stage=lobby]')).not.toBeNull();
     expect(roomCode(root)).toBe(code);
     expect(q(root, '[data-mode-name]')!.textContent).toBe('Closest Year');
-    expect(q(root, '[data-setting=audio] .stepper-value')!.textContent).toBe('Host screen');
-    expect(q(root, '[data-setting=decades] .stepper-value')!.textContent).toBe('60s–20s');
-    expect(q(root, '[data-setting=autoAdvance] .stepper-value')!.textContent).toBe('5 s');
-    expect(q(root, '[data-setting=late-join] .stepper-value')!.textContent).toBe('Off');
     expect(names(root)).toEqual(['Ann']);
+    // The saved choices come back on Change settings.
+    q(root, '[data-action=change-settings]')!.click();
+    expect(q(root, '[data-audio=host]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-summary]')!.textContent).toBe('60s–20s · 30 s to answer · Next song after 5 s · No late joiners');
+    q(root, '[data-action=cancel-settings]')!.click();
+    await tick();
     // Cancel leaves everything as it was.
     q(root, '[data-action=change-settings]')!.click();
     q(root, '[data-mode=timeline]')!.click();
@@ -311,6 +323,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const plain = newRoot();
     track(await mountHost(plain, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
+    q(plain, '[data-action=more-options]')!.click();
     expect(q(plain, '[data-setting=genres]')).toBeNull();
     expect(q(plain, '[data-setting=popularity]')).toBeNull();
 
@@ -318,6 +331,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const root = newRoot();
     track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => tagged }));
     await tick();
+    q(root, '[data-action=more-options]')!.click();
     expect(q(root, '[data-popularity=everything]')!.getAttribute('aria-pressed')).toBe('true'); // default: no change to picks
     expect(q(root, '[data-genre=pop]')!.getAttribute('aria-pressed')).toBe('true');
     for (const g of ['pop', 'hiphop', 'rnb', 'country', 'dance', 'alternative', 'other']) { q(root, `[data-genre=${g}]`)!.click(); await tick(2); }
@@ -326,10 +340,14 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, '[data-genre=rock]')!.getAttribute('aria-pressed')).toBe('true');
     q(root, '[data-popularity=hits]')!.click();
     await tick(2);
+    expect(q(root, '[data-action=create]')).not.toBeNull(); // Host game is on both views
+    q(root, '[data-action=more-done]')!.click();
+    expect(q(root, '[data-summary]')!.textContent).toContain('Hits · All decades · Rock ·');
     q(root, '[data-action=create]')!.click();
     await tick(30);
-    expect(q(root, '[data-setting=genres] .fact-value')!.textContent).toBe('Rock');
-    expect(q(root, '[data-setting=popularity] .fact-value')!.textContent).toBe('Hits');
+    // The room keeps them: Change settings shows them again.
+    q(root, '[data-action=change-settings]')!.click();
+    expect(q(root, '[data-summary]')!.textContent).toContain('Hits · All decades · Rock ·');
   });
 
   it('player chips keep the name whole on one line: name element with a title; Kick a player shows a remove button', async () => {
@@ -344,6 +362,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(row, '.player-name')!.textContent).toBe('Annabelle');
     expect(q(row, '.player-name')!.getAttribute('title')).toBe('Annabelle');
     expect(q(row, '[data-action=kick]')).toBeNull(); // hidden until the host asks to kick
+    q(host.root, '[data-action=host-menu]')!.click();
     q(host.root, '[data-action=kick-mode]')!.click();
     await tick();
     expect(q(host.root, '[data-player=Annabelle] [data-action=kick]')).not.toBeNull();
@@ -361,6 +380,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     await tick();
 
     const kickBtn = () => q(host.root, '[data-player=Bo] [data-action=kick]')!;
+    q(host.root, '[data-action=host-menu]')!.click();
     q(host.root, '[data-action=kick-mode]')!.click();
     await tick();
     kickBtn().click(); // first tap only arms it

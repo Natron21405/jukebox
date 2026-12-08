@@ -8,7 +8,7 @@ import type { HostSession, HostState, PlayerRow, PublicRoomState } from '../net'
 import { h, show, withTimeout } from './dom';
 import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
 import {
-  audioOnPhones, MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
+  audioOnPhones, MODE_NAME, betweenView, artistGuess, revealTier, type RevealEntry, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
   pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead, DECIDED_BY,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
@@ -248,6 +248,8 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   // ------------------------------------------------------------------ pieces
   const mode = 'closest_year' as const;
   const closeWithin = Math.max(...CONFIG.closestYear.pointsTable.map((r) => r.maxDistance));
+  /** Best possible round (exact year + artist): the reveal celebrates it with a PERFECT tag. */
+  const maxRound = Math.max(...CONFIG.closestYear.pointsTable.map((r) => r.points)) + CONFIG.artistBonus;
   const roundsPlayed = (s: HostState) => (typeof s.room.settings.roundsPlayed === 'number' ? (s.room.settings.roundsPlayed as number) : 0);
   /** "ROUND 4 / 15" while playing (the round in progress), the round just played on the reveal. */
   const roundTag = (s: HostState) => {
@@ -305,17 +307,16 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     return closedView({ stageTag: roundTag(s), stageRest: MODE_NAME[mode], code: deps.code, line: 'Counting up the scores…', onShow: () => void endNow() }, ...alerts());
   }
 
-  /** The artist cell: the typed guess with the matcher's pass / no pass, and the host's override buttons on every typed guess. */
+  /** The artist cell: the typed guess with the matcher's pass / no pass, and the host's one override control. */
   function artistCell(row: RevealRow | undefined, sudden: boolean) {
     if (sudden) return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': 'none' }, h('span', { class: 'typed none' }, '—'));
     if (!row || row.typed === '') {
       return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': 'none', 'data-artist-hit': 'false' }, h('span', { class: 'typed none' }, 'No artist'));
     }
-    return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
-      icon(row.artistHit ? 'correct' : 'miss', 24, row.artistHit ? 'r-correct' : 'r-miss'),
-      h('span', { class: 'typed', title: row.typed }, `“${row.typed}”`),
-      row.artistHit && h('span', { class: 'plus' }, `+${CONFIG.artistBonus}`),
-      overrideButtons(row.playerId, row.override, override));
+    return artistGuess({
+      playerId: row.playerId, typed: row.typed, hit: row.artistHit, override: row.override, plus: `+${CONFIG.artistBonus}`, set: override,
+      attrs: { 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
+    });
   }
 
   function revealScreen(s: HostState) {
@@ -326,29 +327,34 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const boardIn = people.map((p) => ({ id: p.id, name: p.name, total: p.score }));
     // Sudden death: everyone here was level, so place them by this song's answer (the losers are not #1).
     const board = sudden ? suddenDeathBoard('closestYear', boardIn, rv.rows.map((r) => ({ playerId: r.playerId, distance: r.distance ?? null }))) : rankBoard('closestYear', boardIn);
-    const head = tableHead([['#', 40], ['Player', 150], ['Year guess', 316], ['Artist guess', 468], ['Round', 90, true], ['Total', 100, true]]);
-    const rows = board.map((b) => {
+    const tier = revealTier(board.length);
+    const entries: RevealEntry[] = board.map((b) => {
       const r = rowsById.get(b.id);
       const kind = yearResult(r?.year == null ? null : r.distance, closeWithin);
       const pts = r?.total ?? 0;
-      return h('div', {
-        class: 'lb-row', role: 'row', 'data-player': b.name, 'data-rank': String(b.rank), 'data-total': String(b.total), 'data-round': String(pts),
-      },
-        h('span', { class: `c-rank${b.rank === 1 ? ' top' : ''}` }, String(b.rank)),
-        h('span', { class: 'c-name', style: 'width:150px', title: b.name }, b.name),
-        h('span', { class: 'c-guess', 'data-year-guess': r?.year == null ? '' : String(r.year) }, r?.year == null ? '—' : String(r.year)),
-        h('span', { class: 'c-result', 'data-mark': 'year', 'data-ok': kind },
-          resultMark(kind, 24), kind !== 'none' && h('span', { class: 'off' }, r!.distance === 0 ? 'exact' : `off by ${r!.distance}`)),
-        artistCell(r, sudden),
-        h('span', { class: `c-num${pts > 0 ? '' : ' zero'}`, style: 'width:90px', 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),
-        h('span', { class: 'c-num', style: 'width:100px' }, String(b.total)));
+      return {
+        attrs: { 'data-player': b.name, 'data-rank': String(b.rank), 'data-total': String(b.total), 'data-round': String(pts) },
+        rank: b.rank, name: b.name,
+        guess: [
+          h('span', { class: 'c-guess', 'data-year-guess': r?.year == null ? '' : String(r.year) }, r?.year == null ? '—' : String(r.year)),
+          h('span', { class: 'c-result', 'data-mark': 'year', 'data-ok': kind },
+            resultMark(kind, 24, kind === 'none' ? undefined : r!.distance === 0 ? 'Exact' : `Off by ${r!.distance}`)),
+        ],
+        artist: artistCell(r, sudden),
+        round: !sudden && pts >= maxRound
+          ? h('span', { class: 'c-num c-round perfect', 'data-points': String(pts), 'data-perfect': 'true' },
+            h('span', { class: 'pts' }, h('i', { class: 'spark', 'aria-hidden': 'true' }), `+${pts}`), h('span', { class: 'perfect-tag' }, 'Perfect'))
+          : h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+      };
     });
     const o = rv.outcome;
     const label = o.status === 'continue' ? 'Next song' : o.status === 'suddenDeath' ? 'Sudden death' : 'Final results';
     const roundLabel = sudden ? `Sudden death · ${MODE_NAME[mode]}` : `Round ${rv.roundsPlayed} / ${rv.roundsTotal} · ${MODE_NAME[mode]}`;
     return revealView({
       code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
-      stageClass: 'reveal-cy', top: revealTop(rv.song, roundLabel), head, rows, count: rows.length, label, busy,
+      stageClass: 'reveal-cy', top: revealTop(rv.song, roundLabel, tier), entries, tier, label, busy,
+      cols: ['#', 'Player', 'Year guess', 'Artist guess', 'Round', 'Total'],
       onNext: () => {
         if (o.status === 'winner') void finish();
         else if (o.status === 'suddenDeath') { suddenIntro = s.round!.id; draw(); } // show who is tied before the tiebreak song

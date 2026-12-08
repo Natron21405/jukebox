@@ -15,13 +15,16 @@ const LABEL = { roundSeconds: 'Timer', rounds: 'Rounds', targetCards: 'Cards to 
 
 /** Choose on the setup screen (it redraws at once, so no waiting is needed). */
 export function chooseSetup(root: HTMLElement, o: SetupChoice = {}): void {
+  // Timer, auto-advance and late joiners live in the More options view: open it when a setting is not on screen.
   const q = (sel: string) => {
+    if (!root.querySelector(sel) && root.querySelector('[data-action=more-options]')) root.querySelector<HTMLElement>('[data-action=more-options]')!.click();
     const el = root.querySelector<HTMLElement>(sel);
     if (!el) throw new Error(`setup screen: nothing matches ${sel}`);
     return el;
   };
   if (o.mode) q(`[data-mode=${o.mode}]`).click();
-  for (const key of ['roundSeconds', 'rounds', 'targetCards', 'autoAdvance'] as const) {
+  if (o.audio) q(`[data-audio=${o.audio}]`).click();
+  for (const key of ['rounds', 'targetCards', 'roundSeconds', 'autoAdvance'] as const) {
     const want = o[key];
     if (want === undefined) continue;
     for (let i = 0; i < 200; i++) {
@@ -31,7 +34,6 @@ export function chooseSetup(root: HTMLElement, o: SetupChoice = {}): void {
       if (i === 199) throw new Error(`setup screen: could not set ${key} to ${want}`);
     }
   }
-  if (o.audio) q(`[data-audio=${o.audio}]`).click();
   if (o.lateJoin !== undefined) q(`[data-late-join=${o.lateJoin ? 'on' : 'off'}]`).click();
 }
 

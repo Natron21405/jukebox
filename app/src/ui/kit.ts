@@ -32,6 +32,10 @@ const ICONS = {
   speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/>',
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4"/><path d="M12 17.5v.3"/>',
   screen: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/>',
+  note: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  chevronRight: '<path d="M9 6l6 6-6 6"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
 } as const;
 export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';
@@ -117,21 +121,21 @@ export function paintCountdownWave(el: Element | null, secondsLeft: number | nul
 const DIAL_FROM = 1950;
 const DIAL_TO = 2026;
 /** A 1950-2026 tick ruler with decade labels and a pink needle at the song's year (host reveal). */
-export function yearDial(year: number): HTMLElement {
-  const width = 520;
+export function yearDial(year: number, width = 520): HTMLElement {
   const pad = 24;
   const span = width - pad * 2;
   const x = (y: number) => pad + ((Math.min(DIAL_TO, Math.max(DIAL_FROM, y)) - DIAL_FROM) / (DIAL_TO - DIAL_FROM)) * span;
-  const kids: HTMLElement[] = [h('div', { class: 'dial-line' })];
+  const kids: HTMLElement[] = [h('div', { class: 'dial-line', style: `width:${width - pad * 2}px` })];
   for (let y = DIAL_FROM; y <= DIAL_TO; y++) {
     const tall = y % 10 === 0 ? 16 : y % 5 === 0 ? 10 : 6;
+    if (width < 480 && tall === 6) continue; // a short dial keeps only the 5-year and decade ticks
     kids.push(h('div', { class: `dial-tick${y % 10 === 0 ? ' decade' : ''}`, style: `left:${(x(y) - 1).toFixed(1)}px;top:${24 - tall}px;height:${tall}px` }));
   }
   for (let d = DIAL_FROM; d <= 2020; d += 10) {
     kids.push(h('div', { class: 'dial-label', style: `left:${(x(d) - 24).toFixed(1)}px` }, String(d).slice(2)));
   }
   kids.push(h('div', { class: 'dial-needle', style: `left:${(x(year) - 3).toFixed(1)}px` }));
-  return h('div', { class: 'year-dial', 'aria-hidden': 'true' }, ...kids);
+  return h('div', { class: 'year-dial', 'aria-hidden': 'true', style: `width:${width}px` }, ...kids);
 }
 
 // ------------------------------------------------------------------ host stage
@@ -142,7 +146,10 @@ let scaleListening = false;
 function setStageScale() {
   const w = window.innerWidth || STAGE_W;
   const hgt = window.innerHeight || STAGE_H;
-  document.documentElement.style.setProperty('--stage-scale', String(Math.min(w / STAGE_W, hgt / STAGE_H)));
+  const scale = Math.min(w / STAGE_W, hgt / STAGE_H);
+  document.documentElement.style.setProperty('--stage-scale', String(scale));
+  // A phone held sideways scales the stage below 0.6: screens that opt in use bigger type there (.stage-compact).
+  document.documentElement.classList.toggle('stage-compact', scale < 0.6);
 }
 
 /**

@@ -15,6 +15,7 @@ const ICONS = {
   waiting: '<circle cx="12" cy="12" r="10" stroke-dasharray="3 3"/>',
   tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
   pause: '<path d="M9 6v12"/><path d="M15 6v12"/>',
   skip: '<path d="M6 6l8 6-8 6z"/><path d="M18 6v12"/>',
@@ -35,7 +36,7 @@ const ICONS = {
 } as const;
 export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';
 
-const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2 };
+const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, arrowLeft: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2 };
 
 function svgFrom(markup: string): SVGElement {
   const t = document.createElement('template');

@@ -96,7 +96,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   let waveEl: HTMLElement | null = null;
   let stats: GameStats | null = null;
   let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
-  const tutorial = createHostTutorial('closest_year', session, now); // the shared How to play after lobby Start
+  const tutorial = createHostTutorial('closest_year', session); // the shared How to play after lobby Start
   const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
   let statsKey = '';
   let loading: Promise<void> | null = null;
@@ -171,7 +171,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   }
   function startTick() {
     if (tick) return;
-    tick = setInterval(() => { paintTimers(); tutorial.tick(hs?.room.settings); void autoEnd(); const due = auto.due(); if (due && pressNext(root)) auto.done(due); }, CONFIG.host.tickMs);
+    tick = setInterval(() => { paintTimers(); void autoEnd(); const due = auto.due(); if (due && pressNext(root)) auto.done(due); }, CONFIG.host.tickMs);
   }
   function stopTick() { clearInterval(tick); tick = undefined; }
 
@@ -273,7 +273,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const first = roundsPlayed(s) === 0;
     const st = normalizeSettings(s.room.settings);
     if (first) {
-      const tut = tutorial.view({ settings: s.room.settings, players: s.players, code: deps.code, busy, onPlay: () => void next() });
+      const tut = tutorial.view({ settings: s.room.settings, code: deps.code, busy, onPlay: () => void next() });
       if (tut) { for (const a of alerts()) if (a) tut.append(a); return tut; }
     }
     return betweenView({

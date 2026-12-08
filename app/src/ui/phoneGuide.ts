@@ -69,8 +69,7 @@ export function openSyncedGuide(host: HTMLElement, mode: GameMode, ctx: GuideCon
           h('div', { class: 'ph-top' }, h('div', { class: 'ph-label' }, `HOW TO PLAY · ${GUIDE_NAME[mode].toUpperCase()}`), h('div', { class: 'ph-label' }, `${i + 1} / ${steps.length}`)),
           h('div', { class: 'tut-dots' }, ...steps.map((_, k) => h('span', { class: k === i ? 'on' : k < i ? 'done' : '' })))),
         h('div', { class: 'ph-body' }, h('div', { class: 'ph-center' },
-          stepBlock(s.practice ? { ...s, art: undefined } : s, null, 'phone', s.practice ? timelinePractice() : undefined))),
-        h('footer', { class: 'ph-foot' }, h('p', { class: 'ph-note' }, 'Everyone is on this step together. The host’s screen moves it on.'))));
+          stepBlock(s.practice ? { ...s, art: undefined } : s, null, 'phone', s.practice ? timelinePractice() : undefined)))));
     },
     close() { el.remove(); },
   };

@@ -275,7 +275,3 @@ export function tutorialStep(settings: Record<string, unknown> | null | undefine
   return t && typeof t.step === 'number' && t.step >= 0 ? t.step : null;
 }
 
-/** How long a step stays up before it moves on by itself (ms). */
-export function stepMs(step: GuideStep): number {
-  return (step.practice ? CONFIG.tutorial.practiceStepSeconds : CONFIG.tutorial.stepSeconds) * 1000;
-}

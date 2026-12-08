@@ -122,21 +122,29 @@ describe('the shared How to play after lobby Start (host + phones on the fake ba
     await t.host.stop();
   });
 
-  it('steps move on by themselves; the last one waits for Play first song, which starts the song on every phone', async () => {
+  it('steps never move on by themselves; Back and Next move everyone; the last one is Play first song', async () => {
     const t = await setup();
     t.hostRoot.querySelector<HTMLButtonElement>('[data-action=start]')!.click();
     await tick(40);
-    const n = steps('closest_year');
-    for (let i = 1; i < n; i++) {
-      t.advance(CONFIG.tutorial.stepSeconds * 1000 + 50);
-      await new Promise((r) => setTimeout(r, CONFIG.host.tickMs + 50));
-      await tick(40);
-    }
-    expect(t.hostRoot.querySelector('[data-tutorial-step]')!.getAttribute('data-tutorial-step')).toBe(String(n));
-    t.advance(60_000);
+    const at = () => t.hostRoot.querySelector('[data-tutorial-step]')!.getAttribute('data-tutorial-step');
+    expect(t.hostRoot.querySelector('[data-action=tutorial-back]')).toBeNull(); // nothing before step 1
+    t.advance(120_000);
     await new Promise((r) => setTimeout(r, CONFIG.host.tickMs + 50));
     await tick(40);
-    expect(t.hostRoot.querySelector('[data-action=tutorial-play]')).not.toBeNull(); // still waiting
+    expect(at()).toBe('1'); // no timer
+    const n = steps('closest_year');
+    for (let i = 1; i < n; i++) {
+      t.hostRoot.querySelector<HTMLButtonElement>('[data-action=tutorial-next]')!.click();
+      await tick(40);
+    }
+    expect(at()).toBe(String(n));
+    t.hostRoot.querySelector<HTMLButtonElement>('[data-action=tutorial-back]')!.click();
+    await tick(40);
+    expect(at()).toBe(String(n - 1));
+    for (const c of covers()) expect(c.querySelector('[data-guide-step]')!.getAttribute('data-guide-step')).toBe(String(n - 1));
+    t.hostRoot.querySelector<HTMLButtonElement>('[data-action=tutorial-next]')!.click();
+    await tick(40);
+    expect(t.hostRoot.querySelector('[data-action=tutorial-play]')).not.toBeNull();
     t.hostRoot.querySelector<HTMLButtonElement>('[data-action=tutorial-play]')!.click();
     await tick(80);
     expect(covers()).toHaveLength(0);

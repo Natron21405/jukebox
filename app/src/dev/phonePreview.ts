@@ -89,7 +89,7 @@ export async function mountPhonePreview(root: HTMLElement, count: number) {
     b.onclick = () => void fn();
     panel.append(b);
   };
-  const setting = (sel: string) => { click('[data-action=change-settings]'); click(sel); click('[data-action=save-settings]'); };
+  const setting = (sel: string) => { click('[data-action=host-menu]'); click('[data-action=change-settings]'); click(sel); click('[data-action=save-settings]'); };
   btn('Host: Closest Year mode', () => setting('[data-mode=closest_year]'));
   btn('Host: Timeline mode', () => setting('[data-mode=timeline]'));
   btn('Host: Sound on phones', () => setting('[data-audio=phones]'));

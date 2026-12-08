@@ -87,6 +87,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let stops: Array<() => unknown> = [];
   let error = '';
   let kickArmed: string | null = null;
+  let menuOpen = false; // the lobby's Host menu popover
   let kickMode = false; // "Kick a player" shows a remove button on every chip
   let invite: 'idle' | 'copied' | 'failed' = 'idle'; // "Copy invite link" feedback, shown for a few seconds
   let inviteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -149,6 +150,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   // "Hosting instructions": the hosting steps over the setup screen (a panel, not a page, so nothing chosen is lost).
   let hostGuide = false;
+  // The setup screen's second view (song mix and pacing). UI state only: the draft is the same in both views.
+  let setupMore = false;
   const guideButton = () => h('button', { class: 'hbtn quiet', 'data-action': 'host-guide', onclick: () => { hostGuide = true; renderSetup(); } }, icon('help', 24), 'Hosting instructions');
   function hostGuideCover() {
     const close = h('button', { class: 'hbtn primary', 'data-action': 'close-guide', 'aria-keyshortcuts': 'Space', onclick: () => { hostGuide = false; renderSetup(); } }, 'Got it');
@@ -160,7 +163,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   function playerItem(p: PlayerRow) {
     const armed = kickArmed === p.id;
-    return h('li', { class: `pchip${p.connected ? '' : ' dim'}`, 'data-player': p.name },
+    return h('li', { class: `pchip${p.connected ? '' : ' dim'}${armed ? ' armed' : ''}`, 'data-player': p.name },
       icon(p.connected ? 'joined' : 'waiting', 28),
       h('span', { class: 'pname player-name', title: p.name }, p.name),
       !p.connected && !kickMode && h('span', { class: 'away-word' }, 'away'),
@@ -270,48 +273,123 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       h('div', { class: 'seg', role: 'group', 'aria-label': label }, btn(true), btn(false)));
   }
 
-  /** One plain line under the choices: what the less obvious settings will do. */
-  function setupSummary(d: GameSetup): string {
+  /** Short notes beside Hits / Everything / Deep cuts (they sit on one line next to the control). */
+  const POPULARITY_SHORT: Record<Popularity, string> = {
+    hits: 'Only the best-known songs of each decade.',
+    everything: 'Every song is equally likely.',
+    deep: 'Only the lesser-known songs of each decade.',
+  };
+
+  /**
+   * The More options card's summary: one part per tucked-away setting, so the host never has to open it just to check.
+   * A part is "changed" when it differs from the standard game (defaultSetup), and then shows in bold.
+   */
+  function moreSummary(d: GameSetup): Array<{ text: string; changed: boolean }> {
+    const std = defaultSetup();
+    const allDecades = d.decades.length >= ALL_DECADES.length;
+    const allGenres = d.genres.length >= GENRES.length;
+    const dec = decadesSummary(d.decades);
     return [
-      ...(mixReady.popularity && d.popularity !== 'everything' ? [POPULARITY_NOTES[d.popularity].replace(/\.$/, '')] : []),
-      d.autoAdvance > 0 ? `The next song starts ${d.autoAdvance} s after each answer` : 'You press Next after each answer',
-      d.lateJoin ? 'latecomers join at the next song' : 'no new players once it starts',
-    ].join(' · ');
+      ...(mixReady.popularity ? [{ text: d.popularity === 'everything' ? 'All songs' : POPULARITY_LABELS[d.popularity], changed: d.popularity !== 'everything' }] : []),
+      { text: allDecades ? 'All decades' : (/^\d+ /.test(dec) || dec.includes('–') ? dec : `${dec} only`), changed: !allDecades },
+      ...(mixReady.genres ? [{ text: allGenres ? 'All genres' : genresSummary(d.genres), changed: !allGenres }] : []),
+      { text: `${d.roundSeconds} s to answer`, changed: d.roundSeconds !== std.roundSeconds },
+      { text: d.autoAdvance > 0 ? `Next song after ${d.autoAdvance} s` : 'You press Next', changed: d.autoAdvance !== std.autoAdvance },
+      { text: d.lateJoin ? 'Late joiners welcome' : 'No late joiners', changed: d.lateJoin !== std.lateJoin },
+    ];
+  }
+
+  /** Puts the six More options settings back to the standard game (mode, sound and length stay). */
+  function resetMore() {
+    const std = defaultSetup();
+    setDraft({ popularity: std.popularity, decades: std.decades, genres: std.genres, roundSeconds: std.roundSeconds, autoAdvance: std.autoAdvance, lateJoin: std.lateJoin });
+  }
+
+  const onEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    if (setup) { if (setupMore && !hostGuide) openMore(false); return; }
+    if (menuOpen) { menuOpen = false; render(); root.querySelector<HTMLElement>('[data-action=host-menu]')?.focus(); return; }
+    if (kickMode) { kickMode = false; kickArmed = null; render(); }
+  };
+  window.addEventListener('keydown', onEscape);
+  const openMore = (open: boolean) => {
+    setupMore = open; error = ''; renderSetup();
+    const focus = open ? '[data-popularity].on, [data-decade]' : '[data-action=more-options]';
+    root.querySelector<HTMLElement>(focus)?.focus();
+  };
+
+  /** The first view: only what a host picks per game (mode, sound, length), plus a card that opens More options. */
+  function essentialsBody(d: GameSetup) {
+    const tl = d.mode === 'timeline';
+    const parts = moreSummary(d);
+    const changed = parts.filter((p) => p.changed).length;
+    const summaryText = parts.map((p) => p.text).join(' · ');
+    return h('div', { class: 'setup-body' },
+      choice('mode', 'Game', d.mode, [
+        { value: 'closest_year', title: MODE_LABELS.closest_year, note: 'Guess each song’s year. Closer scores more.' },
+        { value: 'timeline', title: MODE_LABELS.timeline, note: 'Build a timeline. First to the target wins.' },
+      ], (mode) => setDraft({ mode })),
+      choice('audio', 'Sound', d.audio, [
+        { value: 'host', title: AUDIO_LABELS.host, icon: 'screen', note: 'Songs play here, for one room.' },
+        { value: 'phones', title: AUDIO_LABELS.phones, icon: 'phone', note: 'Songs play on every phone.' },
+      ], (audio) => setDraft({ audio })),
+      h('div', { class: 'setup-strip' },
+        h('div', { class: 'length-tile' }, tl ? stepper('Cards to win', 'targetCards', d.targetCards) : stepper('Rounds', 'rounds', d.rounds)),
+        h('button', {
+          class: 'more-card', type: 'button', 'data-action': 'more-options', 'aria-expanded': 'false',
+          'aria-label': `More options: ${summaryText}`, onclick: () => openMore(true),
+        },
+          icon('sliders', 36),
+          h('span', { class: 'more-text' },
+            h('span', { class: 'more-title' }, 'More options', changed > 0 && h('span', { class: 'more-badge', 'data-changed': String(changed) }, `${changed} changed`)),
+            h('span', { class: 'more-sum', 'data-summary': '' },
+              ...parts.flatMap((p, i) => [i > 0 ? ' · ' : null, h(p.changed ? 'b' : 'span', { class: 'part' }, p.text)]))),
+          icon('chevronRight', 36, 'chev'))));
+  }
+
+  /** A pacing tile: the setting on one line, a short note below. */
+  const paceTile = (control: HTMLElement, note: string) => h('div', { class: 'pace-tile' }, control, h('p', { class: 'pace-note' }, note));
+
+  /** The second view: the song mix and the pacing, in two calm panels. */
+  function moreBody(d: GameSetup) {
+    return h('div', { class: 'more-body', role: 'region', 'aria-label': 'More options' },
+      h('section', { class: 'group', 'aria-label': 'Song mix' },
+        h('h3', { class: 'group-head' }, 'SONG MIX'),
+        mixReady.popularity && h('div', { class: 'row' }, popularitySetting(d.popularity), h('span', { class: 'row-note' }, POPULARITY_SHORT[d.popularity])),
+        decadesSetting(d.decades),
+        mixReady.genres && genresSetting(d.genres)),
+      h('section', { class: 'group', 'aria-label': 'Pacing' },
+        h('h3', { class: 'group-head' }, 'PACING'),
+        h('div', { class: 'pace' },
+          paceTile(stepper('Timer', 'roundSeconds', d.roundSeconds, ' s'), 'Time to answer each song.'),
+          paceTile(stepper('Auto-advance', 'autoAdvance', d.autoAdvance, '', autoAdvanceLabel),
+            d.autoAdvance > 0 ? `Next song starts ${d.autoAdvance} s after each answer.` : 'You press Next after each answer.'),
+          paceTile(onOff('late-join', 'Late joiners', d.lateJoin, (lateJoin) => setDraft({ lateJoin })),
+            d.lateJoin ? 'Latecomers join at the next song.' : 'No new players once it starts.'))));
   }
 
   function setupView(d: GameSetup, editing: boolean) {
-    const tl = d.mode === 'timeline';
+    const more = setupMore;
     const save = h('button', {
       class: 'hbtn primary', 'data-action': editing ? 'save-settings' : 'create', 'aria-keyshortcuts': 'Space',
       onclick: () => void (editing ? saveSetup() : create()),
     }, editing ? icon('tick', 28) : icon('play', 28), editing ? 'Save settings' : 'Host game');
     bindSpace(() => save);
-    return hostStage({ class: 'setup', 'data-page': 'host', 'data-stage': 'setup' },
-      stageTop(editing ? 'CHANGE SETTINGS' : 'HOST A GAME', '', editing
-        ? h('button', { class: 'hbtn quiet', 'data-action': 'cancel-settings', onclick: () => { setup = null; error = ''; render(); } }, 'Cancel')
-        : h('div', { class: 'tools' }, guideButton(), homeLink())),
-      h('div', { class: `setup-body${mixReady.genres ? ' roomy-less' : ''}` },
-        choice('mode', 'Game', d.mode, [
-          { value: 'closest_year', title: MODE_LABELS.closest_year, note: 'Guess each song’s year. Closer scores more.' },
-          { value: 'timeline', title: MODE_LABELS.timeline, note: 'Build a timeline. First to the target wins.' },
-        ], (mode) => setDraft({ mode })),
-        mixReady.popularity && h('div', { class: 'settings-bar' }, popularitySetting(d.popularity)),
-        h('div', { class: 'settings-bar chips-bar' }, decadesSetting(d.decades)),
-        mixReady.genres && h('div', { class: 'settings-bar chips-bar' }, genresSetting(d.genres)),
-        choice('audio', 'Sound', d.audio, [
-          { value: 'host', title: AUDIO_LABELS.host, icon: 'screen', note: 'Songs play from this screen, for one room.' },
-          { value: 'phones', title: AUDIO_LABELS.phones, icon: 'phone', note: 'Songs play on every phone. Play from anywhere.' },
-        ], (audio) => setDraft({ audio })),
-        h('div', { class: 'settings-bar' },
-          stepper('Timer', 'roundSeconds', d.roundSeconds, ' s'),
-          tl ? stepper('Cards to win', 'targetCards', d.targetCards) : stepper('Rounds', 'rounds', d.rounds),
-          stepper('Auto-advance', 'autoAdvance', d.autoAdvance, '', autoAdvanceLabel),
-          onOff('late-join', 'Late joiners', d.lateJoin, (lateJoin) => setDraft({ lateJoin })))),
+    const tag = editing ? 'CHANGE SETTINGS' : 'HOST A GAME';
+    const changed = moreSummary(d).some((p) => p.changed);
+    const tools = more
+      ? (changed ? h('button', { class: 'hbtn quiet', 'data-action': 'reset-more', onclick: resetMore }, 'Reset to defaults') : null)
+      : editing
+        ? h('button', { class: 'hbtn quiet', 'data-action': 'cancel-settings', onclick: () => { setup = null; setupMore = false; error = ''; render(); } }, 'Cancel')
+        : h('div', { class: 'tools' }, guideButton(), homeLink());
+    return hostStage({ class: `setup${more ? ' more-view' : ''}`, 'data-page': 'host', 'data-stage': 'setup', 'data-view': more ? 'more' : 'main' },
+      stageTop(more ? `${tag} › MORE OPTIONS` : tag, '', tools),
+      more ? moreBody(d) : essentialsBody(d),
       h('div', { class: 'stage-foot' },
-        error
-          ? h('p', { class: 'setup-note bad', role: 'alert' }, error)
-          : h('p', { class: 'setup-note', 'data-summary': '' }, setupSummary(d)),
-        h('div', { class: 'right' }, save)),
+        error ? h('p', { class: 'setup-note bad', role: 'alert' }, error) : h('p', { class: 'setup-note' }),
+        h('div', { class: 'right' },
+          more && h('button', { class: 'hbtn raised', 'data-action': 'more-done', onclick: () => openMore(false) }, icon('tick', 28), 'Done'),
+          save)),
       hostGuide && hostGuideCover());
   }
 
@@ -332,30 +410,12 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     error = '';
     try {
       await session.updateRoom({ mode: d.mode, settings: settingsOf(d) });
-      setup = null;
+      setup = null; setupMore = false;
     } catch { error = 'That did not work. Check the connection and try again.'; }
     await refresh();
     if (setup) renderSetup();
   }
 
-  /** The lobby shows the chosen settings; they change on the setup screen ("Change settings"). */
-  function settingsSummary(mode: GameMode, raw: Record<string, unknown>) {
-    const st = normalizeSettings(raw);
-    const chosen = chosenDecades(raw);
-    const fact = (key: string, label: string, value: string) => h('div', { class: 'setting fact', 'data-setting': key },
-      h('span', { class: 'setting-label' }, label), h('span', { class: 'fact-value stepper-value' }, value));
-    return h('div', { class: 'settings-bar summary' },
-      fact('roundSeconds', 'Timer', `${st.roundSeconds} s`),
-      mode === 'timeline' ? fact('targetCards', 'Cards to win', String(st.targetCards)) : fact('rounds', 'Rounds', String(st.rounds)),
-      fact('decades', 'Decades', decadesSummary(chosen)),
-      // Genres and popularity show only when narrowed, so the bar stays short.
-      chosenGenres(raw).length < GENRES.length && fact('genres', 'Genres', genresSummary(chosenGenres(raw))),
-      chosenPopularity(raw) !== 'everything' && fact('popularity', 'Songs', POPULARITY_LABELS[chosenPopularity(raw)]),
-      fact('audio', 'Sound', AUDIO_LABELS[audioOutput(raw)]),
-      // The two newer settings show only when changed from the default, so the bar stays one line.
-      st.autoAdvance > 0 && fact('autoAdvance', 'Auto-advance', autoAdvanceLabel(st.autoAdvance)),
-      !lateJoinAllowed(raw) && fact('late-join', 'Late joiners', 'Off'));
-  }
   // Remote play: the host copies the join link and pastes it into a group chat or video call. The link is built from
   // this page's own address, so it follows the site to a new domain without a code change.
   const copyInvite = async (code: string) => {
@@ -365,7 +425,30 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     inviteTimer = setTimeout(() => { invite = 'idle'; render(); }, ok ? 2500 : 8000);
     render();
   };
-  const changeSettings = () => { if (state) { setup = { draft: setupOf(state.room), editing: true }; error = ''; renderSetup(); } };
+  const changeSettings = () => { if (state) { setup = { draft: setupOf(state.room), editing: true }; setupMore = false; error = ''; renderSetup(); } };
+
+  /** The lobby's top line: rounds (or cards to win) and the timer. Everything else is one tap away under Change settings. */
+  function lobbyFacts(mode: GameMode, raw: Record<string, unknown>) {
+    const st = normalizeSettings(raw);
+    const tl = mode === 'timeline';
+    return h('span', { class: 'facts', 'data-facts': '' },
+      h('span', { 'data-setting': tl ? 'targetCards' : 'rounds' }, '· ', h('span', { class: 'stepper-value' }, String(tl ? st.targetCards : st.rounds)), tl ? ' cards to win' : ' rounds'), ' ',
+      h('span', { 'data-setting': 'roundSeconds' }, '· ', h('span', { class: 'stepper-value' }, `${st.roundSeconds} s`), ' to guess'));
+  }
+
+  /** The one Host menu: the host's housekeeping, out of the room's way. */
+  function hostMenu(hasPlayers: boolean) {
+    const close = () => { menuOpen = false; };
+    const item = (action: string, ic: Parameters<typeof icon>[0], label: string, fn: () => void) => h('button', {
+      class: 'menu-item', role: 'menuitem', type: 'button', 'data-action': action, onclick: () => { close(); fn(); },
+    }, icon(ic, 28), label);
+    return h('div', { class: 'host-menu', role: 'menu', 'aria-label': 'Host menu', 'data-host-menu': '' },
+      item('change-settings', 'sliders', 'Change settings', changeSettings),
+      item('open-songs', 'note', 'Song settings', openSongs),
+      hasPlayers && item('kick-mode', 'kick', 'Remove a player', () => { kickMode = true; kickArmed = null; render(); }),
+      h('hr', {}),
+      h('a', { class: 'menu-item', role: 'menuitem', href: HOME_HASH, 'data-action': 'home', onclick: close }, icon('home', 28), 'Home'));
+  }
 
   function lobbyView(s: PublicRoomState) {
     const mode = s.room.mode as GameMode;
@@ -374,42 +457,52 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     const away = players.filter((p) => !p.connected).length;
     const address = joinAddressText(deps.pageUrl());
     if (players.length === 0 && kickMode) kickMode = false;
+    const copied = invite === 'copied';
 
     return hostStage({ class: 'lobby', 'data-page': 'host', 'data-stage': 'lobby' },
-      h('div', { class: 'lobby-top' },
-        h('div', { class: 'code-block' },
-          h('div', { class: 'code-label' }, 'Room code'),
-          h('div', { class: `room-code-big${(s.room.code.match(/[MW]/g) ?? []).length >= 2 ? ' wide' : ''}`, role: 'text', 'data-room-code': s.room.code, 'aria-label': `Room code ${s.room.code.split('').join(' ')}` }, s.room.code),
-          h('div', { class: `join-at${address.length > 22 ? ' long' : ''}` }, 'Join at ', h('b', {}, address))),
-        h('div', { class: 'qr-block' }, qrElement(joinUrl(deps.pageUrl(), s.room.code)), h('span', {}, 'or scan')),
-        h('div', { class: 'lobby-actions' },
-          h('div', { class: 'mode-name', 'data-mode-name': mode }, MODE_LABELS[mode]),
-          h('button', {
-            class: 'hbtn primary start', 'data-action': 'start', disabled: check.ok ? null : true,
-            onclick: () => void act(() => games![mode].start()),
-          }, check.ok ? icon('play', 32) : null, check.ok ? 'Start game' : check.reason))),
-      settingsSummary(mode, s.room.settings),
-      h('div', { class: 'players-head' },
-        h('div', { class: 'title' },
-          h('h2', {}, 'Players'),
-          h('span', { class: 'count', 'data-count': String(players.length) }, `${players.length} joined · ${away} away`)),
-        h('div', { class: 'tools' },
-          h('button', {
-            class: 'hbtn quiet', 'data-action': 'copy-invite', onclick: () => void copyInvite(s.room.code),
-          }, icon(invite === 'copied' ? 'tick' : 'link', 26), invite === 'copied' ? 'Link copied' : 'Copy invite link'),
-          h('button', { class: 'hbtn quiet', 'data-action': 'change-settings', onclick: changeSettings }, 'Change settings'),
-          h('button', { class: 'hbtn quiet', 'data-action': 'open-songs', onclick: openSongs }, 'Song settings'),
-          players.length > 0 && h('button', {
-            class: 'hbtn quiet', 'data-action': 'kick-mode', 'aria-pressed': String(kickMode),
-            onclick: () => { kickMode = !kickMode; kickArmed = null; render(); },
-          }, icon('kick', 26), kickMode ? 'Done' : 'Kick a player'),
-          homeLink())),
-      players.length === 0
-        ? h('p', { class: 'pempty' }, 'Waiting for players. Scan the code, type it in at the address above, or send friends who are somewhere else the invite link.')
-        : h('ul', { class: 'pgrid players' }, ...players.map(playerItem)),
-      invite === 'failed' && h('p', { class: 'stage-alert', role: 'alert', 'data-invite-link': '' },
-        'Could not copy. Send this link: ', h('b', {}, joinUrl(deps.pageUrl(), s.room.code))),
-      error && h('p', { class: 'stage-alert', role: 'alert' }, error),
+      h('div', { class: 'stage-top' },
+        h('div', { class: 'lobby-game' },
+          h('span', { class: 'tag' }, 'JUKEBOX'), h('span', {}, '·'),
+          h('span', { class: 'mode', 'data-mode-name': mode }, MODE_LABELS[mode]),
+          lobbyFacts(mode, s.room.settings)),
+        h('button', {
+          class: 'menu-btn', type: 'button', 'data-action': 'host-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen),
+          onclick: () => { menuOpen = !menuOpen; render(); if (menuOpen) root.querySelector<HTMLElement>('.host-menu .menu-item')?.focus(); },
+        }, icon('menu', 28), 'Host menu')),
+      h('div', { class: 'lobby-main' },
+        h('div', { class: 'lobby-hero' },
+          h('div', { class: 'join' },
+            h('div', { class: 'code-label' }, 'Room code'),
+            h('div', { class: `room-code-big${(s.room.code.match(/[MW]/g) ?? []).length >= 2 ? ' wide' : ''}`, role: 'text', 'data-room-code': s.room.code, 'aria-label': `Room code ${s.room.code.split('').join(' ')}` }, s.room.code),
+            h('div', { class: `join-at${address.length > 22 ? ' long' : ''}` }, 'Join at ', h('b', {}, address))),
+          h('div', { class: 'qr-block' }, qrElement(joinUrl(deps.pageUrl(), s.room.code)), h('span', {}, 'or scan to join')),
+          h('div', { class: 'lobby-go' },
+            h('button', {
+              class: 'hbtn primary start', 'data-action': 'start', disabled: check.ok ? null : true,
+              onclick: () => void act(() => games![mode].start()),
+            }, check.ok ? icon('play', 32) : null, check.ok ? 'Start game' : check.reason),
+            h('button', {
+              class: `hbtn quiet invite${copied ? ' copied' : ''}`, 'data-action': 'copy-invite', onclick: () => void copyInvite(s.room.code),
+            }, icon(copied ? 'tick' : 'link', 26), copied ? 'Link copied' : 'Copy invite link'),
+            h('p', { class: 'invite-note' }, copied ? 'Paste it in your group chat' : 'for friends somewhere else'))),
+        h('div', { class: 'players-block' },
+          h('div', { class: 'players-head' },
+            h('div', { class: 'title' },
+              h('h2', {}, 'Players'),
+              h('span', { class: 'count', 'data-count': String(players.length) }, players.length ? `${players.length} joined${away ? ` · ${away} away` : ''}` : '')),
+            kickMode && h('div', { class: 'kick-bar' },
+              h('span', {}, 'Tap × to remove a player'),
+              h('button', { class: 'hbtn', 'data-action': 'kick-mode', 'aria-pressed': 'true', onclick: () => { kickMode = false; kickArmed = null; render(); } }, 'Done'))),
+          players.length === 0
+            ? h('div', { class: 'pempty' },
+              h('div', { class: 'big' }, icon('waiting', 36), 'Waiting for players'),
+              h('div', { class: 'small' }, 'Everyone joins on their own phone'))
+            : h('ul', { class: `pgrid players${players.length > 12 ? ' many' : ''}` }, ...players.map(playerItem))),
+        invite === 'failed' && h('p', { class: 'stage-alert', role: 'alert', 'data-invite-link': '' },
+          'Could not copy. Send this link: ', h('b', {}, joinUrl(deps.pageUrl(), s.room.code))),
+        error && h('p', { class: 'stage-alert', role: 'alert' }, error)),
+      menuOpen && h('div', { class: 'menu-backdrop', 'aria-hidden': 'true', onclick: () => { menuOpen = false; render(); } }),
+      menuOpen && hostMenu(players.length > 0),
     );
   }
 
@@ -427,7 +520,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     if (!state) { renderSetup(); return; }
     games?.closest_year.onPublic(state); // each also resets itself when the room goes back to the lobby
     games?.timeline.onPublic(state);
-    if (inGame(state)) { setup = null; if (songs) { songs.close(); songs = null; } return; } // the game's own screens draw themselves
+    if (inGame(state)) { setup = null; menuOpen = false; kickMode = false; if (songs) { songs.close(); songs = null; } return; } // the game's own screens draw themselves
     if (setup) { renderSetup(); return; }
     if (songs) return; // the Songs screen draws itself
     show(root, lobbyView(state));
@@ -476,7 +569,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   async function create() {
     const d = setup?.draft ?? defaultSetup();
-    setup = null; error = '';
+    setup = null; setupMore = false; error = '';
     renderStarting();
     try {
       const creds = await createHostRoom(backend, d.mode, settingsOf(d));
@@ -505,6 +598,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       games?.closest_year.stop(); games?.timeline.stop();
       clearTimeout(kickTimer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('keydown', onEscape);
       await teardown();
     },
   };

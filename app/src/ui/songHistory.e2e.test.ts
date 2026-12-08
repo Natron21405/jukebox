@@ -95,6 +95,7 @@ describe('song history screens (host + 2 phones, fake network)', () => {
     await seedEarlier(db, ['test-001', 'test-003', 'test-004']);
     await inLobby(hostRoot);
 
+    q(hostRoot, '[data-action=host-menu]')!.click();
     q(hostRoot, '[data-action=open-songs]')!.click();
     await until(() => q(hostRoot, '[data-stage=songs]') !== null, 'songs screen');
     expect(q(hostRoot, '[data-available]')!.getAttribute('data-available')).toBe('7'); // 10 - 3 played
@@ -142,6 +143,7 @@ describe('song history screens (host + 2 phones, fake network)', () => {
 
   it('Song settings: choose decades, the last one stays on, and the game only plays songs from them', async () => {
     const { hostRoot, db } = await lobby(makePool(10)); // years 1960, 1965 ... 2005: two songs in each of five decades
+    q(hostRoot, '[data-action=host-menu]')!.click();
     q(hostRoot, '[data-action=open-songs]')!.click();
     await until(() => q(hostRoot, '[data-decade]') !== null && q(hostRoot, '[data-available]')!.getAttribute('data-available') === '10', 'decades shown');
     const chip = (d: number) => q(hostRoot, `[data-decade="${d}"]`)!;

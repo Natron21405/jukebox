@@ -124,18 +124,20 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
       expect(q(hostRoot, `.lb-row[data-player=${n}] [data-year-guess]`)!.getAttribute('data-year-guess')).toBe(String(1989 + i));
       expect(q(hostRoot, `.lb-row[data-player=${n}] [data-mark=year]`)).not.toBeNull();
     });
-    // Every typed artist guess has the host's override: Count it / Reject (Auto appears once overridden). Nothing for years.
-    expect(hostRoot.querySelectorAll('.lb-row [data-override]').length).toBe(3 * 2);
+    // Every typed artist guess has one override control: the action that would change its verdict. Nothing for years.
+    expect(hostRoot.querySelectorAll('.lb-row [data-override]').length).toBe(3);
     expect(q(hostRoot, '.lb-row [data-mark=year] [data-override]')).toBeNull();
     const row = () => q(hostRoot, '.lb-row[data-player=Cy]')!;
+    expect(q(row(), '[data-override]')!.getAttribute('data-override')).toBe('true'); // a miss offers Count it
+    expect(q(row(), '[data-override]')!.textContent).toBe('Count it');
     const before = Number(row().getAttribute('data-total'));
     const roundBefore = Number(row().getAttribute('data-round'));
     q(row(), '[data-override=true]')!.click();
     await until(() => Number(row().getAttribute('data-round')) === roundBefore + 2, 'override counted (+2)');
     await until(() => Number(row().getAttribute('data-total')) >= before + 2, 'total follows the override');
     expect(q(row(), '[data-mark=artist]')!.getAttribute('data-ok')).toBe('true');
-    expect(q(row(), '[data-override=true]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(q(row(), '[data-override=auto]'), 'Auto hands it back to the matcher').not.toBeNull();
+    expect(q(row(), '[data-override=true]')).toBeNull();
+    expect(q(row(), '[data-override=auto]')!.textContent, 'Undo hands it back to the matcher').toBe('Undo your call');
     await wait(30);
     await until(() => q(phones[2], '[data-points]')?.getAttribute('data-points') === String(before + 2), 'phone sees the override');
 

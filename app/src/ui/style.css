@@ -531,9 +531,6 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
    the settings bar's pills and decade buttons, and outlined option cards that turn pink when chosen (as on Song settings). */
 .setup-body { flex: 1; min-height: 0; margin-top: 20px; display: flex; flex-direction: column; gap: 32px; }
 .setup-body .settings-bar { margin-top: 0; }
-/* With the Genres row the setup has one more line: tighter spacing keeps it on one screen. */
-.setup-body.roomy-less { margin-top: 8px; gap: 20px; }
-.setup-body.roomy-less .choice { padding: 14px 28px; }
 .setup-row { display: flex; flex-direction: column; gap: 12px; }
 .choice-row { display: flex; gap: 24px; }
 .choice {
@@ -563,7 +560,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .room-tag b { color: var(--text); font-size: 32px; font-weight: 700; letter-spacing: 4px; font-variant-numeric: tabular-nums; }
 .stage-top .tools { align-items: center; }
 .corner-code { position: absolute; top: var(--host-pad-y); right: var(--host-pad-x); z-index: 2; }
-.reveal .reveal-song { padding-right: 260px; }
+
 .on-phones { margin: 8px 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: var(--h-caption); color: var(--muted); }
 
 .players-head { margin-top: 40px; display: flex; align-items: center; justify-content: space-between; height: 48px; }
@@ -924,7 +921,6 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 }
 .seg-btn:hover { color: var(--text); }
 .seg-btn.on { background: var(--you); border-color: var(--accent); color: var(--text); cursor: default; }
-.setup-body.roomy-less { gap: 16px; }
 /* Song settings page: the same chosen look on the big decade tiles. */
 .songs-stage .decade-btn { position: relative; }
 .songs-stage .decade-btn.on { background: var(--you); }
@@ -935,3 +931,239 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .songs-stage .panel-head { display: flex; align-items: baseline; gap: 16px; }
 .songs-stage .panel-head .setting-count { font-size: 28px; color: var(--muted); }
 .songs-stage .panel-head .chip-all { font-size: 28px; }
+
+/* ------------------------------------------------------------------ Setup: Essentials + More options (two views) */
+.setup .setup-body { margin-top: 24px; gap: 28px; }
+.setup .choice { padding: 20px 32px; gap: 6px; }
+.setup .choice-title { font-size: 38px; line-height: 46px; gap: 14px; }
+.setup .choice-note { font-size: 26px; line-height: 34px; }
+.setup .hbtn.raised { height: 80px; font-size: 34px; padding: 0 36px; gap: 14px; border-radius: 14px; background: var(--raised); color: var(--text); }
+.setup-strip { display: flex; gap: 24px; align-items: stretch; height: 124px; }
+.length-tile { flex: none; display: flex; align-items: center; padding: 0 28px; border-radius: 16px; background: var(--surface-2); }
+.length-tile .setting { gap: 20px; }
+.length-tile .setting-label { font-size: 26px; }
+.setup .pill { background: var(--inset); }
+.length-tile .pill { height: 56px; }
+.length-tile .pill-btn { width: 48px; height: 56px; font-size: 32px; }
+.length-tile .pill-value { min-width: 84px; font-size: 32px; }
+.more-card {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; padding: 0 28px; border: 2px solid var(--line); border-radius: 16px;
+  background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.more-card:hover { border-color: var(--muted); }
+.more-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.more-card .ic-sliders, .more-card .chev { color: var(--muted); }
+.more-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.more-title { font-size: 30px; line-height: 38px; font-weight: 700; display: flex; align-items: center; gap: 14px; }
+.more-badge { font-size: 20px; line-height: 28px; padding: 0 12px; border-radius: 14px; background: var(--you); border: 2px solid var(--accent); color: var(--text); font-weight: 700; }
+.more-sum { font-size: 24px; line-height: 32px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.more-sum .part { white-space: nowrap; }
+.more-sum b.part { color: var(--text); font-weight: 700; }
+.more-body { flex: 1; min-height: 0; margin-top: 24px; display: flex; flex-direction: column; gap: 24px; }
+.group { background: var(--surface-2); border-radius: var(--r-panel); padding: 24px 32px; display: flex; flex-direction: column; gap: 22px; }
+.group-head { font-size: 22px; letter-spacing: 2px; font-weight: 700; color: var(--muted); margin: 0; line-height: 28px; }
+.group .row { display: flex; align-items: center; gap: 24px; }
+.group .setting.chips, .group .setting[data-setting=popularity] { gap: 24px; }
+.group .setting.chips .setting-label, .group .setting[data-setting=popularity] .setting-label { width: 150px; flex: none; line-height: 28px; }
+.row-note { font-size: 24px; color: var(--muted); white-space: nowrap; }
+.group .chip-mark { box-shadow: 0 0 0 3px var(--surface-2); }
+.pace { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+.pace-tile { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pace-tile .setting { justify-content: space-between; }
+.pace-tile .setting-label { font-size: 26px; color: var(--text); font-weight: 700; }
+.pace-tile .pill-btn { width: 44px; }
+.pace-tile .pill-value { min-width: 80px; }
+.pace-note { margin: 0; font-size: 22px; line-height: 28px; color: var(--muted); }
+
+/* ------------------------------------------------------------------ Lobby: big join, quiet host */
+.lobby .stage-top { height: 56px; }
+.lobby-game { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; min-width: 0; overflow: hidden; }
+.lobby-game .tag { font-weight: 700; letter-spacing: 2px; color: var(--text); }
+.lobby-game .mode { font-size: 30px; font-weight: 700; color: var(--text); }
+.menu-btn {
+  flex: none; height: 56px; padding: 0 22px 0 18px; border-radius: 999px; border: 2px solid var(--line); background: transparent; color: var(--text);
+  font: inherit; font-size: var(--h-caption); font-weight: 700; display: inline-flex; align-items: center; gap: 12px; cursor: pointer;
+}
+.menu-btn:hover { border-color: var(--muted); }
+.menu-btn[aria-expanded=true] { background: var(--surface); border-color: var(--surface); }
+.menu-btn:focus-visible, .menu-item:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.lobby-main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 40px; }
+.lobby-hero { display: flex; align-items: center; gap: 56px; }
+.lobby .join { flex: none; display: flex; flex-direction: column; max-width: 600px; }
+.lobby .room-code-big { line-height: 176px; margin-top: 4px; }
+.lobby .join-at { margin-top: 12px; }
+.lobby .qr-block { gap: 14px; }
+.lobby .qr-block .qr { width: 216px; height: 216px; border-radius: 14px; padding: 12px; }
+.lobby-go { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; align-items: stretch; }
+.lobby .hbtn.start { height: 96px; font-size: 38px; border-radius: 16px; }
+.lobby .hbtn.start:disabled { font-size: 30px; }
+.lobby .invite { align-self: center; }
+.lobby .invite.copied { color: var(--correct); }
+.invite-note { margin: -18px 0 0; text-align: center; white-space: nowrap; font-size: var(--h-caption); color: var(--muted); }
+.lobby .players-head { margin-top: 0; }
+.kick-bar { display: flex; align-items: center; gap: 24px; font-size: var(--h-caption); color: var(--muted); }
+.kick-bar .hbtn { height: 48px; font-size: 24px; padding: 0 24px; box-shadow: inset 0 0 0 2px var(--accent); background: transparent; }
+.lobby .pchip { height: 52px; padding: 0 18px; }
+.lobby .pchip.dim { box-shadow: inset 0 0 0 2px var(--surface); }
+.lobby .pchip.armed { box-shadow: inset 0 0 0 2px var(--miss); }
+.lobby .pchip.armed > .ic { display: none; }
+.lobby .pempty { margin-top: 16px; height: 180px; border-radius: var(--r-panel); padding: 0; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.lobby .pempty .big { font-size: 36px; font-weight: 700; display: flex; align-items: center; gap: 16px; }
+.lobby .pempty .big .ic { color: var(--muted); }
+.lobby .pempty .small { font-size: var(--h-caption); color: var(--muted); }
+.menu-backdrop { position: absolute; inset: 0; z-index: 4; }
+.host-menu {
+  position: absolute; top: 104px; right: var(--host-pad-x); z-index: 5; width: 400px; padding: 12px; border-radius: var(--r-panel); background: var(--surface);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .55); display: flex; flex-direction: column; gap: 4px;
+}
+.menu-item {
+  height: 64px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--text); font: inherit; font-size: 28px; font-weight: 700;
+  display: flex; align-items: center; gap: 16px; padding: 0 16px; text-align: left; cursor: pointer; text-decoration: none;
+}
+.menu-item .ic { color: var(--muted); }
+.menu-item:hover, .menu-item:focus-visible { background: var(--raised); }
+.host-menu hr { border: 0; height: 2px; background: var(--inset); margin: 6px 8px; }
+/* A phone held sideways (stage scale < 0.6): fewer, bigger things. */
+.stage-compact .lobby { --h-caption: 30px; }
+.stage-compact .lobby .stage-top { height: 64px; }
+.stage-compact .lobby-game .facts { display: none; }
+.stage-compact .lobby-game .mode { font-size: 36px; }
+.stage-compact .lobby .menu-btn { height: 64px; font-size: 30px; }
+.stage-compact .lobby-main { gap: 28px; }
+.stage-compact .lobby .room-code-big { font-size: 168px; line-height: 160px; }
+.stage-compact .lobby .room-code-big.wide { font-size: 140px; }
+.stage-compact .lobby .join-at { font-size: 32px; }
+.stage-compact .lobby .join-at b { font-size: 38px; }
+.stage-compact .lobby .qr-block .qr { width: 224px; height: 224px; }
+.stage-compact .lobby .hbtn.start { height: 104px; font-size: 42px; }
+.stage-compact .lobby .hbtn.start:disabled { font-size: 32px; }
+.stage-compact .lobby .invite-note { display: none; }
+.stage-compact .lobby .players-head h2 { font-size: 40px; }
+.stage-compact .lobby .pgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stage-compact .lobby .pchip { height: 60px; }
+.stage-compact .lobby .pchip .pname { font-size: 32px; }
+.stage-compact .lobby .pgrid.many { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.stage-compact .lobby .pgrid.many .pchip { height: 52px; padding: 0 14px; gap: 10px; }
+.stage-compact .lobby .pgrid.many .pname { font-size: 30px; }
+.stage-compact .lobby .pgrid.many .away-word { display: none; }
+.stage-compact .lobby .pempty { height: 150px; }
+.stage-compact .host-menu { top: 112px; width: 460px; }
+.stage-compact .menu-item { height: 72px; font-size: 32px; }
+
+/* ------------------------------------------------------------------ Reveal: song card + a board that fits */
+.reveal .rv-song { flex: none; height: auto; display: flex; align-items: center; gap: 56px; padding: 24px 40px; border-radius: var(--r-panel); background: var(--surface-2); }
+.reveal.tier-c .rv-song { padding: 0; background: transparent; gap: 48px; }
+.reveal .reveal-year-col { width: auto; }
+.reveal .reveal-year { line-height: 1; }
+.reveal.tier-a .reveal-year { font-size: 132px; }
+.reveal.tier-b .reveal-year { font-size: 112px; }
+.reveal.tier-c .reveal-year { font-size: 100px; }
+.reveal .reveal-song { padding-bottom: 0; gap: 6px; }
+.reveal .reveal-title, .reveal .reveal-artist {
+  white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere;
+}
+.reveal.tier-a .reveal-title { font-size: 84px; }
+.reveal.tier-b .reveal-title { font-size: 64px; }
+.reveal.tier-c .reveal-title { font-size: 52px; }
+.reveal.tier-a .reveal-artist { font-size: 44px; }
+.reveal.tier-b .reveal-artist { font-size: 36px; }
+.reveal.tier-c .reveal-artist { font-size: 32px; }
+.reveal .reveal-artist .feat { font-weight: 500; }
+.reveal .rv-board { position: relative; inset: auto; flex: 1; min-height: 0; margin-top: 16px; padding-bottom: 0; overflow-y: auto; }
+.reveal .rv-foot { margin-top: 12px; height: 64px; display: flex; align-items: center; gap: 24px; }
+.reveal .rv-foot .corner-code { position: static; }
+.reveal .foot-hint { display: flex; align-items: center; gap: 8px; font-size: 22px; color: var(--muted); }
+.reveal .foot-hint .ic-correct { color: var(--correct); }
+.reveal .foot-hint .ic-miss { color: var(--miss); }
+
+/* Rows (tiers B and C): a grid per row, rows stretch to fill the height up to a max, then the board centres. */
+.reveal .rows, .reveal .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.reveal .rows .lb-head, .reveal .col .lb-head, .reveal .rows .lb-row, .reveal .col .lb-row {
+  display: grid; grid-template-columns: var(--cols); gap: 16px; align-items: center; margin: 0; padding: 0 20px;
+}
+.reveal .lb-head { flex: none; height: 32px; }
+.reveal .lb-head span:nth-last-child(-n+2) { text-align: right; }
+.reveal.reveal-tl .lb-head span:nth-last-child(2) { text-align: left; }
+.reveal .rows .lb-row, .reveal .col .lb-row { flex: 1 1 0; height: auto; background: transparent; }
+.reveal .rows .lb-row:nth-child(even), .reveal .col .lb-row:nth-child(even) { background: var(--surface-2); }
+.reveal .rows .lb-row.top, .reveal .col .lb-row.top { background: var(--you); }
+.reveal .c-name { width: auto; min-width: 0; }
+.reveal .c-guesscell { display: flex; align-items: center; gap: 16px; min-width: 0; white-space: nowrap; }
+.reveal .c-guess, .reveal .c-placed, .reveal .c-result, .reveal .c-tlresult { width: auto; }
+.reveal .c-guess { min-width: 2.9em; }
+.reveal .c-artist { width: auto; min-width: 0; overflow: hidden; }
+.reveal .c-num { width: auto; }
+.reveal .c-cards { width: auto; }
+.reveal.tier-b .rows .lb-row { min-height: 40px; max-height: 80px; font-size: 28px; }
+.reveal.tier-b .c-name, .reveal.tier-b .c-guess, .reveal.tier-b .c-placed, .reveal.tier-b .c-num { font-size: 32px; line-height: 40px; }
+.reveal.tier-b.reveal-cy { --cols: 48px 210px 340px minmax(0, 1fr) 96px 96px; }
+.reveal.tier-b.reveal-tl { --cols: 48px 210px 370px minmax(0, 1fr) 250px; }
+.reveal.tier-c .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.reveal.tier-c .col .lb-head, .reveal.tier-c .col .lb-row { gap: 10px; padding: 0 12px; }
+.reveal.tier-c .col .lb-head { font-size: 22px; height: 26px; }
+.reveal.tier-c .col .lb-row { min-height: 38px; max-height: 64px; font-size: 22px; }
+.reveal.tier-c .c-name { font-size: 24px; }
+.reveal.tier-c .c-guess, .reveal.tier-c .c-placed, .reveal.tier-c .c-num { font-size: 24px; line-height: 30px; }
+.reveal.tier-c .c-guesscell { gap: 8px; }
+.reveal.tier-c .result-word, .reveal.tier-c .c-result .off { display: none; }
+.reveal.tier-c .c-cards .bar { display: none; }
+.reveal.tier-c.reveal-cy { --cols: 34px 128px 112px minmax(0, 1fr) 56px 56px; }
+.reveal.tier-c.reveal-tl { --cols: 34px 128px 190px minmax(0, 1fr) 76px; }
+
+/* Cards (tier A): one big card per player. */
+.reveal .cards { display: flex; flex-direction: row; justify-content: center; align-items: stretch; gap: 32px; }
+.reveal .lb-row.pcard {
+  flex: 1 1 0; max-width: 560px; height: auto; margin: 0; padding: 22px 30px; display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  border-radius: var(--r-panel); background: var(--surface-2); color: var(--text); font-size: 28px;
+}
+.reveal .pcard.top { box-shadow: inset 0 0 0 3px var(--accent); }
+.pc-head { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+.pc-rank { font-size: 32px; font-weight: 700; color: var(--muted); }
+.pcard.top .pc-rank { color: var(--accent); }
+.pc-name { font-size: 40px; font-weight: 700; line-height: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pc-sec { display: flex; flex-direction: column; gap: 2px; }
+.pc-label { font-size: 24px; color: var(--muted); font-weight: 500; }
+.pc-val { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 30px; font-weight: 700; }
+.reveal .pcard .c-guess, .reveal .pcard .c-placed { font-size: 34px; line-height: 40px; }
+.reveal .pcard .c-artist { font-size: 30px; flex-wrap: wrap; row-gap: 6px; overflow: visible; }
+.reveal .pcard .c-artist .typed { white-space: normal; overflow: visible; }
+.pc-foot { margin-top: auto; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-top: 8px; border-top: 2px solid var(--inset); }
+.reveal .pcard .c-round { font-size: 52px; line-height: 56px; color: var(--accent); }
+.reveal .pcard .c-round.zero { color: var(--muted); }
+.reveal .pcard .c-total { font-size: 44px; }
+.reveal .pcard .c-total .pc-label { font-size: 28px; }
+.reveal .pcard .c-cards { flex: 1; justify-content: space-between; }
+.reveal .pcard .c-cards .bar { flex: 1; max-width: 320px; height: 14px; border-radius: 7px; }
+.reveal .pcard .c-cards .c-num { font-size: 40px; }
+
+/* The host's one override control. */
+.reveal .c-artist .mark { flex: none; display: inline-flex; position: relative; }
+.judge-one {
+  margin-left: auto; flex: none; height: 40px; padding: 0 14px; border: 2px solid var(--muted); border-radius: var(--r-chip); background: transparent;
+  color: var(--text); font: inherit; font-size: 22px; line-height: 1; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.judge-one:hover { border-color: var(--text); }
+.judge-one.quiet { border-color: var(--line); color: var(--muted); font-weight: 500; }
+.judge-one.quiet:hover { color: var(--text); }
+.judge-one.mine { border-color: var(--accent); color: var(--accent); }
+.vbtn {
+  flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: var(--r-chip);
+  background: transparent; cursor: pointer; position: relative; padding: 0;
+}
+.vbtn:hover { border-color: var(--muted); }
+.vbtn.mine { border-color: var(--accent); }
+.vbtn.mine::after, .reveal .c-artist .mark.mine::after {
+  content: ''; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+}
+.judge-one:focus-visible, .vbtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.reveal.tier-b .rv-song { padding: 18px 36px; }
+.reveal .rows .judge-one, .reveal .col .judge-one { height: 36px; }
+.reveal.tier-c .vbtn { width: 34px; height: 34px; }
+/* Tier A cards on a short board (a very long title on a small screen): tighter cards instead of a scroll. */
+.reveal .cards.tight .pcard { padding: 14px 24px; gap: 4px; }
+.reveal .cards.tight .pc-name { font-size: 32px; line-height: 38px; }
+.reveal .cards.tight .pc-label { font-size: 22px; }
+.reveal .cards.tight .c-guess, .reveal .cards.tight .c-placed, .reveal .cards.tight .pc-val, .reveal .cards.tight .c-artist { font-size: 26px; line-height: 32px; }
+.reveal .cards.tight .c-round { font-size: 40px; line-height: 44px; }
+.reveal .cards.tight .c-total { font-size: 32px; }

@@ -27,6 +27,13 @@ export const POOL: GameSong[] = Array.from({ length: 60 }, (_, i) => ({
 export const silent: ClipPlayer = { async play() { /* no audio in the preview */ }, stop() { /* */ }, onError() { /* */ } };
 
 export async function mountHostPreview(root: HTMLElement, count: number) {
+  // #/dev-host/N?long : every song gets a very long made-up title and featured artists (checks the reveal never cuts a title).
+  if (location.hash.includes('long')) {
+    POOL.forEach((s, i) => {
+      s.title = `The Unbelievably Long and Winding Story of a Paper Lantern That Floated Over the Harbor (Extended Remix ${i + 1})`;
+      s.featuredArtists = ['DJ Lowtide', 'Kestrel Moon', 'The Saltwater Choir'];
+    });
+  }
   const backend = createFakeBackend(Date.now());
   // Keep the fake database clock on real time, so Pause holds the real time left and Resume carries on from there.
   let last = Date.now();

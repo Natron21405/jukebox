@@ -6,7 +6,7 @@ import type { HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout } from './dom';
 import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
 import {
-  audioOnPhones, DECIDED_BY, MODE_NAME, betweenView, overrideButtons, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
+  audioOnPhones, DECIDED_BY, MODE_NAME, betweenView, artistGuess, revealTier, type RevealEntry, closedView, keepScroll, listeningParts, listeningView, nameList, overView, revealTop, revealView,
   pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
@@ -255,16 +255,16 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     return closedView({ stageTag: roundTag(s), stageRest: MODE_NAME[mode], code: deps.code, line: 'Counting up the cards…', onShow: () => void endNow() }, ...alerts());
   }
 
-  /** The artist cell (Timeline: no points, it is the tiebreak): pass / no pass, and the host's override buttons on every typed guess. */
-  function artistCell(row: TimelineRevealRow | undefined, sudden: boolean) {
+  /** The artist cell (Timeline: no points, it is the tiebreak): pass / no pass, and the host's one override control. */
+  function artistCell(row: TimelineRevealRow | undefined, sudden: boolean, compact: boolean) {
     if (sudden) return h('span', { class: 'c-artist tl', 'data-mark': 'artist', 'data-ok': 'none' }, h('span', { class: 'typed none' }, '—'));
     if (!row || row.typed === '') {
       return h('span', { class: 'c-artist tl', 'data-mark': 'artist', 'data-ok': 'none', 'data-artist-hit': 'false' }, h('span', { class: 'typed none' }, 'No artist'));
     }
-    return h('span', { class: 'c-artist tl', 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
-      icon(row.artistHit ? 'correct' : 'miss', 24, row.artistHit ? 'r-correct' : 'r-miss'),
-      h('span', { class: 'typed', title: row.typed }, `“${row.typed}”`),
-      overrideButtons(row.playerId, row.override, override));
+    return artistGuess({
+      playerId: row.playerId, typed: row.typed, hit: row.artistHit, override: row.override, compact, tl: true, set: override,
+      attrs: { 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
+    });
   }
 
   function revealScreen(s: HostState) {
@@ -274,15 +274,15 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const goal = rv.targetCards;
     const people = sudden ? s.players.filter((p) => rowsById.has(p.id)) : s.players;
     const board = rankBoard('timeline', people.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })));
+    const tier = revealTier(board.length);
     const byId = new Map(s.players.map((p) => [p.id, p]));
-    const head = tableHead([['#', 40], ['Player', 160], [sudden ? 'Year guess' : 'Placed it', 180], ['Result', 150], ['Artist', 'flex'], ['Cards', 226, true]]);
-    const rows = board.map((b) => {
+    const entries: RevealEntry[] = board.map((b) => {
       const r = rowsById.get(b.id);
       const p = byId.get(b.id)!;
       // The timeline as it was when the player placed the card: today's, minus this song's card if it was added.
       const before = r?.correct ? (() => { const i = p.timeline.findIndex((c) => c.songId === rv.song.id); return i < 0 ? p.timeline : [...p.timeline.slice(0, i), ...p.timeline.slice(i + 1)]; })() : p.timeline;
-      let placed: Node;
-      let result: Node;
+      let placed: HTMLElement;
+      let result: HTMLElement;
       if (sudden) {
         const kind = yearResult(r?.year == null ? null : r.distance, closeWithin);
         placed = h('span', { class: `c-placed${r?.year == null ? ' none' : ''}` }, r?.year == null ? 'No answer' : String(r.year));
@@ -293,17 +293,18 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
         result = h('span', { class: 'c-tlresult', 'data-mark': 'placement', 'data-ok': String(!!r?.correct) }, !none && resultMark(r!.correct ? 'correct' : 'miss', 24));
       }
       const pct = Math.min(100, Math.round((b.total / goal) * 100));
-      return h('div', {
-        class: 'lb-row', role: 'row', 'data-player': b.name, 'data-rank': String(b.rank), 'data-total': String(b.total), 'data-hits': String(b.hits),
-        'data-cards': String(b.total), 'data-correct': String(!!r?.correct),
-      },
-        h('span', { class: `c-rank${b.rank === 1 ? ' top' : ''}` }, String(b.rank)),
-        h('span', { class: 'c-name', style: 'width:160px', title: b.name }, b.name),
-        placed, result,
-        artistCell(r, sudden),
-        h('span', { class: 'c-cards' },
+      return {
+        attrs: {
+          'data-player': b.name, 'data-rank': String(b.rank), 'data-total': String(b.total), 'data-hits': String(b.hits),
+          'data-cards': String(b.total), 'data-correct': String(!!r?.correct),
+        },
+        rank: b.rank, name: b.name,
+        guess: [placed, result],
+        artist: artistCell(r, sudden, tier === 'c'),
+        total: h('span', { class: 'c-cards' },
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { class: r?.correct ? 'gained' : '', style: `width:${pct}%` })),
-          h('span', { class: 'c-num', style: 'width:90px', 'data-lb-hits': String(b.hits), title: `${plural(b.hits, 'artist')} named` }, `${b.total}/${goal}`)));
+          h('span', { class: 'c-num', 'data-lb-hits': String(b.hits), title: `${plural(b.hits, 'artist')} named` }, `${b.total}/${goal}`)),
+      };
     });
     const gained = rv.rows.filter((r) => r.correct).length;
     const o = rv.outcome;
@@ -311,7 +312,9 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const roundLabel = sudden ? `Sudden death · ${MODE_NAME[mode]}` : `Round ${rv.roundsPlayed} · ${MODE_NAME[mode]}`;
     return revealView({
       code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
-      stageClass: 'reveal-tl', top: revealTop(rv.song, roundLabel), head, rows, count: rows.length, label, busy,
+      stageClass: 'reveal-tl', top: revealTop(rv.song, roundLabel, tier), entries, tier, label, busy,
+      cols: ['#', 'Player', sudden ? 'Year guess' : 'Placed it', 'Artist', 'Cards'],
+      hint: tier === 'c' && !sudden && rv.rows.some((r) => r.typed !== ''),
       attrs: { 'data-placed-count': String(gained) },
       onNext: () => {
         if (o.status === 'winner') void finish();

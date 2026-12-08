@@ -3,13 +3,14 @@
 //   node tools/fetch-song-meta.mjs [--input FILE] [--output FILE] [--limit N] [--skip-songs] [--skip-artists] [--selftest]
 // LASTFM_API_KEY in .env (free: https://www.last.fm/api/account/create) adds Last.fm data; without it only Deezer
 // data is collected. Deezer needs no key. Adding the key later and re-running fills in only songs not yet done,
-// so delete data/work/song-meta.json first to redo them with Last.fm.
+// so delete data/work/song-meta.json and
+// data/work/artist-top.json first to redo them with Last.fm.
 //
 // Stage 1 (songs): for each song in app/public/songs.json, Last.fm listeners/playcount and top tags
 //   (artist tags when the track has few), Deezer rank and album genres. Writes data/work/song-meta.json:
 //   [{ id, lastfmListeners, lastfmPlaycount, deezerRank, tags: [{name,count}], tagSource, deezerGenres }]
-// Stage 2 (artists): Last.fm listeners for every main artist in the pool plus the current top-chart
-//   artists, then the top tracks of the biggest ones. Writes data/work/artist-top.json, used to find hits
+// Stage 2 (artists): Last.fm listeners (or Deezer fans when there is no key) for every main artist in the pool
+//   plus the current top-chart artists, then the top tracks of the biggest ones. Writes data/work/artist-top.json, used to find hits
 //   that are missing from the game.
 // Resumable: progress is saved as it goes; Ctrl-C and re-run are safe. Prints counts only, never titles or artists.
 import fs from 'node:fs';
@@ -138,8 +139,13 @@ export function createClient({ apiKey, fetchImpl = fetch, sleep = (ms) => new Pr
     return { id: song.id, ...a, ...b };
   }
 
+  // Artist stage. With a Last.fm key: Last.fm listeners and top tracks. Without: Deezer fans and top tracks.
   async function chartArtists(pages) {
     const names = [];
+    if (!apiKey) {
+      const j = await dzGet(`${DEEZER}/chart/0/artists?limit=100`);
+      return arr(j?.data).map((a) => a?.name).filter(Boolean);
+    }
     for (let page = 1; page <= pages; page++) {
       const j = await lf({ method: 'chart.getTopArtists', limit: '100', page: String(page) });
       names.push(...arr(j?.artists?.artist).map((a) => a?.name).filter(Boolean));
@@ -148,12 +154,22 @@ export function createClient({ apiKey, fetchImpl = fetch, sleep = (ms) => new Pr
   }
 
   async function artistInfo(artist) {
+    if (!apiKey) {
+      const j = await dzGet(`${DEEZER}/search/artist?${new URLSearchParams({ q: artist, limit: '5' })}`);
+      const a = arr(j?.data).find((r) => r?.name && norm(r.name) === norm(artist));
+      return a ? { name: a.name, listeners: num(a.nb_fan), playcount: null, deezerId: a.id, source: 'deezer' } : null;
+    }
     const j = await lf({ method: 'artist.getInfo', artist });
     const a = j?.artist;
-    return a ? { name: a.name || artist, listeners: num(a.stats?.listeners), playcount: num(a.stats?.playcount) } : null;
+    return a ? { name: a.name || artist, listeners: num(a.stats?.listeners), playcount: num(a.stats?.playcount), source: 'lastfm' } : null;
   }
 
-  async function topTracks(artist, limit) {
+  async function topTracks(artist, limit, info) {
+    if (info?.source === 'deezer') {
+      const j = await dzGet(`${DEEZER}/artist/${info.deezerId}/top?limit=${limit}`);
+      return arr(j?.data).map((t) => ({ name: t?.title, listeners: null, playcount: null, deezerRank: num(t?.rank) }))
+        .filter((t) => t.name);
+    }
     const j = await lf({ method: 'artist.getTopTracks', artist, limit: String(limit) });
     return arr(j?.toptracks?.track).map((t) => ({ name: t?.name, listeners: num(t?.listeners), playcount: num(t?.playcount) }))
       .filter((t) => t.name);
@@ -242,7 +258,7 @@ export async function runArtists({ input, output, client, log = console.log, con
       for (const [key, v] of biggest) {
         if (st.stopped) { stopped = true; return; }
         if (key in state.top) continue;
-        state.top[key] = await client.topTracks(v.name, config.topTracksPerArtist);
+        state.top[key] = await client.topTracks(v.name, config.topTracksPerArtist, v);
         if (++j % config.saveEvery === 0) write();
       }
     } catch (e) { error = e; }
@@ -251,7 +267,7 @@ export async function runArtists({ input, output, client, log = console.log, con
   const infoCount = Object.values(state.info).filter(Boolean).length;
   if (error) log(`artists stopped: ${error.message}. Re-run to resume.`);
   else if (stopped) log('artists stopped by user. Re-run to resume.');
-  log(`artists: ${infoCount} found on Last.fm, top tracks for ${Object.keys(state.top).length}`);
+  log(`artists: ${infoCount} found, top tracks for ${Object.keys(state.top).length}`);
   return { found: infoCount, withTop: Object.keys(state.top).length, error };
 }
 
@@ -267,7 +283,7 @@ const arg = (name, def) => { const i = process.argv.indexOf(name); return i > -1
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const apiKey = loadEnv().LASTFM_API_KEY;
-  if (!apiKey) console.log('No LASTFM_API_KEY in .env: collecting Deezer data only (no Last.fm listeners or tags, no artist stage).');
+  if (!apiKey) console.log('No LASTFM_API_KEY in .env: collecting Deezer data only (no Last.fm listeners or tags; artist stage uses Deezer fans).');
   const client = createClient({ apiKey });
   if (process.argv.includes('--selftest')) {
     const r = await selfTest(client);
@@ -279,7 +295,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const r = await runSongs({ input, output: path.resolve(arg('--output', path.join(ROOT, 'data/work/song-meta.json'))), limit: Number(arg('--limit', Infinity)), client });
       failed ||= !!r.error || r.remaining > 0;
     }
-    if (!failed && apiKey && !process.argv.includes('--skip-artists')) {
+    if (!failed && !process.argv.includes('--skip-artists')) {
       const r = await runArtists({ input, output: path.join(ROOT, 'data/work/artist-top.json'), client });
       failed ||= !!r.error;
     }

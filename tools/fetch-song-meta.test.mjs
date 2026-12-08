@@ -43,6 +43,9 @@ function stub({ limitOnce = false } = {}) {
         ] });
         return json({ data: [] });
       }
+      if (u.pathname === '/chart/0/artists') return json({ data: [{ name: 'Chart Person' }] });
+      if (u.pathname === '/search/artist') return json({ data: p.q === 'Nobody Known' ? [] : [{ id: p.q.length, name: p.q, nb_fan: p.q.length * 10 }] });
+      if (/^\/artist\/\d+\/top$/.test(u.pathname)) return json({ data: [{ title: 'Made Up Hit', rank: 5000 }] });
       if (u.pathname.startsWith('/album/')) return json({ genres: { data: [{ name: 'Rock' }] } });
     }
     return json({}, 404);
@@ -110,4 +113,20 @@ test('without a Last.fm key only Deezer is called', async () => {
   assert.equal(r.deezer, 1);
   assert.equal(r.lastfm, 0);
   assert.ok(calls.every((c) => c === '/search' || c.startsWith('/album/')));
+});
+
+test('artists without a Last.fm key use Deezer', async () => {
+  const dir = tmp();
+  const input = path.join(dir, 'songs.json');
+  const output = path.join(dir, 'artist-top.json');
+  fs.writeFileSync(input, JSON.stringify(songs));
+  const { fetchImpl, calls } = stub();
+  const client = createClient({ apiKey: undefined, fetchImpl, sleep: async () => {}, config: fast });
+  const r = await runArtists({ input, output, client, config: { ...fast, topArtists: 2 }, log: () => {} });
+  assert.equal(r.error, null);
+  assert.equal(r.found, 3);
+  assert.equal(r.withTop, 2);
+  const st = JSON.parse(fs.readFileSync(output, 'utf8'));
+  assert.equal(Object.values(st.top)[0][0].deezerRank, 5000);
+  assert.ok(calls.every((c) => !c.includes('.')), 'no Last.fm calls');
 });

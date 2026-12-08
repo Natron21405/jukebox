@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { matchArtist } from './matcher';
+import { matchArtist, normalizeName } from './matcher';
 import { scoreClosestYearRound } from './scoring';
 import type { Song } from './types';
 
@@ -47,6 +47,15 @@ export function isUsableYear(y: unknown): y is number {
   return typeof y === 'number' && Number.isInteger(y) && y >= CONFIG.closestYear.guessYearMin && y <= CONFIG.closestYear.guessYearMax;
 }
 
+/**
+ * The note beside a wrong artist. A guess that is simply someone else says "Wrong artist" (the screen already shows what
+ * they typed); a guess with the right artist plus an extra name points at the extra name, since that is what failed it.
+ */
+function wrongNameNote(typed: string, wrong: readonly string[]): string {
+  const whole = wrong.length === 1 && wrong[0] === normalizeName(typed);
+  return whole ? 'Wrong artist' : `${wrong.map((w) => `“${w}”`).join(', ')} isn’t on this song`;
+}
+
 /** Does the typed artist count? A host override beats the matcher. An empty guess never counts, even if overridden. */
 export function artistResult(
   typed: string, song: GameSong, override: boolean | null | undefined,
@@ -55,7 +64,7 @@ export function artistResult(
   if (text === '') return { autoMatched: false, hit: false, note: null };
   const m = matchArtist(text, song);
   const note = m.reason === 'featured-only' ? 'Only a featured artist'
-    : m.reason === 'wrong-name' ? `Not on the song: ${m.wrong.join(', ')}` : null;
+    : m.reason === 'wrong-name' ? wrongNameNote(text, m.wrong) : null;
   return { autoMatched: m.matched, hit: override == null ? m.matched : override, note };
 }
 

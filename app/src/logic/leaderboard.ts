@@ -48,17 +48,34 @@ export function ordinal(n: number): string {
   return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`;
 }
 
+/** One tied player's answer in the last sudden-death song: how far off their year was (null = no answer). */
+export interface TiebreakRow { playerId: string; distance: number | null }
+
 /**
- * Final places once the game is decided. Same order as rankBoard, except that a tie for first that was settled
- * (sudden death, or the Timeline tiebreak) puts the winner alone in 1st and the others they tied with in 2nd.
+ * Final places once the game is decided. Same order as rankBoard, except for a tie for first that was settled
+ * (sudden death, or the Timeline tiebreak): the winner is alone in 1st, and the others they tied with follow.
+ * With the last sudden-death song's answers (`tiebreak`), those others are placed by how close they were there
+ * (2nd, 3rd…; equal distances share a place; no answer, or out of that song, comes last). Without it they share 2nd.
  */
-export function finalStandings(mode: BoardMode, players: readonly BoardInput[], winnerId: string | null): BoardRow[] {
+export function finalStandings(
+  mode: BoardMode, players: readonly BoardInput[], winnerId: string | null, tiebreak: readonly TiebreakRow[] = [],
+): BoardRow[] {
   const rows = rankBoard(mode, players);
   if (!winnerId || !rows.some((r) => r.id === winnerId)) return rows;
   const w = rows.find((r) => r.id === winnerId)!;
   const tiedTop = rows.filter((r) => r.rank === 1);
   if (w.rank !== 1 || tiedTop.length === 1) return rows;
-  return [w, ...rows.filter((r) => r.id !== winnerId)].map((r) => (r.id === winnerId ? r : r.rank === 1 ? { ...r, rank: 2 } : r));
+  const far = (id: string) => {
+    const t = tiebreak.find((x) => x.playerId === id);
+    return !t ? Number.POSITIVE_INFINITY : t.distance ?? Number.MAX_SAFE_INTEGER;
+  };
+  const others = tiedTop.filter((r) => r.id !== winnerId).sort((a, b) => far(a.id) - far(b.id)); // stable: keeps rankBoard's name order
+  const placed: BoardRow[] = [{ ...w, rank: 1 }];
+  others.forEach((r, i) => {
+    const prev = others[i - 1];
+    placed.push({ ...r, rank: prev && far(prev.id) === far(r.id) ? placed[placed.length - 1].rank : i + 2 });
+  });
+  return [...placed, ...rows.filter((r) => r.rank !== 1)];
 }
 
 /**
@@ -75,4 +92,11 @@ export function placeChange(
     return g ? { ...p, total: p.total - g.total, hits: (p.hits ?? 0) - (g.hits ?? 0) } : p;
   }), id);
   return now === null || before === null ? null : before - now;
+}
+
+/** The tied players' answers from a round, if it is a revealed sudden-death song (both modes store playerId + distance). */
+export function tiebreakRows(round: { kind?: string; status?: string; reveal?: unknown } | null | undefined): TiebreakRow[] {
+  if (!round || round.kind !== 'sudden_death' || round.status !== 'revealed') return [];
+  const rows = (round.reveal as { rows?: Array<{ playerId: string; distance: number | null }> } | null)?.rows ?? [];
+  return rows.map((r) => ({ playerId: r.playerId, distance: r.distance ?? null }));
 }

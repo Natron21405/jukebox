@@ -61,7 +61,7 @@ export class TimelineGame {
       await this.dealMissing((await this.d.session.state()).players);
       await this.d.session.updateRoom({
         mode: 'timeline', status: 'playing',
-        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null },
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
       });
     });
   }

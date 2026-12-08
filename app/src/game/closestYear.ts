@@ -31,6 +31,10 @@ export function suddenDeathContenders(settings: Record<string, unknown>): string
 export function winnerOf(settings: Record<string, unknown>): { winnerId: string; decidedBy: string } | null {
   return typeof settings.winnerId === 'string' ? { winnerId: settings.winnerId, decidedBy: String(settings.decidedBy ?? '') } : null;
 }
+/** The host has put the final results on its screen, so phones may show the winner too (both modes). */
+export function finalShownOn(settings: Record<string, unknown>): boolean {
+  return settings.finalShown === true;
+}
 const roundsPlayedOf = (settings: Record<string, unknown>) => (typeof settings.roundsPlayed === 'number' ? settings.roundsPlayed : 0);
 /**
  * The reveal and the room's outcome (status, winner, sudden-death list) are two separate writes. If the second one never
@@ -96,7 +100,7 @@ export class ClosestYearGame {
     return this.serial(async () => {
       await this.d.session.updateRoom({
         mode: 'closest_year', status: 'playing',
-        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null },
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
       });
     });
   }

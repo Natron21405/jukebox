@@ -613,7 +613,9 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .dial-tick { position: absolute; width: 2px; background: var(--faint); }
 .dial-tick.decade { background: var(--muted); }
 .dial-label { position: absolute; top: 28px; width: 48px; text-align: center; font-size: 24px; font-weight: 700; line-height: 28px; color: var(--muted); }
-.dial-needle { position: absolute; top: -4px; width: 6px; height: 32px; background: var(--accent); border-radius: 3px; }
+/* The year pin: the logo's pin (round head on a stem) standing on the timeline. */
+.dial-needle { position: absolute; top: -2px; width: 6px; height: 30px; background: var(--accent); border-radius: 3px; }
+.dial-needle::before { content: ''; position: absolute; left: -8px; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); }
 
 /* Scrolling host tables (reveal + game over) */
 .lb-block { flex: 1; min-height: 0; display: flex; flex-direction: column; }

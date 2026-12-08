@@ -154,7 +154,26 @@ export function hostStage(props: Record<string, string>, ...children: Child[]): 
   }
   setStageScale();
   const { class: cls = '', ...rest } = props;
-  return h('div', { class: 'stage-wrap' }, h('main', { class: `stage ${cls}`.trim(), ...rest }, ...children));
+  return h('div', { class: 'stage-wrap' }, h('main', { class: `stage ${cls}`.trim(), ...rest }, ...children), rotateHint());
+}
+
+/**
+ * The host screens are a wide 16:9 canvas, so on a phone held upright everything shrinks to a thin strip. A cover asks
+ * to turn the phone sideways (CSS shows it only on a narrow portrait screen); "Keep it upright" hides it for this visit.
+ */
+let keepUpright = false;
+function rotateHint(): HTMLElement | null {
+  if (keepUpright) return null;
+  const el = h('div', { class: 'rotate-hint', role: 'dialog', 'aria-label': 'Turn your phone sideways', 'data-rotate-hint': '' },
+    h('div', { class: 'rotate-card' },
+      h('span', { class: 'rotate-icon' }, icon('phone', 72, 'ic-accent')),
+      h('div', { class: 'rotate-title' }, 'Turn your phone sideways'),
+      h('div', { class: 'rotate-note' }, 'The host screen is made for a wide screen. Everyone else plays on their own phone.'),
+      h('button', {
+        class: 'rotate-keep', type: 'button', 'data-action': 'keep-upright',
+        onclick: () => { keepUpright = true; document.querySelectorAll('[data-rotate-hint]').forEach((n) => n.remove()); },
+      }, 'Keep it upright')));
+  return el;
 }
 
 // ------------------------------------------------------------------ scrolling host table

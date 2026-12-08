@@ -138,7 +138,7 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
       expect(q(hostRoot, '.lb-row[data-player=Ana] [data-artist-hit]')!.getAttribute('data-artist-hit')).toBe('true');
       expect(q(hostRoot, '.lb-row[data-player=Ben] [data-mark=artist]')!.getAttribute('data-ok')).toBe('false');
       // On the host screen the reason is only a tooltip, not extra text on the row.
-      expect(q(hostRoot, '.lb-row[data-player=Ben] [data-artist-hit]')!.getAttribute('title')).toBe('Not on the song: someone else');
+      expect(q(hostRoot, '.lb-row[data-player=Ben] [data-artist-hit]')!.getAttribute('title')).toBe('Wrong artist');
       expect(q(hostRoot, '.lb-row[data-player=Ana] [data-artist-hit]')!.hasAttribute('title')).toBe(false);
       expect(q(hostRoot, '.rr-note')).toBeNull();
 
@@ -158,8 +158,8 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
         const note = q(p, '[data-artist-note]');
         if (i === 0) expect(note).toBeNull();
         else {
-          expect(note!.getAttribute('data-artist-note')).toBe('Not on the song: someone else');
-          expect(note!.textContent).toContain('Not on the song: someone else'); // shown in words, beside "Miss"
+          expect(note!.getAttribute('data-artist-note')).toBe('Wrong artist');
+          expect(note!.textContent).toContain('Wrong artist'); // shown in words, beside "Miss"
         }
       }
     }

@@ -88,19 +88,31 @@ export function pauseButton(onPause: () => void, busy: boolean): HTMLElement {
  * F-HostPaused: the Listening screen dimmed under a centred card. End game needs a second tap (it closes the room for
  * everyone); Space resumes.
  */
+const END_ARM_MS = 4000;
+let endArmedAt = 0;
+
 export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; onResume: () => void; onEnd: () => void }): HTMLElement {
-  const resume = h('button', { class: 'hbtn primary big', 'data-action': 'resume', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: o.onResume },
+  const resume = h('button', { class: 'hbtn primary big', 'data-action': 'resume', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: () => { endArmedAt = 0; o.onResume(); } },
     icon('play', 26), 'Resume');
-  let armed = false;
-  let disarm: ReturnType<typeof setTimeout> | undefined;
+  // The first tap arms it for 4 s. The arm time lives outside this element, because the host screen redraws the overlay
+  // whenever anything changes (a player locks in or joins), and a redraw must not undo the first tap.
   const end = h('button', { class: 'hbtn raised big', 'data-action': 'end-game', disabled: o.busy ? true : null }, 'End game');
+  const paint = () => {
+    const armed = Date.now() - endArmedAt < END_ARM_MS;
+    end.textContent = armed ? 'Tap again to end' : 'End game';
+    end.classList.toggle('armed', armed);
+    return armed;
+  };
+  let disarm: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => { clearTimeout(disarm); const left = END_ARM_MS - (Date.now() - endArmedAt); if (left > 0) disarm = setTimeout(paint, left + 20); };
+  paint(); schedule();
   end.addEventListener('click', () => {
-    if (!armed) {
-      armed = true; end.textContent = 'Tap again to end'; end.classList.add('armed');
-      disarm = setTimeout(() => { armed = false; end.textContent = 'End game'; end.classList.remove('armed'); }, 4000);
+    if (!paint()) {
+      endArmedAt = Date.now(); paint(); schedule();
       return;
     }
     clearTimeout(disarm);
+    endArmedAt = 0;
     o.onEnd();
   });
   bindSpace(() => resume);

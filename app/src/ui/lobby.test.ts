@@ -285,6 +285,31 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(read()).toBeLessThanOrEqual(20);
   });
 
+  it('offers genres and Hits / Mix / Everything / Deep cuts only once the songs have that data', async () => {
+    const plain = newRoot();
+    track(await mountHost(plain, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
+    await tick();
+    expect(q(plain, '[data-setting=genres]')).toBeNull();
+    expect(q(plain, '[data-setting=popularity]')).toBeNull();
+
+    const tagged = POOL.map((s, i) => ({ ...s, genres: i % 2 ? ['rock'] : ['pop', 'rock'], pop: i / 5 }));
+    const root = newRoot();
+    track(await mountHost(root, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => tagged }));
+    await tick();
+    expect(q(root, '[data-popularity=everything]')!.getAttribute('aria-pressed')).toBe('true'); // default: no change to picks
+    expect(q(root, '[data-genre=pop]')!.getAttribute('aria-pressed')).toBe('true');
+    for (const g of ['pop', 'hiphop', 'rnb', 'country', 'dance', 'alternative', 'other']) { q(root, `[data-genre=${g}]`)!.click(); await tick(2); }
+    q(root, '[data-genre=rock]')!.click(); // the last genre stays on
+    await tick(2);
+    expect(q(root, '[data-genre=rock]')!.getAttribute('aria-pressed')).toBe('true');
+    q(root, '[data-popularity=hits]')!.click();
+    await tick(2);
+    q(root, '[data-action=create]')!.click();
+    await tick(30);
+    expect(q(root, '[data-setting=genres] .fact-value')!.textContent).toBe('Rock');
+    expect(q(root, '[data-setting=popularity] .fact-value')!.textContent).toBe('Hits');
+  });
+
   it('player chips keep the name whole on one line: name element with a title; Kick a player shows a remove button', async () => {
     const backend = createFakeBackend();
     const host = await startHost(backend);

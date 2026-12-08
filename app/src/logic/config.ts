@@ -16,6 +16,19 @@ export const CONFIG = {
     startYearMax: 2015,
   },
 
+  /** Genre and popularity choices (songMix.ts). pop is a song's popularity within its decade, 0 to 1. */
+  songMix: {
+    /** Hits: songs at or above this pop (the top 40% of each decade). */
+    hitsMinPop: 0.6,
+    /** Deep cuts: songs below this pop (the bottom half of each decade). */
+    deepMaxPop: 0.5,
+    /** Mix: weight = mixFloor + pop^mixCurve, so the biggest hit is about 7 times as likely as the least-known song. */
+    mixFloor: 0.15,
+    mixCurve: 2,
+    /** The setup screen offers genres or popularity once this share of songs has the data. */
+    minTaggedShare: 0.8,
+  },
+
   closestYear: {
     rounds: 15,
     /** Year guesses outside this range are ignored (treated as no answer). The upper bound is generous on purpose. */

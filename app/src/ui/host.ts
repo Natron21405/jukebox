@@ -1,6 +1,7 @@
 import {
   ALL_DECADES, AUDIO_LABELS, CONFIG, MODE_LABELS, decadesSummary, audioOutput, autoAdvanceLabel, checkCanStart, lateJoinAllowed, chosenDecades, decadeLabel, normalizeSettings, stepSetting, toggleDecade,
-  type AudioOutput, type GameMode, type LobbySettings,
+  GENRES, POPULARITY_LABELS, POPULARITY_NOTES, chosenGenres, chosenPopularity, genresSummary, mixDataReady, toggleGenre,
+  type AudioOutput, type GameMode, type Genre, type LobbySettings, type Popularity,
 } from '../logic';
 import {
   HostSession, clearOldHostStorage, createHostRoom, loadPublicState, watchRoom,
@@ -48,6 +49,10 @@ async function defaultLoadPool(): Promise<GameSong[]> {
 export interface GameSetup extends LobbySettings {
   mode: GameMode;
   decades: number[];
+  /** Genres in play (every genre unless the host narrows it). */
+  genres: Genre[];
+  /** Hits / Mix / Everything / Deep cuts. */
+  popularity: Popularity;
   audio: AudioOutput;
   /** New players may join once the game has started (at the next song). */
   lateJoin: boolean;
@@ -55,13 +60,14 @@ export interface GameSetup extends LobbySettings {
 
 /** The defaults on a fresh setup screen: Closest Year, every decade, sound on the host screen. */
 export function defaultSetup(): GameSetup {
-  return { mode: 'closest_year', ...normalizeSettings({}), decades: [...ALL_DECADES], audio: CONFIG.lobby.audioDefault, lateJoin: CONFIG.lobby.lateJoinDefault };
+  return { mode: 'closest_year', ...normalizeSettings({}), decades: [...ALL_DECADES], genres: GENRES.map((g) => g.key), popularity: 'everything', audio: CONFIG.lobby.audioDefault, lateJoin: CONFIG.lobby.lateJoinDefault };
 }
 
 /** A room's mode and settings as a setup (to edit them from the lobby). */
 function setupOf(room: { mode: string; settings: Record<string, unknown> }): GameSetup {
   return {
     mode: room.mode as GameMode, ...normalizeSettings(room.settings), decades: chosenDecades(room.settings),
+    genres: chosenGenres(room.settings), popularity: chosenPopularity(room.settings),
     audio: audioOutput(room.settings), lateJoin: lateJoinAllowed(room.settings),
   };
 }
@@ -87,6 +93,11 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   const inGame = (s: PublicRoomState) => s.room.status !== 'lobby';
   // The setup screen: shown first (no room yet), and again from the lobby's "Change settings" (editing the room).
   let setup: { draft: GameSetup; editing: boolean } | null = { draft: defaultSetup(), editing: false };
+  // Genre and popularity choices show only once the song list has that data (see mixDataReady).
+  let mixReady = { genres: false, popularity: false };
+  void (deps.loadPool ?? defaultLoadPool)()
+    .then((pool) => { mixReady = mixDataReady(pool); if (setup) renderSetup(); })
+    .catch(() => undefined);
 
   const teardown = async () => {
     const list = stops; stops = [];
@@ -176,6 +187,33 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         })));
   }
 
+  function genresSetting(chosen: Genre[]) {
+    return h('div', { class: 'setting', 'data-setting': 'genres' },
+      h('span', { class: 'setting-label' }, 'Genres'),
+      h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Genres to include' },
+        ...GENRES.map((g) => {
+          const on = chosen.includes(g.key);
+          const onlyOne = on && chosen.length === 1;
+          return h('button', {
+            class: `decade-btn${on ? ' on' : ''}`, 'data-genre': g.key, 'aria-pressed': String(on),
+            'aria-label': `${g.label}${onlyOne ? ', at least one genre must stay on' : ''}`,
+            onclick: () => { if (!onlyOne) setDraft({ genres: toggleGenre(chosen, g.key) }); },
+          }, g.label);
+        })));
+  }
+
+  /** Hits / Mix / Everything / Deep cuts as small buttons (what the chosen one does is in the summary line). */
+  function popularitySetting(value: Popularity) {
+    return h('div', { class: 'setting', 'data-setting': 'popularity' },
+      h('span', { class: 'setting-label' }, 'Songs'),
+      h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Which songs' },
+        ...(['hits', 'mix', 'everything', 'deep'] as const).map((p) => h('button', {
+          class: `decade-btn${p === value ? ' on' : ''}`, 'data-popularity': p, 'aria-pressed': String(p === value),
+          title: POPULARITY_NOTES[p],
+          onclick: () => { if (p !== value) setDraft({ popularity: p }); },
+        }, POPULARITY_LABELS[p]))));
+  }
+
   /** Two (or more) big choices side by side, each with a one-line explanation. */
   function choice<T extends string>(attr: string, label: string, value: T, options: Array<{ value: T; title: string; note: string; icon?: Parameters<typeof icon>[0] }>, pick: (v: T) => void) {
     return h('div', { class: 'setup-row', 'data-setting': attr },
@@ -203,6 +241,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   /** One plain line under the choices: what the less obvious settings will do. */
   function setupSummary(d: GameSetup): string {
     return [
+      ...(mixReady.popularity && d.popularity !== 'everything' ? [POPULARITY_NOTES[d.popularity].replace(/\.$/, '')] : []),
       d.autoAdvance > 0 ? `The next song starts ${d.autoAdvance} s after each answer` : 'You press Next after each answer',
       d.lateJoin ? 'latecomers join at the next song' : 'no new players once it starts',
     ].join(' · ');
@@ -219,7 +258,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       stageTop(editing ? 'CHANGE SETTINGS' : 'HOST A GAME', '', editing
         ? h('button', { class: 'hbtn quiet', 'data-action': 'cancel-settings', onclick: () => { setup = null; error = ''; render(); } }, 'Cancel')
         : homeLink()),
-      h('div', { class: 'setup-body' },
+      h('div', { class: `setup-body${mixReady.genres ? ' roomy-less' : ''}` },
         choice('mode', 'Game', d.mode, [
           { value: 'closest_year', title: MODE_LABELS.closest_year, note: 'Guess each song’s year. Closer scores more.' },
           { value: 'timeline', title: MODE_LABELS.timeline, note: 'Build a timeline. First to the target wins.' },
@@ -228,11 +267,13 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           stepper('Timer', 'roundSeconds', d.roundSeconds, ' s'),
           tl ? stepper('Cards to win', 'targetCards', d.targetCards) : stepper('Rounds', 'rounds', d.rounds),
           decadesSetting(d.decades)),
+        mixReady.genres && h('div', { class: 'settings-bar' }, genresSetting(d.genres)),
         choice('audio', 'Sound', d.audio, [
           { value: 'host', title: AUDIO_LABELS.host, icon: 'screen', note: 'Songs play from this screen, for one room.' },
           { value: 'phones', title: AUDIO_LABELS.phones, icon: 'phone', note: 'Songs play on every phone. Play from anywhere.' },
         ], (audio) => setDraft({ audio })),
         h('div', { class: 'settings-bar' },
+          mixReady.popularity && popularitySetting(d.popularity),
           stepper('Auto-advance', 'autoAdvance', d.autoAdvance, '', autoAdvanceLabel),
           onOff('late-join', 'Late joiners', d.lateJoin, (lateJoin) => setDraft({ lateJoin })))),
       h('div', { class: 'stage-foot' },
@@ -249,7 +290,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   /** What goes into the room's settings (the mode is a column of its own). */
   const settingsOf = (d: GameSetup): Record<string, unknown> => ({
-    roundSeconds: d.roundSeconds, rounds: d.rounds, targetCards: d.targetCards, decades: d.decades, audio: d.audio,
+    roundSeconds: d.roundSeconds, rounds: d.rounds, targetCards: d.targetCards, decades: d.decades, genres: d.genres, popularity: d.popularity, audio: d.audio,
     autoAdvance: d.autoAdvance, lateJoin: d.lateJoin,
   });
 
@@ -275,6 +316,9 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       fact('roundSeconds', 'Timer', `${st.roundSeconds} s`),
       mode === 'timeline' ? fact('targetCards', 'Cards to win', String(st.targetCards)) : fact('rounds', 'Rounds', String(st.rounds)),
       fact('decades', 'Decades', decadesSummary(chosen)),
+      // Genres and popularity show only when narrowed, so the bar stays short.
+      chosenGenres(raw).length < GENRES.length && fact('genres', 'Genres', genresSummary(chosenGenres(raw))),
+      chosenPopularity(raw) !== 'everything' && fact('popularity', 'Songs', POPULARITY_LABELS[chosenPopularity(raw)]),
       fact('audio', 'Sound', AUDIO_LABELS[audioOutput(raw)]),
       // The two newer settings show only when changed from the default, so the bar stays one line.
       st.autoAdvance > 0 && fact('autoAdvance', 'Auto-advance', autoAdvanceLabel(st.autoAdvance)),

@@ -11,4 +11,8 @@ export interface Song {
   itunesTrackId?: number;
   previewUrl?: string;
   artworkUrl?: string;
+  /** Major genres (songMix.ts GENRES keys). A song between genres lists each. */
+  genres?: string[];
+  /** Popularity within its decade, 0 to 1 (1 = biggest hit). */
+  pop?: number;
 }

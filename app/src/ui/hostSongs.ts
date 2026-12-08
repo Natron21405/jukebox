@@ -1,5 +1,5 @@
 import {
-  ALL_DECADES, chosenDecades, countByDecade, decadeLabel, decadeOf, summarizePool, toggleDecade,
+  ALL_DECADES, chosenDecades, countByDecade, decadeLabel, decadeOf, fitsGenres, fitsPopularity, songChoices, summarizePool, toggleDecade,
   type GameSong,
 } from '../logic';
 import type { HostSession, HostState } from '../net';
@@ -44,11 +44,13 @@ export function openSongsScreen(root: HTMLElement, o: {
     }
     const earlier = hs.played_earlier;
     const chosen = chosenDecades(hs.room.settings);
-    const inChosen = pool.filter((s) => chosen.includes(decadeOf(s.year)));
+    const pick = songChoices(hs.room.settings);
+    const fits = (s: GameSong) => fitsGenres(s, pick.genres) && fitsPopularity(s, pick.popularity);
+    const inChosen = pool.filter((s) => chosen.includes(decadeOf(s.year)) && fits(s));
     const sum = summarizePool(inChosen, { played: [...earlier, ...hs.played_this_game] });
     // Per decade: songs that could still be picked there (fresh).
     const gone = new Set([...earlier, ...hs.played_this_game]);
-    const fresh = countByDecade(pool.filter((s) => !gone.has(s.id)));
+    const fresh = countByDecade(pool.filter((s) => !gone.has(s.id) && fits(s)));
     show(root, hostStage({ class: 'songs-stage songs', 'data-stage': 'songs' },
       h('div', { class: 'stage-top' }, h('span', { class: 'tag' }, 'SONG SETTINGS'), back()),
       h('section', { class: 'panel decades-panel' },
@@ -67,7 +69,7 @@ export function openSongsScreen(root: HTMLElement, o: {
           ? 'All decades are on. Tap a decade to leave it out. The number is how many fresh songs it has.'
           : 'Only the highlighted decades are used. Tap a decade to add or remove it.')),
       h('section', { class: 'panel songs-panel' },
-        h('p', { class: 'lead', 'data-available': String(sum.available) }, `${sum.available} of ${sum.total} songs in the chosen decades are still fresh`),
+        h('p', { class: 'lead', 'data-available': String(sum.available) }, `${sum.available} of ${sum.total} songs in your choices are still fresh`),
         h('p', { class: 'hint' }, `${plural(sum.played, 'song')} already played.`),
         confirmButton({
           action: 'reset-played', label: 'Reset played songs', confirmLabel: 'Yes, reset played songs',

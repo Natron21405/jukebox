@@ -22,9 +22,6 @@ export const CONFIG = {
     hitsMinPop: 0.6,
     /** Deep cuts: songs below this pop (the bottom half of each decade). */
     deepMaxPop: 0.5,
-    /** Mix: weight = mixFloor + pop^mixCurve, so the biggest hit is about 7 times as likely as the least-known song. */
-    mixFloor: 0.15,
-    mixCurve: 2,
     /** The setup screen offers genres or popularity once this share of songs has the data. */
     minTaggedShare: 0.8,
   },

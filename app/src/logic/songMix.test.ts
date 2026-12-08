@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seededRng } from './rng';
 import { availableSongs, chooseNextSong, songChoices, type PoolSong } from './selection';
 import {
-  ALL_GENRES, chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, genresSummary, mixDataReady, pickWeighted, songWeight, toggleGenre,
+  ALL_GENRES, chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, genresSummary, mixDataReady, toggleGenre,
 } from './songMix';
 
 // Made-up songs: ids and years only, with genres and popularity.
@@ -23,6 +23,7 @@ describe('genre and popularity settings', () => {
     expect(chosenPopularity(null)).toBe('everything');
     expect(chosenPopularity({ popularity: 'loud' })).toBe('everything');
     expect(chosenPopularity({ popularity: 'hits' })).toBe('hits');
+    expect(chosenPopularity({ popularity: 'mix' })).toBe('everything');
   });
 
   it('toggles genres but never turns off the last one', () => {
@@ -47,21 +48,10 @@ describe('genre and popularity settings', () => {
     expect(fitsGenres(pool[3], [...ALL_GENRES])).toBe(true);
   });
 
-  it('Hits and Deep cuts split by popularity; unscored songs only fit Mix and Everything', () => {
+  it('Hits and Deep cuts split by popularity; unscored songs only fit Everything', () => {
     expect(pool.filter((s) => fitsPopularity(s, 'hits')).map((s) => s.id)).toEqual(['m-1', 'm-3']);
     expect(pool.filter((s) => fitsPopularity(s, 'deep')).map((s) => s.id)).toEqual(['m-2', 'm-4']);
-    expect(pool.filter((s) => fitsPopularity(s, 'mix'))).toHaveLength(5);
     expect(pool.filter((s) => fitsPopularity(s, 'everything'))).toHaveLength(5);
-  });
-
-  it('Mix leans toward hits; every other choice is even', () => {
-    expect(songWeight(pool[0], 'everything')).toBe(1);
-    expect(songWeight(pool[0], 'mix')).toBeGreaterThan(songWeight(pool[1], 'mix') * 3);
-    const rng = seededRng(7);
-    const two = [{ year: 2000, pop: 1 }, { year: 2000, pop: 0 }];
-    let top = 0;
-    for (let i = 0; i < 2000; i++) if (pickWeighted(two, 'mix', rng) === two[0]) top++;
-    expect(top / 2000).toBeGreaterThan(0.8);
   });
 
   it('offers the choices only once most songs have the data', () => {

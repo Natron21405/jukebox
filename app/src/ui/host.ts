@@ -51,7 +51,7 @@ export interface GameSetup extends LobbySettings {
   decades: number[];
   /** Genres in play (every genre unless the host narrows it). */
   genres: Genre[];
-  /** Hits / Mix / Everything / Deep cuts. */
+  /** Hits / Everything / Deep cuts. */
   popularity: Popularity;
   audio: AudioOutput;
   /** New players may join once the game has started (at the next song). */
@@ -202,12 +202,12 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         })));
   }
 
-  /** Hits / Mix / Everything / Deep cuts as small buttons (what the chosen one does is in the summary line). */
+  /** Hits / Everything / Deep cuts as small buttons (what the chosen one does is in the summary line). */
   function popularitySetting(value: Popularity) {
     return h('div', { class: 'setting', 'data-setting': 'popularity' },
       h('span', { class: 'setting-label' }, 'Songs'),
       h('div', { class: 'decade-row', role: 'group', 'aria-label': 'Which songs' },
-        ...(['hits', 'mix', 'everything', 'deep'] as const).map((p) => h('button', {
+        ...(['hits', 'everything', 'deep'] as const).map((p) => h('button', {
           class: `decade-btn${p === value ? ' on' : ''}`, 'data-popularity': p, 'aria-pressed': String(p === value),
           title: POPULARITY_NOTES[p],
           onclick: () => { if (p !== value) setDraft({ popularity: p }); },

@@ -285,7 +285,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(read()).toBeLessThanOrEqual(20);
   });
 
-  it('offers genres and Hits / Mix / Everything / Deep cuts only once the songs have that data', async () => {
+  it('offers genres and Hits / Everything / Deep cuts only once the songs have that data', async () => {
     const plain = newRoot();
     track(await mountHost(plain, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();

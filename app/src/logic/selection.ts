@@ -1,7 +1,7 @@
 import { decadeOf } from './decades';
 import { chosenDecades } from './decades';
 import type { Rng } from './rng';
-import { chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, pickWeighted, type Genre, type Popularity } from './songMix';
+import { chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, pickSong, type Genre, type Popularity } from './songMix';
 
 export interface PoolSong {
   id: string;
@@ -21,7 +21,7 @@ export interface SelectionFilters {
   decades?: readonly number[];
   /** Genres to draw from (a song needs one of them). Missing means every genre. */
   genres?: readonly Genre[];
-  /** Hits / Mix / Everything / Deep cuts. Missing means Everything. */
+  /** Hits / Everything / Deep cuts. Missing means Everything. */
   popularity?: Popularity;
 }
 
@@ -61,5 +61,5 @@ export function chooseNextSong<T extends PoolSong>(pool: readonly T[], f: Select
   if (avail.length === 0) {
     return { status: 'exhausted', resetWouldHelp: eligible(pool, f, false).length > 0 };
   }
-  return { status: 'ok', song: pickWeighted(avail, f.popularity, rng), remaining: avail.length - 1 };
+  return { status: 'ok', song: pickSong(avail, rng), remaining: avail.length - 1 };
 }

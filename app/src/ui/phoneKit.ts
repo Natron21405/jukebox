@@ -1,6 +1,6 @@
 import { h, type Child } from './dom';
 import { isPaused, timeLeftMs, type RoundTiming } from '../logic';
-import { icon, wave, type IconName, type ResultKind } from './kit';
+import { icon, logoMark, wave, type IconName, type ResultKind } from './kit';
 
 /**
  * Shared pieces of the phone screens ("Soft Signal v2", mockups D-Phone*, E-Phone*, F-Phone*): the screen frame with a
@@ -36,7 +36,7 @@ export function youChip(name: string, stat: string, attrs: Record<string, string
 }
 
 /** Small "Jukebox" mark (lobby, host ended). */
-export const brandMark = () => h('div', { class: 'ph-brand' }, wave('small'), h('span', {}, 'Jukebox'));
+export const brandMark = () => h('div', { class: 'ph-brand' }, logoMark(28), h('span', {}, 'Jukebox'));
 
 /** The 40px top row: chip (or brand) on the left, a spaced caps label on the right ("ROUND 9 / 15"). */
 export function topRow(left: Child, label: string, pink = false): HTMLElement {

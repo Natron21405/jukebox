@@ -70,13 +70,21 @@ export function resultMark(kind: ResultKind, size = 24, word = RESULT_WORD[kind]
   return h('span', { class: `result r-${kind}` }, icon(RESULT_ICON[kind], size), h('span', { class: 'result-word' }, word));
 }
 
+// ------------------------------------------------------------------ logo mark
+/** The game's mark: a waveform whose middle bar rises into a pink pin (the song, and your guess pinned on the timeline).
+ *  No letters, so it survives a rename. Same drawing as public/mark.svg and the app icons. */
+export function logoMark(size = 48, cls = ''): SVGElement {
+  return svgFrom(`<svg width="${size}" height="${size}" viewBox="10 10 80 80" aria-hidden="true" focusable="false" class="logo-mark${cls ? ` ${cls}` : ''}">`
+    + '<g fill="var(--faint)"><rect x="15" y="45" width="9.5" height="18" rx="4.75" opacity=".55"/><rect x="28.75" y="35" width="9.5" height="38" rx="4.75"/>'
+    + '<rect x="61.75" y="39" width="9.5" height="30" rx="4.75"/><rect x="75.5" y="47" width="9.5" height="14" rx="4.75" opacity=".55"/></g>'
+    + '<g fill="var(--accent)"><rect x="45.25" y="28" width="9.5" height="56" rx="4.75"/><circle cx="50" cy="26" r="12.5"/></g></svg>');
+}
+
 // ------------------------------------------------------------------ waveform
 const WAVES = {
   hero: [20, 36, 56, 72, 52, 32, 18],
   /** Phone hero (locked in, reconnecting, sudden death): 7 bars, 10px wide. */
   phone: [18, 32, 48, 64, 48, 32, 18],
-  /** Phone Join logo: 7 bars, 7px wide. */
-  logo: [14, 26, 40, 44, 30, 18, 10],
   small: [8, 14, 18, 11, 6],
   /** Footer notes ("Next song starts when the host is ready"), always idle grey. */
   tiny: [6, 10, 14, 10, 6],

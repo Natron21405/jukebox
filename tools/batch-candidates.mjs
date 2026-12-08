@@ -3,6 +3,11 @@
 //   node tools/batch-candidates.mjs [--peak 40] [--weeks 4] [--artists "A,B"] [--out data/work/batch-candidates.json] [--chart FILE]
 // --artists: also add every qualifying chart hit where one of these artists is in the main credit (not only
 // featured), even if it was not in the Deezer missing-hits list. Same peak/weeks/holiday/in-game rules.
+// --rank-named: look up a Deezer rank for those chart-only songs (needs api.deezer.com; run on the Mac).
+// --exempt-chart "Artist:N,...": also take that artist's top N missing hits by Deezer rank without the chart rule
+//   (Nathan's exceptions; holiday/in-game/removed rules still apply).
+// --cap N --cap-exempt "A,B": keep at most N songs per main artist counting songs already in the game, best Deezer
+//   rank first; exempt artists keep everything.
 // Rule (Nathan, 2026-12-08): peaked at #peak or better on the Billboard Hot 100 AND spent at least --weeks weeks
 // in the Top 40 (drops one-week album-release entries). Holiday songs and songs already in the game are dropped.
 // Chart history: utdata/rwd-billboard-data (downloaded to data/work/hot-100.csv unless --chart is given).
@@ -99,9 +104,29 @@ async function main() {
       for (const [k, title] of titles) if (!have.has(`${a}#${k}`)) { hits.push({ artist: name, fans: 0, title, rank: 0, named: true }); have.add(`${a}#${k}`); }
     }
   }
-  const counts = { input: hits.length, charted: 0, peakOk: 0, weeksOk: 0, holiday: 0, inGame: 0, removed: 0, dupInBatch: 0 };
+  const exempt = new Map(String(arg('--exempt-chart', '')).split(',').map((x) => x.trim()).filter(Boolean)
+    .map((x) => { const i = x.lastIndexOf(':'); return [norm(x.slice(0, i)), Number(x.slice(i + 1))]; }));
+  const exemptTaken = new Map();
+  const exemptOrder = [...hits].filter((h) => exempt.has(norm(h.artist))).sort((x, y) => y.rank - x.rank);
+  const counts = { input: hits.length, exempt: 0, charted: 0, peakOk: 0, weeksOk: 0, holiday: 0, inGame: 0, removed: 0, dupInBatch: 0 };
   const out = [];
   const seen = new Set();
+  const inGameOrRemoved = (h, a) => {
+    const words = a.split(' ').filter((w) => w.length > 2);
+    return (poolKeys.get(bare(h.title)) || []).some((credit) => words.some((w) => has(credit, w))) || isRemoved({ title: h.title }, removed);
+  };
+  for (const h of exemptOrder) {
+    const a = norm(h.artist);
+    if ((exemptTaken.get(a) || 0) >= exempt.get(a)) continue;
+    if (HOLIDAY.test(h.title) || /\b(live|remix|sped up|slowed|instrumental|acoustic)\b/i.test(h.title) || inGameOrRemoved(h, a)) continue;
+    const key = `${bare(h.title)}#${a}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    exemptTaken.set(a, (exemptTaken.get(a) || 0) + 1);
+    counts.exempt++;
+    out.push({ title: h.title, artist: h.artist, billboardPerformer: null, mainCredit: h.artist, featuredArtists: [], peak: null,
+      weeksTop40: 0, chartDebut: null, deezerRank: h.rank, source: 'chart-exception' });
+  }
   for (const h of hits) {
     const a = norm(h.artist);
     const weeks = (byTitle.get(bare(h.title)) || []).filter((r) => has(norm(h.named ? splitPerformer(r.performer).main : r.performer), a));
@@ -136,10 +161,39 @@ async function main() {
       artistFans: h.fans,
     });
   }
-  out.sort((x, y) => y.deezerRank - x.deezerRank || x.peak - y.peak || y.weeksTop40 - x.weeksTop40);
+  if (process.argv.includes('--rank-named')) {
+    let looked = 0;
+    for (const c of out.filter((x) => x.source === 'named-artist')) {
+      const q = `artist:"${c.artist}" track:"${String(c.title).replace(/\s*[(\[][^)\]]*[)\]]/g, '')}"`;
+      try {
+        const res = await fetch(`https://api.deezer.com/search?${new URLSearchParams({ q, limit: '10' })}`);
+        const j = await res.json();
+        const ranks = (j.data || []).filter((r) => bare(r.title) === bare(c.title) && has(norm(r.artist?.name), norm(c.artist))).map((r) => r.rank || 0);
+        if (ranks.length) { c.deezerRank = Math.max(...ranks); looked++; }
+      } catch { /* leave 0 */ }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    counts.rankedNamed = looked;
+  }
+  out.sort((x, y) => y.deezerRank - x.deezerRank || (x.peak ?? 99) - (y.peak ?? 99) || y.weeksTop40 - x.weeksTop40);
+  const cap = Number(arg('--cap', 0));
+  if (cap) {
+    const capExempt = new Set(String(arg('--cap-exempt', '')).split(',').map((x) => norm(x)).filter(Boolean));
+    const used = new Map();
+    for (const s of pool) for (const a of s.artists || []) used.set(norm(a), (used.get(norm(a)) || 0) + 1);
+    const kept = [];
+    for (const c of out) {
+      const a = norm(c.artist);
+      if (!capExempt.has(a) && (used.get(a) || 0) >= cap) { counts.capped = (counts.capped || 0) + 1; continue; }
+      used.set(a, (used.get(a) || 0) + 1);
+      kept.push(c);
+    }
+    out.length = 0;
+    out.push(...kept);
+  }
   fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
   const dec = {};
-  for (const c of out) { const d = `${c.chartDebut.slice(0, 3)}0s`; dec[d] = (dec[d] || 0) + 1; }
+  for (const c of out) { const d = c.chartDebut ? `${c.chartDebut.slice(0, 3)}0s` : 'unknown'; dec[d] = (dec[d] || 0) + 1; }
   console.log(`batch-candidates: ${JSON.stringify(counts)}`);
   console.log(`batch-candidates: ${out.length} candidates written to ${path.relative(ROOT, OUT)}; by chart-debut decade ${JSON.stringify(dec)}`);
 }

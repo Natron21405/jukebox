@@ -41,6 +41,9 @@ function stub({ limitOnce = false } = {}) {
           { title: 'Zorble Night', rank: 650000, artist: { name: 'Quixotic Trio' }, album: { id: 8 } },
           { title: 'Zorble Night', rank: 990000, artist: { name: 'Karaoke Stars' }, album: { id: 9 } },
         ] });
+        if (p.q === 'Wanda Plimsoll Moon Parade') return json({ data: [
+          { title: 'Moon Parade - 2011 Remaster', rank: 777, artist: { name: 'Wanda Plimsoll' }, album: { id: 8, title: 'X' } },
+        ] });
         return json({ data: [] });
       }
       if (u.pathname === '/chart/0/artists') return json({ data: [{ name: 'Chart Person' }] });
@@ -77,7 +80,7 @@ test('song meta: counts, tag fallback, Deezer best matching rank, resume', async
   assert.deepEqual(a.deezerGenres, ['Rock']);
   assert.equal(b.tagSource, 'artist'); // only one track tag
   assert.equal(b.tags[0].name, 'synthpop');
-  assert.equal(b.deezerRank, null);
+  assert.equal(b.deezerRank, 777); // found by the looser second search
   assert.equal(c.lastfmListeners, null);
   assert.deepEqual(c.tags, []);
   assert.ok(!logs.join(' ').includes('Zorble'), 'logs must not name songs');
@@ -110,7 +113,7 @@ test('without a Last.fm key only Deezer is called', async () => {
   const client = createClient({ apiKey: undefined, fetchImpl, sleep: async () => {}, config: fast });
   const r = await runSongs({ input, output, client, config: fast, log: () => {} });
   assert.equal(r.done, 3);
-  assert.equal(r.deezer, 1);
+  assert.equal(r.deezer, 2);
   assert.equal(r.lastfm, 0);
   assert.ok(calls.every((c) => c === '/search' || c.startsWith('/album/')));
 });
@@ -129,4 +132,21 @@ test('artists without a Last.fm key use Deezer', async () => {
   const st = JSON.parse(fs.readFileSync(output, 'utf8'));
   assert.equal(Object.values(st.top)[0][0].deezerRank, 5000);
   assert.ok(calls.every((c) => !c.includes('.')), 'no Last.fm calls');
+});
+
+test('--retry-unmatched redoes only songs with no Deezer match', async () => {
+  const dir = tmp();
+  const input = path.join(dir, 'songs.json');
+  const output = path.join(dir, 'song-meta.json');
+  fs.writeFileSync(input, JSON.stringify(songs));
+  fs.writeFileSync(output, JSON.stringify([
+    { id: 't-001', deezerRank: 5, deezerGenres: [], tags: [] },
+    { id: 't-002', deezerRank: null, deezerGenres: [], tags: [] },
+    { id: 't-003', deezerRank: 9, deezerGenres: [], tags: [] },
+  ]));
+  const { fetchImpl } = stub();
+  const client = createClient({ apiKey: undefined, fetchImpl, sleep: async () => {}, config: fast });
+  await runSongs({ input, output, retryUnmatched: true, client, config: fast, log: () => {} });
+  const meta = JSON.parse(fs.readFileSync(output, 'utf8'));
+  assert.deepEqual(meta.map((m) => m.deezerRank), [5, 777, 9]);
 });

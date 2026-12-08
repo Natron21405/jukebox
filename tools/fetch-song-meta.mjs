@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Collect popularity and genre data for every song, plus the most-streamed songs of big artists.
-//   node tools/fetch-song-meta.mjs [--input FILE] [--output FILE] [--limit N] [--skip-songs] [--skip-artists] [--selftest]
+//   node tools/fetch-song-meta.mjs [--input FILE] [--output FILE] [--limit N] [--retry-unmatched] [--skip-songs] [--skip-artists] [--selftest]
+// --retry-unmatched redoes songs that have no Deezer match yet (after the matcher improved).
 // LASTFM_API_KEY in .env (free: https://www.last.fm/api/account/create) adds Last.fm data; without it only Deezer
 // data is collected. Deezer needs no key. Adding the key later and re-running fills in only songs not yet done,
 // so delete data/work/song-meta.json and
@@ -18,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT, norm, readJson } from './lib.mjs';
 import { loadEnv } from './env.mjs';
-import { titleMatches, artistMatches } from './resolve-previews.mjs';
+import { titleMatches, artistMatches, cleanTitle } from './resolve-previews.mjs';
 
 export const CONFIG = {
   lastfmGapMs: 220,       // Last.fm asks for at most 5 requests a second
@@ -115,11 +116,29 @@ export function createClient({ apiKey, fetchImpl = fetch, sleep = (ms) => new Pr
   }
 
   const albumGenreCache = new Map();
+  const bare = (t) => String(t || '').replace(/\s*[(\[][^)\]]*[)\]]/g, '').replace(/\s+-\s+.*$/, '').trim();
+  const looseTitle = (a, b) => {
+    const x = cleanTitle(bare(a));
+    const y = cleanTitle(bare(b));
+    return x !== '' && (x === y || y.startsWith(`${x} `) || x.startsWith(`${y} `));
+  };
+  const looseArtist = (song, name) => {
+    const n = ` ${norm(name)} `;
+    return [...(song.artists || []), ...(song.artistAliases || []), ...(song.featuredArtists || [])]
+      .map(norm).filter(Boolean).some((a) => n.includes(` ${a} `) || ` ${a} `.includes(n));
+  };
   async function deezerSong(song) {
-    const q = `artist:"${song.artists?.[0] || ''}" track:"${song.title}"`;
+    const q = `artist:"${song.artists?.[0] || ''}" track:"${bare(song.title)}"`;
     const j = await dzGet(`${DEEZER}/search?${new URLSearchParams({ q, limit: '10' })}`);
-    const hits = arr(j?.data).filter((r) => r?.title && r?.artist?.name
+    let hits = arr(j?.data).filter((r) => r?.title && r?.artist?.name
       && titleMatches(song.title, r.title) && artistMatches(song, r.artist.name));
+    if (!hits.length) {
+      // Second try: plain search, looser title (bracketed/dash suffixes ignored) and any credited artist.
+      const j2 = await dzGet(`${DEEZER}/search?${new URLSearchParams({ q: `${song.artists?.[0] || ''} ${bare(song.title)}`, limit: '15' })}`);
+      hits = arr(j2?.data).filter((r) => r?.title && r?.artist?.name
+        && looseTitle(song.title, r.title) && looseArtist(song, r.artist.name)
+        && !/karaoke|tribute|cover|instrumental/i.test(`${r.title} ${r.artist.name} ${r.album?.title || ''}`));
+    }
     if (!hits.length) return { deezerRank: null, deezerGenres: [] };
     const best = hits.reduce((a, b) => ((num(b.rank) ?? 0) > (num(a.rank) ?? 0) ? b : a));
     const albumId = best.album?.id;
@@ -199,9 +218,10 @@ function withSigint(fn) {
   return fn(state).finally(() => process.off('SIGINT', on));
 }
 
-export async function runSongs({ input, output, limit = Infinity, client, log = console.log, config = CONFIG }) {
+export async function runSongs({ input, output, limit = Infinity, retryUnmatched = false, client, log = console.log, config = CONFIG }) {
   const songs = loadSongs(input);
   const byId = new Map(arr(readJson(output, [])).map((m) => [m.id, m]));
+  if (retryUnmatched) for (const [id, m] of byId) if (m.deezerRank === null) byId.delete(id);
   let done = 0;
   let error = null;
   let stopped = false;
@@ -292,7 +312,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const input = path.resolve(arg('--input', path.join(ROOT, 'app/public/songs.json')));
     let failed = false;
     if (!process.argv.includes('--skip-songs')) {
-      const r = await runSongs({ input, output: path.resolve(arg('--output', path.join(ROOT, 'data/work/song-meta.json'))), limit: Number(arg('--limit', Infinity)), client });
+      const r = await runSongs({ input, output: path.resolve(arg('--output', path.join(ROOT, 'data/work/song-meta.json'))), limit: Number(arg('--limit', Infinity)), retryUnmatched: process.argv.includes('--retry-unmatched'), client });
       failed ||= !!r.error || r.remaining > 0;
     }
     if (!failed && !process.argv.includes('--skip-artists')) {

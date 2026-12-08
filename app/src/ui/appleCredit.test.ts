@@ -10,7 +10,8 @@ describe('Apple attribution and legal line', () => {
     expect(appleMusicUrl('Made Up Song', ['Fake Band', 'Guest'])).toBe('https://music.apple.com/us/search?term=Made%20Up%20Song%20Fake%20Band');
     const el = appleCredit('Made Up Song', ['Fake Band']);
     expect(el.textContent).toContain('Preview courtesy of Apple Music');
-    const a = el.querySelector<HTMLAnchorElement>('a[data-action=apple-music]')!;
+    const a = el as HTMLAnchorElement;
+    expect(a.getAttribute('href')).toContain('music.apple.com');
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toContain('noopener');
   });
@@ -20,12 +21,13 @@ describe('Apple attribution and legal line', () => {
     expect(top.querySelector('.apple-credit')).not.toBeNull();
   });
 
-  it('puts the age note and not-affiliated line on the home page', () => {
+  it('puts the privacy-rule age note on the home page', () => {
     const root = document.createElement('div');
     document.body.append(root);
     mountHome(root);
     const legal = root.querySelector('[data-legal]')!.textContent!;
     expect(legal).toContain('13');
-    expect(legal).toContain('Not affiliated');
+    expect(legal).toContain('privacy');
+    expect(legal).not.toMatch(/Jackbox|Hitster/);
   });
 });

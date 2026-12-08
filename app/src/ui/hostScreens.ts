@@ -171,17 +171,18 @@ export function revealTop(song: { title: string; artists: string[]; featuredArti
 }
 
 /**
- * Apple's preview terms ask for attribution and a link to the song in Apple's store beside every clip. Songs carry
- * no Apple track id yet, so the link is an Apple Music search for title + main artist.
+ * Apple's preview terms ask for attribution and a link to the song in Apple's store beside every clip. Kept as small
+ * as possible: one faint link pinned to the stage's bottom-left corner. Songs carry no Apple track id yet, so the
+ * link is an Apple Music search for title + main artist.
  */
 export function appleMusicUrl(title: string, artists: readonly string[]): string {
   return `https://music.apple.com/us/search?term=${encodeURIComponent([title, artists[0] ?? ''].join(' ').trim())}`;
 }
 
 export function appleCredit(title: string, artists: readonly string[]): HTMLElement {
-  return h('div', { class: 'apple-credit' },
-    h('span', {}, 'Preview courtesy of Apple Music'),
-    h('a', { href: appleMusicUrl(title, artists), target: '_blank', rel: 'noopener noreferrer', 'data-action': 'apple-music' }, 'Listen on Apple Music'));
+  return h('a', {
+    class: 'apple-credit', href: appleMusicUrl(title, artists), target: '_blank', rel: 'noopener noreferrer', 'data-action': 'apple-music',
+  }, 'Preview courtesy of Apple Music');
 }
 
 /** Bottom row of the reveal: "N more below" on the left, Space hint + the main button on the right. */

@@ -97,3 +97,17 @@ test('artists: pool + chart artists, top tracks for the biggest', async () => {
   const st = JSON.parse(fs.readFileSync(output, 'utf8'));
   assert.deepEqual(st.chart, ['Chart Person']);
 });
+
+test('without a Last.fm key only Deezer is called', async () => {
+  const dir = tmp();
+  const input = path.join(dir, 'songs.json');
+  const output = path.join(dir, 'song-meta.json');
+  fs.writeFileSync(input, JSON.stringify(songs));
+  const { fetchImpl, calls } = stub();
+  const client = createClient({ apiKey: undefined, fetchImpl, sleep: async () => {}, config: fast });
+  const r = await runSongs({ input, output, client, config: fast, log: () => {} });
+  assert.equal(r.done, 3);
+  assert.equal(r.deezer, 1);
+  assert.equal(r.lastfm, 0);
+  assert.ok(calls.every((c) => c === '/search' || c.startsWith('/album/')));
+});

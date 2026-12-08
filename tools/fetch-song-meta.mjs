@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Collect popularity and genre data for every song, plus the most-streamed songs of big artists.
 //   node tools/fetch-song-meta.mjs [--input FILE] [--output FILE] [--limit N] [--skip-songs] [--skip-artists] [--selftest]
-// Needs LASTFM_API_KEY in .env (free: https://www.last.fm/api/account/create). Deezer needs no key.
+// LASTFM_API_KEY in .env (free: https://www.last.fm/api/account/create) adds Last.fm data; without it only Deezer
+// data is collected. Deezer needs no key. Adding the key later and re-running fills in only songs not yet done,
+// so delete data/work/song-meta.json first to redo them with Last.fm.
 //
 // Stage 1 (songs): for each song in app/public/songs.json, Last.fm listeners/playcount and top tags
 //   (artist tags when the track has few), Deezer rank and album genres. Writes data/work/song-meta.json:
@@ -97,6 +99,7 @@ export function createClient({ apiKey, fetchImpl = fetch, sleep = (ms) => new Pr
   }
 
   async function lastfmSong(song) {
+    if (!apiKey) return { lastfmListeners: null, lastfmPlaycount: null, tags: [], tagSource: null };
     const artist = song.artists?.[0] || '';
     const info = await lf({ method: 'track.getInfo', artist, track: song.title });
     const t = info?.track;
@@ -264,14 +267,11 @@ const arg = (name, def) => { const i = process.argv.indexOf(name); return i > -1
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const apiKey = loadEnv().LASTFM_API_KEY;
-  if (!apiKey) {
-    console.log('Missing LASTFM_API_KEY in .env. Get a free key at https://www.last.fm/api/account/create and add the line LASTFM_API_KEY=yourkey');
-    process.exit(1);
-  }
+  if (!apiKey) console.log('No LASTFM_API_KEY in .env: collecting Deezer data only (no Last.fm listeners or tags, no artist stage).');
   const client = createClient({ apiKey });
   if (process.argv.includes('--selftest')) {
     const r = await selfTest(client);
-    console.log(`Last.fm: ${r.lastfm ? 'ok' : 'fail'}, Deezer: ${r.deezer ? 'ok' : 'fail'}${r.error ? ` (${r.error})` : ''}`);
+    console.log(`Last.fm: ${apiKey ? (r.lastfm ? 'ok' : 'fail') : 'skipped'}, Deezer: ${r.deezer ? 'ok' : 'fail'}${r.error ? ` (${r.error})` : ''}`);
   } else {
     const input = path.resolve(arg('--input', path.join(ROOT, 'app/public/songs.json')));
     let failed = false;
@@ -279,7 +279,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const r = await runSongs({ input, output: path.resolve(arg('--output', path.join(ROOT, 'data/work/song-meta.json'))), limit: Number(arg('--limit', Infinity)), client });
       failed ||= !!r.error || r.remaining > 0;
     }
-    if (!failed && !process.argv.includes('--skip-artists')) {
+    if (!failed && apiKey && !process.argv.includes('--skip-artists')) {
       const r = await runArtists({ input, output: path.join(ROOT, 'data/work/artist-top.json'), client });
       failed ||= !!r.error;
     }

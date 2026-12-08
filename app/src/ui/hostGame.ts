@@ -336,7 +336,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
         guess: [
           h('span', { class: 'c-guess', 'data-year-guess': r?.year == null ? '' : String(r.year) }, r?.year == null ? '—' : String(r.year)),
           h('span', { class: 'c-result', 'data-mark': 'year', 'data-ok': kind },
-            resultMark(kind, 24), kind !== 'none' && h('span', { class: 'off' }, r!.distance === 0 ? 'exact' : `off by ${r!.distance}`)),
+            resultMark(kind, 24, kind === 'none' ? undefined : r!.distance === 0 ? 'Exact' : `Off by ${r!.distance}`)),
         ],
         artist: artistCell(r, sudden),
         round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),

@@ -192,11 +192,11 @@ export function tableHead(cols: Array<[string, number | 'flex', boolean?]>): HTM
 }
 
 /**
- * How the reveal lays out its players: A = a big card each (1-3 players), B = a leaderboard of tall rows (4 or more).
+ * How the reveal lays out its players: A = a big card each (1-2 players, a head-to-head), B = a leaderboard of tall rows (3 or more).
  * B rows are the same size at any player count: 5 fit, and from 6 players the list scrolls.
  */
 export type RevealTier = 'a' | 'b';
-export const revealTier = (n: number): RevealTier => (n <= 3 ? 'a' : 'b');
+export const revealTier = (n: number): RevealTier => (n <= 2 ? 'a' : 'b');
 /** Leaderboard row height and gap on the reveal (canvas px), and how many rows show before it scrolls. */
 const ROW_H = 72;
 const ROW_GAP = 10;
@@ -315,6 +315,7 @@ export function revealView(o: {
       more.hidden = below === 0; fade.hidden = below === 0;
       more.replaceChildren(...(below > 0 ? [icon('chevronDown', 22), `${below} more · scroll`] : []));
     };
+    if (o.entries.length > ROWS_SHOWN) list.classList.add('scrolls');
     list.addEventListener('scroll', update, { passive: true });
     if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(update);
     board = h('div', { class: 'rv-board' }, head, h('div', { class: 'rv-scroll' }, list, fade, more));

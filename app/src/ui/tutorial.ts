@@ -162,30 +162,23 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
     ];
   }
   if (id === 'timeline') {
-    const need = Math.max(1, ctx.targetCards - CONFIG.timeline.startingCards);
     return [
       {
         title: 'Your own timeline', art: () => timelineArt(EX_CARDS),
         text: ['You start with 2 year cards. They’re yours: everyone gets different ones.'],
       },
       {
-        title: 'Place the song', onRules: true, short: 'Tap the gap in your own timeline where the song’s year fits. Try it on your phone now.', practice: true, art: () => timelineArt(EX_CARDS, { gaps: true }),
-        text: [`Everyone has their own timeline of year cards. When a song plays, tap the gap where its year fits, then press Lock in.`, 'You can change it until time runs out. A gap you picked counts even if you forget to lock in.'],
+        title: 'Place the song', onRules: true, short: 'Put each song on your timeline where you think its year fits. Try it on your phone now.', practice: true, art: () => timelineArt(EX_CARDS, { gaps: true }),
+        text: ['When a song plays, put it on your timeline where you think its year fits. Right: it’s added as a new card. Wrong: it isn’t added.', 'Same year as one of your cards? Either side counts. You can change your pick until time runs out.'],
       },
       {
-        title: 'Pick the right gap to add the card', onRules: true, short: 'Right gap: the song is added to your timeline. Miss: it isn’t.', art: () => timelineArt([EX_CARDS[0], EX_SONG, EX_CARDS[1]], { fresh: EX_SONG }),
-        text: ['Pick the right gap and the song is added to your timeline as a new card. A miss means it isn’t added.', 'Same year as one of your cards? Either side of it counts. More cards make smaller gaps, so scroll to see them all.'],
+        title: 'Name the artist too', onRules: true, short: 'Each round, also guess who sings it. Artists break ties.', art: () => artistArt('Tiebreaker'),
+        text: ['Each round, you also guess who sings the song. Artists don’t win cards, but they break ties: if players fill their timeline on the same song, whoever named the most artists wins.'],
       },
       {
-        title: 'Name the artist too', onRules: true, short: 'Each round, also guess who sings it. Artists settle ties.', art: () => artistArt('Tiebreaker'),
-        text: ['Each round, you also guess who sings the song. Artists don’t win cards: if players finish on the same song, most artists named wins.'],
-      },
-      {
-        title: 'Fill your timeline to win', onRules: true, short: `First to ${ctx.targetCards} cards wins. Your 2 start cards count.`,
-        art: () => winArt(ctx.inRoom ? [`${ctx.targetCards} cards`, `Your 2 start cards count, so ${need} right answers wins.`] : ['First to the target', 'Your 2 start cards count.']),
-        text: [ctx.inRoom
-          ? `The first player to have ${ctx.targetCards} cards in their timeline wins. Your 2 start cards count, so you need ${need} right.`
-          : 'The first player to reach the target number of cards wins. The host’s screen shows the target, and your 2 start cards count toward it.', 'Still tied after artists? Sudden death: one more song, the tied players type a year, and the closest wins.'],
+        title: 'Fill your timeline to win', onRules: true, short: 'The first player to reach the target number of cards wins. Your 2 start cards count.',
+        art: () => winArt(ctx.inRoom ? [`This game: ${ctx.targetCards} cards`, 'Your 2 start cards count.'] : ['First to the target', 'Your 2 start cards count.']),
+        text: ['The first player to reach the target number of cards wins. The host picks the target, and your 2 start cards count toward it.', 'Still tied after artists? Sudden death: one more song, the tied players type a year, and the closest wins.'],
       },
     ];
   }
@@ -238,7 +231,7 @@ export function stepBlock(step: GuideStep, n: number | null, size: 'phone' | 'pa
 export function timelinePractice(): HTMLElement {
   const year = EX_SONG;
   const cards = EX_CARDS;
-  const feedback = h('p', { class: 'tut-feedback', 'aria-live': 'polite', 'data-practice-feedback': '' }, `Practice: this song came out in ${year}. Tap where it goes.`);
+  const feedback = h('p', { class: 'tut-feedback', 'aria-live': 'polite', 'data-practice-feedback': '' }, `Try it now: this song came out in ${year}. Tap the gap where it fits.`);
   const list = h('ol', { class: 'tut-tl practice', 'data-practice': '' });
   const draw = (picked: number | null) => {
     const items: HTMLElement[] = [];

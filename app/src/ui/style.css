@@ -200,6 +200,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .wave-tiny { height: 14px; }
 .wave-tiny > i { width: 4px; border-radius: 3px; }
 .ph-cover { position: fixed; inset: 0; z-index: 50; background: var(--bg); }
+.ph-cover[data-host-away] { z-index: 60; } /* above How to play: the game is stalled until the host is back */
 
 /* Join (D-PhoneJoin, F-PhoneJoinError) */
 .ph-logo { flex: none; padding: 56px 16px 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }

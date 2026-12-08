@@ -79,6 +79,25 @@ export function finalStandings(
 }
 
 /**
+ * The table for one sudden-death song: only the tied players, ranked by how close their year was (closest first;
+ * equal distances share a place, 1, 1, 3; no answer comes last). Everyone in it is level on the game's own ranking,
+ * so rankBoard alone would put all of them at #1, including the ones who just lost.
+ */
+export function suddenDeathBoard(mode: BoardMode, players: readonly BoardInput[], tiebreak: readonly TiebreakRow[]): BoardRow[] {
+  const far = (id: string) => {
+    const t = tiebreak.find((x) => x.playerId === id);
+    return !t ? Number.POSITIVE_INFINITY : t.distance ?? Number.MAX_SAFE_INTEGER;
+  };
+  const sorted = [...rankBoard(mode, players)].sort((a, b) => far(a.id) - far(b.id)); // stable: keeps rankBoard's name order
+  const out: BoardRow[] = [];
+  sorted.forEach((r, i) => {
+    const prev = sorted[i - 1];
+    out.push({ ...r, rank: prev && far(prev.id) === far(r.id) ? out[i - 1].rank : i + 1 });
+  });
+  return out;
+}
+
+/**
  * How one player's place moved in the last round (positive = up). `gained` is what each player got this round
  * (Closest Year points; Timeline cards and artist hits), so the earlier standings are the current ones minus that.
  * Null when the player is not on the board.

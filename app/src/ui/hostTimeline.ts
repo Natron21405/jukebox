@@ -1,5 +1,5 @@
 import {
-  CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, tiebreakRows, type GameSong, type GameStats, type TimelineRevealRow,
+  CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, suddenDeathBoard, tiebreakRows, type GameSong, type GameStats, type TimelineRevealRow,
 } from '../logic';
 import { TimelineGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type NextRound, type TimelineReveal } from '../game';
 import type { HostState, PlayerRow, PublicRoomState } from '../net';
@@ -273,7 +273,9 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const rowsById = new Map(rv.rows.map((r) => [r.playerId, r]));
     const goal = rv.targetCards;
     const people = sudden ? s.players.filter((p) => rowsById.has(p.id)) : s.players;
-    const board = rankBoard('timeline', people.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })));
+    const boardIn = people.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits }));
+    // Sudden death: everyone here was level, so place them by this song's answer (the losers are not #1).
+    const board = sudden ? suddenDeathBoard('timeline', boardIn, rv.rows.map((r) => ({ playerId: r.playerId, distance: r.distance ?? null }))) : rankBoard('timeline', boardIn);
     const byId = new Map(s.players.map((p) => [p.id, p]));
     const head = tableHead([['#', 40], ['Player', 160], [sudden ? 'Year guess' : 'Placed it', 180], ['Result', 150], ['Artist', 'flex'], ['Cards', 226, true]]);
     const rows = board.map((b) => {

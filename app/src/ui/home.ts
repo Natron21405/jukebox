@@ -1,5 +1,5 @@
 import { h, show } from './dom';
-import { hostStage, icon, wave } from './kit';
+import { hostStage, icon, logoMark } from './kit';
 import { HOST_HASH, JOIN_HASH } from './route';
 
 export interface HomeApp { stop(): Promise<void> }
@@ -10,7 +10,7 @@ export function mountHome(root: HTMLElement): HomeApp {
     h('section', { class: 'home-card', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), link);
   show(root, h('div', { class: 'home-wrap' }, hostStage({ class: 'home-stage', 'data-page': 'home' },
     h('div', { class: 'home-brand' },
-      wave('hero'),
+      logoMark(140),
       h('h1', { class: 'home-title' }, 'Jukebox'),
       h('p', { class: 'home-tag' }, 'Hear the song. Guess the year. Name the artist.')),
     h('div', { class: 'home-cards' },

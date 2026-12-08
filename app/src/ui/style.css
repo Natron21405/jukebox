@@ -197,8 +197,6 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-text { font-size: 18px; line-height: 26px; color: var(--muted); }
 .wave-phone { gap: 7px; height: 64px; }
 .wave-phone > i { width: 10px; border-radius: 6px; }
-.wave-logo { gap: 5px; height: 44px; }
-.wave-logo > i { width: 7px; border-radius: 4px; }
 .wave-tiny { height: 14px; }
 .wave-tiny > i { width: 4px; border-radius: 3px; }
 .ph-cover { position: fixed; inset: 0; z-index: 50; background: var(--bg); }
@@ -465,6 +463,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 
 /* ---------- Home ---------- */
 .home-stage { justify-content: center; gap: 56px; }
+.logo-mark { flex: none; display: block; }
 .home-brand { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .home-title { font-size: 96px; line-height: 100px; font-weight: 700; margin: 0; }
 .home-tag { font-size: 28px; color: var(--muted); }
@@ -486,7 +485,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
   .home-wrap .home-card p { font-size: 16px; line-height: 22px; }
   .home-wrap .home-card .hbtn { height: 60px; font-size: 20px; margin-top: 12px; }
   .home-wrap .home-foot { font-size: 14px; }
-  .home-wrap .wave-hero { transform: scale(0.7); }
+  .home-wrap .logo-mark { width: 96px; height: 96px; }
 }
 
 /* ---------- Lobby ---------- */

@@ -4,7 +4,7 @@ import {
   type Backend, type KV, type PhoneSession, type PublicRoomState, type StoredSeat,
 } from '../net';
 import { h, show } from './dom';
-import { icon, wave } from './kit';
+import { icon, logoMark, wave } from './kit';
 import { bigButton, brandMark, errorLine, heroMessage, phoneScreen, topRow, youChip } from './phoneKit';
 import { createPhoneGame, type PhoneGame } from './phoneGame';
 import { createPhoneTimeline } from './phoneTimeline';
@@ -68,7 +68,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   };
 
   // ------------------------------------------------------------------ join form
-  const brandTop = () => h('div', { class: 'ph-logo' }, wave('logo'), h('div', { class: 'ph-logo-name' }, 'Jukebox'), h('div', { class: 'ph-logo-tag' }, 'Guess the year. Name the artist.'));
+  const brandTop = () => h('div', { class: 'ph-logo' }, logoMark(84), h('div', { class: 'ph-logo-name' }, 'Jukebox'), h('div', { class: 'ph-logo-tag' }, 'Guess the year. Name the artist.'));
 
   /** Built once per visit, so typing is never interrupted by a re-render. */
   function renderJoin(opts: { codeError?: string; nameError?: string; prefill?: { code?: string; name?: string } } = {}) {

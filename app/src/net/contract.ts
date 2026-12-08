@@ -432,6 +432,23 @@ export function backendContract(label: string, make: () => Backend, opts: {
       expect(seen[0].connected).toBe(true);
     });
 
+    it('phones see the host screen in presence (and the host does not count itself as a player)', async () => {
+      const { creds } = await newRoom();
+      const a = await phone(creds.code, 'Seer');
+      if (!a.r.ok) throw new Error('join failed');
+      const phoneSide = opts.makeOther?.() ?? backend;
+      let hostHere: boolean | null = null;
+      const untrack = await phoneSide.trackPresence(creds.code, a.r.seat.playerId, (here) => { hostHere = here; });
+      cleanups.push(untrack);
+      let seen: string[] = [];
+      const unwatch = await backend.watchPresence(creds.code, (ids) => { seen = ids; });
+      await until(async () => hostHere, (v) => v === true);
+      await until(async () => seen, (ids) => ids.includes(a.r.ok ? a.r.seat.playerId : ''));
+      expect(seen.every((id) => !id.startsWith('host-'))).toBe(true);
+      await unwatch();
+      expect(await until(async () => hostHere, (v) => v === false)).toBe(false);
+    });
+
     it('starts and stops a phone session without errors', async () => {
       const { creds } = await newRoom();
       const a = await phone(creds.code, 'Sess');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordinal, rankBoard, rankOf } from './leaderboard';
+import { ordinal, rankBoard, rankOf, suddenDeathBoard } from './leaderboard';
 
 const p = (id: string, total: number, hits?: number) => ({ id, name: id.toUpperCase(), total, hits });
 
@@ -84,5 +84,26 @@ describe('final standings and place changes', () => {
     expect(placeChange('closestYear', players, gained, 'a')).toBe(-1);
     expect(placeChange('closestYear', players, gained, 'c')).toBe(-1);
     expect(placeChange('closestYear', players, gained, 'nobody')).toBeNull();
+  });
+});
+
+describe('sudden-death table', () => {
+  const tied = [
+    { id: 'a', name: 'Ann', total: 30 },
+    { id: 'b', name: 'Bo', total: 30 },
+    { id: 'c', name: 'Cy', total: 30 },
+    { id: 'd', name: 'Di', total: 30 },
+  ];
+  it('ranks the tied players by this song, so only the closest is #1', () => {
+    const rows = suddenDeathBoard('closestYear', tied, [
+      { playerId: 'a', distance: 4 }, { playerId: 'b', distance: 1 }, { playerId: 'c', distance: null }, { playerId: 'd', distance: 4 },
+    ]);
+    expect(rows.map((r) => [r.id, r.rank])).toEqual([['b', 1], ['a', 2], ['d', 2], ['c', 4]]);
+  });
+  it('a tie on this song too: both stay #1 (another song follows), the rest below', () => {
+    const rows = suddenDeathBoard('timeline', tied.slice(0, 3), [
+      { playerId: 'a', distance: 0 }, { playerId: 'b', distance: 0 }, { playerId: 'c', distance: 2 },
+    ]);
+    expect(rows.map((r) => r.rank)).toEqual([1, 1, 3]);
   });
 });

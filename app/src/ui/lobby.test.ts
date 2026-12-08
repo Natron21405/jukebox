@@ -490,6 +490,69 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     }
   });
 
+  it('the host screen closes: "Waiting for the host…", then "has closed" with Join another game; it clears if the host is back', async () => {
+    const before = { ...CONFIG.net };
+    CONFIG.net.hostAwaySeconds = 0.03;
+    CONFIG.net.hostGoneSeconds = 0.08;
+    try {
+      const backend = createFakeBackend();
+      const host = await startHost(backend);
+      const code = roomCode(host.root);
+      const p = await startPhone(backend, memoryKV(), code);
+      await submitJoin(p.root, code, 'Ann');
+      const cover = () => document.querySelector<HTMLElement>('[data-host-away]')!;
+      await new Promise((r) => setTimeout(r, 120));
+      expect(cover().hidden).toBe(true); // the host is here: nothing shows
+
+      // The host tab closes (the room is still there: nobody pressed End game).
+      await host.app.stop();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(cover().hidden).toBe(false);
+      expect(cover().querySelector('[data-host-stage=away]')).not.toBeNull();
+      expect(cover().textContent).toContain('Waiting for the host…');
+      await new Promise((r) => setTimeout(r, 60));
+      expect(cover().querySelector('[data-host-stage=gone]')).not.toBeNull();
+      expect(cover().textContent).toContain('The host’s screen has closed');
+
+      // The host screen comes back (its connection returns): the cover goes away on its own.
+      const stopWatch = await backend.watchPresence(code, () => undefined);
+      await tick();
+      expect(cover().hidden).toBe(true);
+      await stopWatch();
+      await new Promise((r) => setTimeout(r, 120));
+      expect(cover().hidden).toBe(false);
+
+      // Join another game: back to the join form, name kept, the old seat forgotten.
+      cover().querySelector<HTMLElement>('[data-action=join-another]')!.click();
+      await tick();
+      expect(cover().hidden).toBe(true);
+      expect(q<HTMLInputElement>(p.root, '#name')!.value).toBe('Ann');
+      expect(q<HTMLInputElement>(p.root, '#code')!.value).toBe('');
+    } finally {
+      Object.assign(CONFIG.net, before);
+    }
+  });
+
+  it('End game shows "The host ended the game", never the host-away cover', async () => {
+    const before = { ...CONFIG.net };
+    CONFIG.net.hostAwaySeconds = 0.03;
+    try {
+      const backend = createFakeBackend();
+      const host = await startHost(backend);
+      const code = roomCode(host.root);
+      const p = await startPhone(backend, memoryKV(), code);
+      await submitJoin(p.root, code, 'Ann');
+      const creds = backend.hostCredsFor(code);
+      await host.app.stop(); // the host page lets go of presence first…
+      await backend.hostDeleteRoom(creds.roomId, creds.hostToken); // …then the room is deleted
+      await new Promise((r) => setTimeout(r, 80));
+      expect(q(p.root, '[data-ended=ended]')).not.toBeNull();
+      expect(document.querySelector<HTMLElement>('[data-host-away]')?.hidden ?? true).toBe(true);
+    } finally {
+      Object.assign(CONFIG.net, before);
+    }
+  });
+
   it('Change name in the lobby: taken names get a suggestion, the host list updates live, a refresh keeps the new name', async () => {
     const backend = createFakeBackend();
     const host = await startHost(backend);

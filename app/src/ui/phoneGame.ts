@@ -234,7 +234,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
       body: [
         card('Year', sudden ? 'closest wins' : `up to ${CONFIG.closestYear.pointsTable[0].points} pts`, picker.el),
         artist
-          ? card('Artist', `+${CONFIG.artistBonus} pts`, artist, h('div', { class: 'ph-hint' }, 'Close spelling is fine.'))
+          ? card('Artist', `+${CONFIG.artistBonus} pts`, artist)
           : suddenNote(c),
         message,
       ],

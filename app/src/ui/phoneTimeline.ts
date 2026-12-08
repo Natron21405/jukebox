@@ -262,7 +262,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
       head: liveHead(c, 'Place it', timer),
       body: [picker, message],
       foot: [
-        card('Artist', 'Tiebreaker · close spelling is fine', artist),
+        card('Artist', 'Tiebreaker', artist),
         lockBtn,
       ],
     });

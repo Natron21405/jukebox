@@ -1,5 +1,5 @@
 import {
-  CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, statsFor, tiebreakRows, type GameSong, type GameStats, type RevealRow,
+  CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, statsFor, suddenDeathBoard, tiebreakRows, type GameSong, type GameStats, type RevealRow,
 } from '../logic';
 import {
   ClosestYearGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type ClosestYearReveal, type NextRound,
@@ -323,7 +323,9 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const sudden = rv.kind === 'sudden_death';
     const rowsById = new Map(rv.rows.map((r) => [r.playerId, r]));
     const people = sudden ? s.players.filter((p) => rowsById.has(p.id)) : s.players;
-    const board = rankBoard('closestYear', people.map((p) => ({ id: p.id, name: p.name, total: p.score })));
+    const boardIn = people.map((p) => ({ id: p.id, name: p.name, total: p.score }));
+    // Sudden death: everyone here was level, so place them by this song's answer (the losers are not #1).
+    const board = sudden ? suddenDeathBoard('closestYear', boardIn, rv.rows.map((r) => ({ playerId: r.playerId, distance: r.distance ?? null }))) : rankBoard('closestYear', boardIn);
     const head = tableHead([['#', 40], ['Player', 150], ['Year guess', 316], ['Artist guess', 468], ['Round', 90, true], ['Total', 100, true]]);
     const rows = board.map((b) => {
       const r = rowsById.get(b.id);

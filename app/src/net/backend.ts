@@ -23,9 +23,12 @@ export interface Backend {
   subscribe(roomId: string, onChange: (c: Change) => void): Promise<Unsubscribe>;
 
   // ---- presence (who has a page open right now)
-  /** Phones call this with their player id; leaving or closing the page removes them. */
-  trackPresence(code: string, playerId: string): Promise<Unsubscribe>;
-  /** The host listens: called with the set of player ids currently present. */
+  /**
+   * Phones call this with their player id; leaving or closing the page removes them. `onHost` is told whether the
+   * host screen is present too (it joins the same presence as the host, so a closed host tab shows up within seconds).
+   */
+  trackPresence(code: string, playerId: string, onHost?: (hostHere: boolean) => void): Promise<Unsubscribe>;
+  /** The host listens (and is itself present, so phones can see it): called with the player ids currently present. */
   watchPresence(code: string, onPresent: (playerIds: string[]) => void): Promise<Unsubscribe>;
 
   // ---- phones (seat token)

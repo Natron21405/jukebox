@@ -85,6 +85,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let error = '';
   let kickArmed: string | null = null;
   let kickMode = false; // "Kick a player" shows a remove button on every chip
+  let invite: 'idle' | 'copied' | 'failed' = 'idle'; // "Copy invite link" feedback, shown for a few seconds
+  let inviteTimer: ReturnType<typeof setTimeout> | undefined;
   let kickTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let songs: { close(): void } | null = null; // the Songs screen, while it is open
@@ -324,6 +326,15 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       st.autoAdvance > 0 && fact('autoAdvance', 'Auto-advance', autoAdvanceLabel(st.autoAdvance)),
       !lateJoinAllowed(raw) && fact('late-join', 'Late joiners', 'Off'));
   }
+  // Remote play: the host copies the join link and pastes it into a group chat or video call. The link is built from
+  // this page's own address, so it follows the site to a new domain without a code change.
+  const copyInvite = async (code: string) => {
+    const ok = await copyText(joinUrl(deps.pageUrl(), code));
+    invite = ok ? 'copied' : 'failed';
+    clearTimeout(inviteTimer);
+    inviteTimer = setTimeout(() => { invite = 'idle'; render(); }, ok ? 2500 : 8000);
+    render();
+  };
   const changeSettings = () => { if (state) { setup = { draft: setupOf(state.room), editing: true }; error = ''; renderSetup(); } };
 
   function lobbyView(s: PublicRoomState) {
@@ -353,6 +364,9 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           h('h2', {}, 'Players'),
           h('span', { class: 'count', 'data-count': String(players.length) }, `${players.length} joined · ${away} away`)),
         h('div', { class: 'tools' },
+          h('button', {
+            class: 'hbtn quiet', 'data-action': 'copy-invite', onclick: () => void copyInvite(s.room.code),
+          }, icon(invite === 'copied' ? 'tick' : 'link', 26), invite === 'copied' ? 'Link copied' : 'Copy invite link'),
           h('button', { class: 'hbtn quiet', 'data-action': 'change-settings', onclick: changeSettings }, 'Change settings'),
           h('button', { class: 'hbtn quiet', 'data-action': 'open-songs', onclick: openSongs }, 'Song settings'),
           players.length > 0 && h('button', {
@@ -361,8 +375,10 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           }, icon('kick', 26), kickMode ? 'Done' : 'Kick a player'),
           homeLink())),
       players.length === 0
-        ? h('p', { class: 'pempty' }, 'Waiting for players. Scan the code or type it in at the address above.')
+        ? h('p', { class: 'pempty' }, 'Waiting for players. Scan the code, type it in at the address above, or send friends who are somewhere else the invite link.')
         : h('ul', { class: 'pgrid players' }, ...players.map(playerItem)),
+      invite === 'failed' && h('p', { class: 'stage-alert', role: 'alert', 'data-invite-link': '' },
+        'Could not copy. Send this link: ', h('b', {}, joinUrl(deps.pageUrl(), s.room.code))),
       error && h('p', { class: 'stage-alert', role: 'alert' }, error),
     );
   }
@@ -461,4 +477,22 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       await teardown();
     },
   };
+}
+
+/** Copies `text` to the clipboard. Falls back to a hidden text box for browsers without the Clipboard API. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall through */ }
+  try {
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.setAttribute('readonly', '');
+    t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.append(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    return ok;
+  } catch { return false; }
 }

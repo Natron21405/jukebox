@@ -19,11 +19,13 @@ export interface GuideContext {
   roundSeconds: number;
   /** Sound comes out of every phone instead of the host's screen. */
   onPhones: boolean;
+  /** There is a real room, so its numbers (songs, cards to win) can be named. The How to play page has none. */
+  inRoom: boolean;
 }
 
 export function guideContext(settings?: Record<string, unknown> | null): GuideContext {
   const st = normalizeSettings(settings ?? {});
-  return { rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false };
+  return { rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false, inRoom: !!settings };
 }
 
 export interface GuideStep {
@@ -154,8 +156,8 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
         text: ['Press Lock in when you’re happy. You can change your answer until time runs out.'],
       },
       {
-        title: 'Most points wins', onRules: true, short: `After ${ctx.rounds} songs. A tie for 1st goes to sudden death.`, art: () => winArt([`${ctx.rounds} songs`, 'Tie for 1st? Sudden death: closest year wins.']),
-        text: [`After ${ctx.rounds} songs, the most points wins. A tie for 1st goes to sudden death.`],
+        title: 'Most points wins', onRules: true, short: `After ${ctx.rounds} songs. A tie for 1st goes to sudden death.`, art: () => winArt([ctx.inRoom ? `${ctx.rounds} songs` : 'Most points', 'Tie for 1st? Sudden death: closest year wins.']),
+        text: [ctx.inRoom ? `After ${ctx.rounds} songs, the most points wins. A tie for 1st goes to sudden death.` : 'After the last song, the most points wins. A tie for 1st goes to sudden death.'],
       },
     ];
   }
@@ -168,19 +170,22 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       },
       {
         title: 'Place the song', onRules: true, short: 'Tap the gap in your own timeline where the song’s year fits. Try it on your phone now.', practice: true, art: () => timelineArt(EX_CARDS, { gaps: true }),
-        text: [`Everyone has their own timeline of year cards. When a song plays, tap the gap where its year fits, then press Lock in.`, 'You can change it until time runs out. A gap you picked counts even if you forget Lock in.'],
+        text: [`Everyone has their own timeline of year cards. When a song plays, tap the gap where its year fits, then press Lock in.`, 'You can change it until time runs out. A gap you picked counts even if you forget to lock in.'],
       },
       {
-        title: 'Right gap, new card', onRules: true, short: 'Right: the song joins your timeline. Miss: no card.', art: () => timelineArt([EX_CARDS[0], EX_SONG, EX_CARDS[1]], { fresh: EX_SONG }),
-        text: ['Get it right and the song joins your timeline. A miss just means no card.', 'Same year as one of your cards? Either side of it counts. More cards make smaller gaps, so scroll to see them all.'],
+        title: 'Pick the right gap to add the card', onRules: true, short: 'Right gap: the song is added to your timeline. Miss: it isn’t.', art: () => timelineArt([EX_CARDS[0], EX_SONG, EX_CARDS[1]], { fresh: EX_SONG }),
+        text: ['Pick the right gap and the song is added to your timeline as a new card. A miss means it isn’t added.', 'Same year as one of your cards? Either side of it counts. More cards make smaller gaps, so scroll to see them all.'],
       },
       {
-        title: 'Artist breaks ties', onRules: true, short: 'Artists don’t win cards. They settle ties.', art: () => artistArt('Tiebreaker'),
-        text: ['Type who sings it. Artists don’t win cards: if players finish on the same song, most artists named wins.'],
+        title: 'Name the artist too', onRules: true, short: 'Each round, also guess who sings it. Artists settle ties.', art: () => artistArt('Tiebreaker'),
+        text: ['Each round, you also guess who sings the song. Artists don’t win cards: if players finish on the same song, most artists named wins.'],
       },
       {
-        title: `First to ${ctx.targetCards} wins`, onRules: true, short: `Your 2 start cards count, so ${need} right answers wins.`, art: () => winArt([`${ctx.targetCards} cards`, `Your 2 start cards count, so ${need} right answers wins.`]),
-        text: [`First to ${ctx.targetCards} cards wins. Your 2 start cards count, so you need ${need} right.`, 'Still tied after artists? Sudden death: one more song, the tied players type a year, and the closest wins.'],
+        title: 'Fill your timeline to win', onRules: true, short: `First to ${ctx.targetCards} cards wins. Your 2 start cards count.`,
+        art: () => winArt(ctx.inRoom ? [`${ctx.targetCards} cards`, `Your 2 start cards count, so ${need} right answers wins.`] : ['First to the target', 'Your 2 start cards count.']),
+        text: [ctx.inRoom
+          ? `The first player to have ${ctx.targetCards} cards in their timeline wins. Your 2 start cards count, so you need ${need} right.`
+          : 'The first player to reach the target number of cards wins. The host’s screen shows the target, and your 2 start cards count toward it.', 'Still tied after artists? Sudden death: one more song, the tied players type a year, and the closest wins.'],
       },
     ];
   }

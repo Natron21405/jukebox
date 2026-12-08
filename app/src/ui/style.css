@@ -462,17 +462,17 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .pempty { border: 2px dashed var(--line); border-radius: var(--r-control); padding: 24px; color: var(--muted); font-size: var(--h-caption); text-align: center; }
 
 /* ---------- Home ---------- */
-.home-stage { justify-content: center; gap: 32px; }
+.home-stage { justify-content: center; gap: 30px; }
 .logo-mark { flex: none; display: block; }
 .home-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .home-title { font-size: 84px; line-height: 88px; font-weight: 700; margin: 0; }
 .home-tag { font-size: 28px; color: var(--muted); }
-.home-cards { display: flex; justify-content: center; gap: 32px; }
-.home-card { width: 520px; min-height: 236px; border-radius: var(--r-panel); background: var(--surface); padding: 32px; display: flex; flex-direction: column; gap: 12px; }
-.home-card h2 { font-size: 40px; line-height: 48px; font-weight: 700; margin: 0; }
-.home-card p { font-size: 24px; line-height: 32px; color: var(--muted); }
-.home-card .hbtn { margin-top: auto; height: 80px; font-size: 32px; border-radius: 14px; gap: 14px; }
-.home-foot { text-align: center; font-size: 24px; color: var(--muted); }
+.home-cards { display: flex; justify-content: center; gap: 28px; }
+.home-card { width: 440px; border-radius: var(--r-panel); background: var(--surface); padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; }
+.home-card h2 { font-size: 32px; line-height: 40px; font-weight: 700; margin: 0; }
+.home-card p { font-size: 20px; line-height: 28px; color: var(--muted); }
+.home-card .hbtn { margin-top: auto; height: 64px; font-size: 26px; border-radius: 14px; gap: 14px; }
+.home-foot { text-align: center; font-size: 20px; color: var(--muted); }
 /* Home on a phone: the same page, stacked. */
 @media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
   .home-wrap .stage-wrap { position: static; overflow: visible; }
@@ -833,7 +833,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .how-foot { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .how-foot .hbtn { height: 56px; font-size: 20px; padding: 0 24px; }
 .home-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.home-how { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 28px; text-decoration: none; padding: 8px 20px; border-radius: 999px; background: var(--surface); }
+.home-how { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 24px; text-decoration: none; padding: 8px 20px; border-radius: 999px; background: var(--surface); }
 
 /* Setup screen: Hosting instructions panel */
 .setup .stage-top .tools { display: flex; gap: 56px; }

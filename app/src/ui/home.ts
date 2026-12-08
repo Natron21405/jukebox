@@ -10,7 +10,7 @@ export function mountHome(root: HTMLElement): HomeApp {
     h('section', { class: 'home-card', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), link);
   show(root, h('div', { class: 'home-wrap' }, hostStage({ class: 'home-stage', 'data-page': 'home' },
     h('div', { class: 'home-brand' },
-      logoMark(100),
+      logoMark(160),
       h('h1', { class: 'home-title' }, 'Jukebox'),
       h('p', { class: 'home-tag' }, 'Hear the song. Guess the year. Name the artist.')),
     h('div', { class: 'home-cards' },
@@ -21,6 +21,6 @@ export function mountHome(root: HTMLElement): HomeApp {
     h('p', { class: 'home-foot' },
       h('a', { class: 'home-how', href: HOW_HASH, 'data-action': 'go-how' }, icon('help', 26), 'New here? How to play and host'),
       h('span', { class: 'home-foot-note' }, 'Music plays from the host screen or from every phone · up to 20 players')),
-    h('p', { class: 'home-legal', 'data-legal': '' }, 'Ages 13+ because of children\'s online privacy rules, not the game\'s content.'))));
+    h('p', { class: 'home-legal', 'data-legal': '' }, 'Ages 13+ for children\'s online privacy rules, not the game\'s content.'))));
   return { async stop() { /* nothing to clean up */ } };
 }

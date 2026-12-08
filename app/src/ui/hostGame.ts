@@ -12,6 +12,8 @@ import {
   pauseButton, pausedOverlay, roundSeconds, stageNotice, suddenDeathView, tableHead, DECIDED_BY,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
+import { createHostTutorial } from './hostTutorial';
+import { tutorialStep } from './tutorial';
 import { createAutoNext, pressNext } from './autoNext';
 import { noteAttrs } from './answerBlock';
 
@@ -52,6 +54,8 @@ export interface HostGameDeps {
   onLobby: () => void;
   /** The host ended the game from the paused card (the room is gone). */
   onEnded?: () => void;
+  /** Lobby Start runs the shared How to play first (off: straight to "Everyone ready?"). */
+  tutorial?: boolean;
 }
 export interface HostGame {
   /** Feed every public room update. */
@@ -92,6 +96,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   let waveEl: HTMLElement | null = null;
   let stats: GameStats | null = null;
   let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
+  const tutorial = createHostTutorial('closest_year', session); // the shared How to play after lobby Start
   const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
   let statsKey = '';
   let loading: Promise<void> | null = null;
@@ -130,7 +135,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   function onPublic(s: PublicRoomState) {
     pub = s;
     if (s.room.mode !== 'closest_year' || s.room.status === 'lobby') { stopTick(); lastKey = ''; return; }
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.round?.ends_at ?? ''}|${s.round?.paused_remaining_ms ?? ''}|${s.locked.length}|${s.players.map((p) => `${p.score}${p.connected ? 1 : 0}`).join(',')}`;
+    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${s.round?.ends_at ?? ''}|${s.round?.paused_remaining_ms ?? ''}|${s.locked.length}|${s.players.map((p) => `${p.score}${p.connected ? 1 : 0}`).join(',')}|${tutorialStep(s.room.settings) ?? ''}`;
     if (key === lastKey) return;
     lastKey = key;
     void ensureGame().then(async () => { await reload(); startTick(); void autoEnd(); void repair(); }).catch(() => { notice = 'The song list could not be loaded. Trying again…'; draw(); retryLater(); });
@@ -215,12 +220,13 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     ackOver = true;
     await session.updateRoom({ settings: { finalShown: true } }).catch(() => undefined);
   });
-  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); ackOver = false; }); // only after it worked, so a failed try stays on the winner screen
+  const again = () => guarded(async () => { await (await ensureGame()).playAgain(); await session.updateRoom({ settings: { tutorial: null } }); ackOver = false; }); // same group: no tutorial again. Only after it worked, so a failed try stays on the winner screen
 
   // Start always means a brand-new game: clear the old rounds, scores and results first, so a finished game can never come back.
   async function start() {
     const g = await ensureGame();
     await g.playAgain();
+    await session.updateRoom({ settings: { tutorial: deps.tutorial === false ? null : { step: 0 } } }); // lobby Start: everyone goes through How to play together
     ackOver = false;
     await reload();
   }
@@ -266,6 +272,10 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     }
     const first = roundsPlayed(s) === 0;
     const st = normalizeSettings(s.room.settings);
+    if (first) {
+      const tut = tutorial.view({ settings: s.room.settings, code: deps.code, busy, onPlay: () => void next() });
+      if (tut) { for (const a of alerts()) if (a) tut.append(a); return tut; }
+    }
     return betweenView({
       stageTag: roundTag(s), stageRest: MODE_NAME[mode], code: deps.code, players: s.players, busy, onNext: () => void next(),
       line: first ? 'Everyone ready? Phones out.' : 'Next song coming up',

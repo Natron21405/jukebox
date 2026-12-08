@@ -41,7 +41,7 @@ describe('Timeline, end to end (host + 3 phones, fake network and fake audio)', 
     const backend = createFakeBackend(Date.now());
     const audio = fakePlayer();
     const hostRoot = root();
-    const host: HostApp = await mountHost(hostRoot, {
+    const host: HostApp = await mountHost(hostRoot, { tutorial: false,
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5,
     });

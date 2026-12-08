@@ -40,7 +40,7 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
     const backend = createFakeBackend(Date.now()); // fake clock starts at the real time, so the round timer is in the future
     const audio = fakePlayer();
     const hostRoot = root();
-    const host: HostApp = await mountHost(hostRoot, {
+    const host: HostApp = await mountHost(hostRoot, { tutorial: false,
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5,
     });

@@ -64,7 +64,7 @@ describe('joining mid-game, the room code on every game screen, and sound on the
     const backend = createFakeBackend(Date.now());
     const audio = hostPlayer();
     const hostRoot = root();
-    apps.push(await mountHost(hostRoot, {
+    apps.push(await mountHost(hostRoot, { tutorial: false,
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: audio.p, rng: () => 0.5, now,
     }));
     hostFromSetup(hostRoot, choice);
@@ -158,7 +158,7 @@ describe('joining mid-game, the room code on every game screen, and sound on the
   it('Sound on phones: the phone lobby says the songs play on the phone, with a Test sound button', async () => {
     const backend = createFakeBackend(Date.now());
     const hostRoot = root();
-    apps.push(await mountHost(hostRoot, { backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: hostPlayer().p }));
+    apps.push(await mountHost(hostRoot, { tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: hostPlayer().p }));
     hostFromSetup(hostRoot, { audio: 'phones' });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
@@ -171,7 +171,7 @@ describe('joining mid-game, the room code on every game screen, and sound on the
 
     // Host-screen sound (the default): no sound card on the phone.
     const hostRoot2 = root();
-    apps.push(await mountHost(hostRoot2, { backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: hostPlayer().p }));
+    apps.push(await mountHost(hostRoot2, { tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player: hostPlayer().p }));
     hostFromSetup(hostRoot2);
     await until(() => !!q(hostRoot2, '[data-room-code]'), 'second room');
     const p2 = await joinPhone(backend, q(hostRoot2, '[data-room-code]')!.getAttribute('data-room-code')!, 'Ben');

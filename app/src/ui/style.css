@@ -462,17 +462,17 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .pempty { border: 2px dashed var(--line); border-radius: var(--r-control); padding: 24px; color: var(--muted); font-size: var(--h-caption); text-align: center; }
 
 /* ---------- Home ---------- */
-.home-stage { justify-content: center; gap: 56px; }
+.home-stage { justify-content: center; gap: 30px; }
 .logo-mark { flex: none; display: block; }
-.home-brand { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.home-title { font-size: 96px; line-height: 100px; font-weight: 700; margin: 0; }
+.home-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.home-title { font-size: 84px; line-height: 88px; font-weight: 700; margin: 0; }
 .home-tag { font-size: 28px; color: var(--muted); }
-.home-cards { display: flex; justify-content: center; gap: 32px; }
-.home-card { width: 520px; min-height: 300px; border-radius: var(--r-panel); background: var(--surface); padding: 36px; display: flex; flex-direction: column; gap: 12px; }
-.home-card h2 { font-size: 40px; line-height: 48px; font-weight: 700; margin: 0; }
-.home-card p { font-size: 24px; line-height: 32px; color: var(--muted); }
-.home-card .hbtn { margin-top: auto; height: 80px; font-size: 32px; border-radius: 14px; gap: 14px; }
-.home-foot { text-align: center; font-size: 24px; color: var(--muted); }
+.home-cards { display: flex; justify-content: center; gap: 28px; }
+.home-card { width: 440px; border-radius: var(--r-panel); background: var(--surface); padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; }
+.home-card h2 { font-size: 32px; line-height: 40px; font-weight: 700; margin: 0; }
+.home-card p { font-size: 20px; line-height: 28px; color: var(--muted); }
+.home-card .hbtn { margin-top: auto; height: 64px; font-size: 26px; border-radius: 14px; gap: 14px; }
+.home-foot { text-align: center; font-size: 20px; color: var(--muted); }
 /* Home on a phone: the same page, stacked. */
 @media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
   .home-wrap .stage-wrap { position: static; overflow: visible; }
@@ -711,6 +711,138 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .songs-stage .lead { font-size: 28px; }
 .songs-stage .confirm-box .btn, .stage-alert .confirm-box .btn { font-size: 24px; min-height: 56px; }
 
+/* =====================================================================================================
+   How to play (tutorial.ts): the same steps on the phone walkthrough, the host's rules screen and the #/how page.
+   Pictures are sized in em, so each place sets one font-size.
+   ===================================================================================================== */
+.tut-step-block { display: flex; flex-direction: column; gap: 1em; font-size: 18px; }
+.tut-step-block.size-stage { font-size: 24px; gap: 0.8em; }
+.tut-art { display: flex; justify-content: center; align-items: center; min-height: 6em; padding: 1em; border-radius: var(--r-card); background: var(--surface-2); }
+.tut-words { display: flex; flex-direction: column; gap: 0.4em; }
+.tut-title { margin: 0; font-size: 1.45em; line-height: 1.2; font-weight: 700; display: flex; align-items: center; gap: 0.5em; }
+.tut-n { flex: none; width: 1.5em; height: 1.5em; line-height: 1; font-variant-numeric: tabular-nums; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 0.75em; display: inline-flex; align-items: center; justify-content: center; }
+.tut-text { margin: 0; color: var(--muted); line-height: 1.4; }
+.tut-text:first-of-type { color: var(--text); }
+.tut-small { margin: 0; font-size: 0.85em; color: var(--muted); text-align: center; }
+.tut-dots { display: flex; gap: 6px; }
+.tut-dots span { flex: 1; height: 6px; border-radius: 3px; background: var(--inset); }
+.tut-dots span.done { background: var(--slot-dash); }
+.tut-dots span.on { background: var(--accent); }
+.tut-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4em; height: 2.6em; padding: 0 1em; border-radius: var(--r-control); background: var(--surface); font-weight: 700; }
+.tut-btn.primary { background: var(--accent); color: var(--on-accent); }
+
+.tut-points { width: 100%; display: flex; flex-direction: column; gap: 0.35em; }
+.tut-pt { display: flex; align-items: center; gap: 0.6em; }
+.tut-pt .l { width: 6.5em; flex: none; font-weight: 700; }
+.tut-pt .bar { flex: 1; height: 0.6em; border-radius: 0.3em; background: var(--inset); overflow: hidden; }
+.tut-pt .bar span { display: block; height: 100%; background: var(--accent); }
+.tut-pt .p { width: 3.6em; flex: none; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tut-pt.zero .l, .tut-pt.zero .p { color: var(--muted); }
+.tut-listen { display: flex; align-items: center; gap: 1em; color: var(--muted); }
+.tut-listen .timer-box { height: 2.6em; }
+.tut-listen .timer-box .n { font-size: 1.8em; line-height: 1.45em; color: var(--text); }
+.tut-year { display: flex; flex-direction: column; align-items: center; gap: 0.7em; }
+.tut-year-row { display: flex; align-items: center; gap: 0.8em; }
+.tut-step { width: 2.6em; height: 2.6em; border-radius: var(--r-control); background: var(--inset); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.tut-big { font-size: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tut-decs { display: flex; gap: 0.4em; flex-wrap: wrap; justify-content: center; }
+.tut-dec { padding: 0.25em 0.6em; border-radius: var(--r-chip); background: var(--inset); font-size: 0.9em; font-weight: 700; }
+.tut-dec.on { background: var(--accent); color: var(--on-accent); }
+.tut-artist { width: 100%; display: flex; flex-direction: column; gap: 0.5em; }
+.tut-artist-head { display: flex; justify-content: space-between; font-weight: 700; }
+.tut-artist-head .muted { color: var(--muted); font-weight: 500; }
+.tut-input { height: 2.6em; display: flex; align-items: center; padding: 0 0.8em; border: 2px solid var(--line); border-radius: var(--r-control); background: var(--inset); color: var(--muted); }
+.tut-lock { width: 100%; display: flex; flex-direction: column; gap: 0.5em; }
+.tut-win { display: flex; flex-direction: column; align-items: center; gap: 0.4em; }
+.tut-win-big { margin: 0; font-size: 1.6em; font-weight: 700; }
+.tut-tl { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 0.25em; }
+.tut-tl > li { margin: 0; }
+.tut-card { display: flex; align-items: baseline; gap: 0.7em; padding: 0.3em 0.6em; border-radius: var(--r-chip); }
+.tut-card b { width: 2.8em; font-variant-numeric: tabular-nums; }
+.tut-card span { color: var(--muted); font-size: 0.9em; }
+.tut-card.fresh { background: var(--accent); color: var(--on-accent); }
+.tut-card.fresh span { color: var(--on-accent); }
+.tut-gap, button.tut-gap {
+  width: 100%; display: flex; align-items: center; gap: 0.6em; min-height: 2.6em; padding: 0 0.7em; border: 2px dashed var(--slot-dash);
+  border-radius: var(--r-control); background: var(--surface); color: var(--text); font: inherit; font-weight: 700; text-align: left;
+}
+button.tut-gap { cursor: pointer; }
+button.tut-gap.right { border-style: solid; border-color: var(--correct); }
+button.tut-gap.right .ic { color: var(--correct); }
+button.tut-gap.wrong { border-style: solid; border-color: var(--miss); }
+button.tut-gap.wrong .ic { color: var(--miss); }
+.tut-practice { display: flex; flex-direction: column; gap: 0.8em; padding: 1em; border-radius: var(--r-card); background: var(--surface-2); }
+.tut-feedback { margin: 0; font-weight: 700; }
+.tut-feedback.right { color: var(--correct); }
+.tut-feedback.wrong { color: var(--miss); }
+.tut-devices { display: flex; align-items: center; gap: 0.5em; color: var(--muted); }
+.tut-devices .ic-screen { color: var(--accent); }
+.tut-devices .plus { font-size: 1.6em; font-weight: 700; }
+.tut-modes { width: 100%; display: flex; flex-direction: column; gap: 0.5em; }
+.tut-modes > div { display: flex; flex-direction: column; padding: 0.5em 0.8em; border-radius: var(--r-control); background: var(--surface); }
+.tut-modes span { color: var(--muted); font-size: 0.9em; }
+.tut-code { display: flex; align-items: baseline; gap: 0.6em; }
+.tut-code b { font-size: 2.4em; letter-spacing: 0.12em; }
+.tut-code .muted { color: var(--muted); }
+.tut-judge { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; justify-content: center; }
+.tut-judge .typed { display: inline-flex; align-items: center; gap: 0.3em; font-weight: 700; }
+.tut-judge .judge { display: inline-flex; gap: 0.4em; }
+.tut-judge .judge-btn { font-size: 0.85em; height: auto; padding: 0.3em 0.6em; cursor: default; }
+.tut-next { display: flex; align-items: center; gap: 0.6em; }
+.tut-next .kbd { font-size: 0.9em; height: 2em; }
+.tut-tools { display: flex; gap: 1.2em; flex-wrap: wrap; justify-content: center; color: var(--muted); font-weight: 700; }
+.tut-tools span { display: inline-flex; align-items: center; gap: 0.3em; }
+
+/* Phone walkthrough: a cover over the lobby (or the Get ready screen) */
+.ph-guide-cover { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow: hidden; }
+.ph.guide .ph-top .ph-label { font-size: 14px; }
+.ph.guide .ph-center { margin: 0; gap: 16px; }
+.ph.guide .tut-art { min-height: 160px; }
+.pbtn.quiet.small { height: 40px; padding: 0 8px; }
+.ph-game .ph-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Host's screen after lobby Start: the shared How to play, one step at a time (hostTutorial.ts) */
+.tut-host-dots { display: flex; gap: 10px; margin: 24px 0 0; }
+.tut-host-dots span { flex: 1; height: 10px; border-radius: 5px; background: var(--inset); }
+.tut-host-dots span.done { background: var(--slot-dash); }
+.tut-host-dots span.on { background: var(--accent); }
+.tut-host-step { flex: 1; min-height: 0; display: flex; align-items: center; }
+.tut-host-step .tut-step-block { width: 100%; flex-direction: row; align-items: center; gap: 64px; font-size: 34px; }
+.tut-host-step .tut-art { width: 620px; height: 440px; flex: none; font-size: 30px; overflow: hidden; }
+.tut-host-step .tut-title { font-size: 64px; }
+.tut-host-step .tut-n { font-size: 40px; }
+.tut-host-step .tut-text { line-height: 1.35; }
+
+/* #/how: How to play and host (howPage.ts) */
+.how-page { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 20px; }
+.how-top { display: flex; align-items: center; justify-content: space-between; }
+.how-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; color: var(--text); text-decoration: none; }
+.how-home { height: 44px; font-size: 18px; padding: 0 12px; }
+.how-title { margin: 8px 0 0; font-size: 40px; line-height: 1.15; }
+.how-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.how-tab { padding: 10px 18px; border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 700; text-decoration: none; }
+.how-tab.on { background: var(--accent); color: var(--on-accent); }
+.how-intro { margin: 0; color: var(--muted); font-size: 20px; }
+.how-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 28px; }
+.how-steps .tut-art { max-width: 420px; }
+@media (min-width: 700px) { .how-steps .tut-step-block { flex-direction: row; align-items: center; gap: 28px; } .how-steps .tut-art, .how-steps .tut-practice { width: 360px; flex: none; } }
+.how-foot { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.how-foot .hbtn { height: 56px; font-size: 20px; padding: 0 24px; }
+.home-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.home-how { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 24px; text-decoration: none; padding: 8px 20px; border-radius: 999px; background: var(--surface); }
+
+/* Setup screen: Hosting instructions panel */
+.setup .stage-top .tools { display: flex; gap: 56px; }
+.host-guide-cover { position: absolute; inset: 0; z-index: 20; background: var(--bg); padding: var(--host-pad-y) var(--host-pad-x); display: flex; flex-direction: column; gap: 24px; }
+.host-guide-head { display: flex; align-items: center; justify-content: space-between; }
+.host-guide-head h2 { margin: 0; font-size: 52px; }
+.host-guide-steps { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; }
+.host-guide-steps .tut-step-block { font-size: 19px; gap: 8px; }
+.host-guide-steps .tut-art { height: 120px; min-height: 0; flex: none; overflow: hidden; padding: 0.6em; }
+.host-guide-steps .tut-title { font-size: 26px; }
+.tut-art > .tut-practice { padding: 0; background: none; width: 100%; }
+.tut-modes { font-size: 0.85em; }
+.host-guide-steps .tut-modes > div { padding: 0.3em 0.7em; }
 /* Host screens on a phone held upright: ask to turn it sideways (kit.ts rotateHint). Not scaled with the stage. */
 .rotate-hint { display: none; }
 @media (orientation: portrait) and (max-width: 700px) {

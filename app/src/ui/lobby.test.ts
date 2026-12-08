@@ -33,7 +33,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
 
   async function startHost(backend = createFakeBackend(), kv = memoryKV(), setup: SetupChoice = {}) {
     const root = newRoot();
-    const app = track(await mountHost(root, { backend, kv, pageUrl: () => PAGE, loadPool: async () => POOL }));
+    const app = track(await mountHost(root, { tutorial: false, backend, kv, pageUrl: () => PAGE, loadPool: async () => POOL }));
     hostFromSetup(root, setup); // the setup screen comes first; Host game makes the room
     await tick();
     return { root, app, backend, kv };
@@ -180,7 +180,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const real = backend.createRoom.bind(backend);
     backend.createRoom = (async (...a: Parameters<typeof real>) => { made++; return real(...a); }) as typeof backend.createRoom;
     const root = newRoot();
-    const app = track(await mountHost(root, { backend, kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
+    const app = track(await mountHost(root, { tutorial: false, backend, kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
     expect(q(root, '[data-stage=setup]')).not.toBeNull();
     expect(q(root, '[data-room-code]')).toBeNull();
@@ -290,7 +290,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
 
   it('changes the win target in Timeline mode and stays inside the allowed range', async () => {
     const root = newRoot();
-    track(await mountHost(root, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
+    track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
     expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true'); // the default, shown first
     expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');
@@ -309,14 +309,14 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
 
   it('offers genres and Hits / Everything / Deep cuts only once the songs have that data', async () => {
     const plain = newRoot();
-    track(await mountHost(plain, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
+    track(await mountHost(plain, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
     expect(q(plain, '[data-setting=genres]')).toBeNull();
     expect(q(plain, '[data-setting=popularity]')).toBeNull();
 
     const tagged = POOL.map((s, i) => ({ ...s, genres: i % 2 ? ['rock'] : ['pop', 'rock'], pop: i / 5 }));
     const root = newRoot();
-    track(await mountHost(root, { backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => tagged }));
+    track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => tagged }));
     await tick();
     expect(q(root, '[data-popularity=everything]')!.getAttribute('aria-pressed')).toBe('true'); // default: no change to picks
     expect(q(root, '[data-genre=pop]')!.getAttribute('aria-pressed')).toBe('true');

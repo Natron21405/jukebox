@@ -71,7 +71,7 @@ describe('Start game: the screens go straight to the game, with no flashing betw
 
   async function setup(backend: Backend, mode: 'closest_year' | 'timeline') {
     const hostRoot = document.createElement('div'); document.body.append(hostRoot);
-    apps.push(await mountHost(hostRoot, {
+    apps.push(await mountHost(hostRoot, { tutorial: false,
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
     }));
     hostFromSetup(hostRoot, { mode });

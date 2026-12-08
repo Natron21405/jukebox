@@ -56,6 +56,7 @@ export const CONFIG = {
     shortRangeYears: 40,
   },
 
+
   host: {
     /** How often the host screen redraws the countdown and checks whether the round should end. */
     tickMs: 1000,

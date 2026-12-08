@@ -16,6 +16,7 @@ import { createHostTimeline } from './hostTimeline';
 import { openSongsScreen } from './hostSongs';
 import { qrElement } from './qr';
 import { HOME_HASH, joinAddressText, joinUrl } from './route';
+import { guideContext, guideSteps, stepBlock } from './tutorial';
 
 export interface HostDeps {
   backend: Backend;
@@ -30,6 +31,8 @@ export interface HostDeps {
   rng?: () => number;
   /** After End game (the room is gone). Defaults to the home page. */
   onEnded?: () => void;
+  /** Lobby Start runs the shared How to play first (default on; tests of other flows turn it off). */
+  tutorial?: boolean;
 }
 export interface HostApp {
   stop(): Promise<void>;
@@ -143,6 +146,17 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         retry && h('button', { class: 'hbtn primary', 'data-action': 'create', onclick: () => void create() }, 'Try again'))));
   }
   const homeLink = () => h('a', { class: 'hbtn quiet', href: HOME_HASH, 'data-action': 'home' }, icon('home', 24), 'Home');
+
+  // "Hosting instructions": the hosting steps over the setup screen (a panel, not a page, so nothing chosen is lost).
+  let hostGuide = false;
+  const guideButton = () => h('button', { class: 'hbtn quiet', 'data-action': 'host-guide', onclick: () => { hostGuide = true; renderSetup(); } }, icon('help', 24), 'Hosting instructions');
+  function hostGuideCover() {
+    const close = h('button', { class: 'hbtn primary', 'data-action': 'close-guide', 'aria-keyshortcuts': 'Space', onclick: () => { hostGuide = false; renderSetup(); } }, 'Got it');
+    bindSpace(() => close);
+    return h('div', { class: 'host-guide-cover', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Hosting instructions', 'data-host-guide': '' },
+      h('div', { class: 'host-guide-head' }, h('h2', {}, 'Hosting instructions'), close),
+      h('div', { class: 'host-guide-steps' }, ...guideSteps('host', guideContext(null)).map((st, i) => stepBlock(st, i + 1, 'stage'))));
+  }
 
   function playerItem(p: PlayerRow) {
     const armed = kickArmed === p.id;
@@ -275,7 +289,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     return hostStage({ class: 'setup', 'data-page': 'host', 'data-stage': 'setup' },
       stageTop(editing ? 'CHANGE SETTINGS' : 'HOST A GAME', '', editing
         ? h('button', { class: 'hbtn quiet', 'data-action': 'cancel-settings', onclick: () => { setup = null; error = ''; render(); } }, 'Cancel')
-        : homeLink()),
+        : h('div', { class: 'tools' }, guideButton(), homeLink())),
       h('div', { class: `setup-body${mixReady.genres ? ' roomy-less' : ''}` },
         choice('mode', 'Game', d.mode, [
           { value: 'closest_year', title: MODE_LABELS.closest_year, note: 'Guess each song’s year. Closer scores more.' },
@@ -297,7 +311,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         error
           ? h('p', { class: 'setup-note bad', role: 'alert' }, error)
           : h('p', { class: 'setup-note', 'data-summary': '' }, setupSummary(d)),
-        h('div', { class: 'right' }, save)));
+        h('div', { class: 'right' }, save)),
+      hostGuide && hostGuideCover());
   }
 
   function renderSetup() {
@@ -433,6 +448,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         if (state) setup = { draft: setupOf(state.room), editing: true };
       }),
       onEnded: () => void ended(),
+      tutorial: deps.tutorial ?? true,
     };
     games = { closest_year: createHostGame(root, gameDeps), timeline: createHostTimeline(root, gameDeps) };
     try {

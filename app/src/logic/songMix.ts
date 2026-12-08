@@ -26,9 +26,9 @@ export const POPULARITY_LABELS: Record<Popularity, string> = {
   deep: 'Deep cuts',
 };
 export const POPULARITY_NOTES: Record<Popularity, string> = {
-  hits: 'Only the biggest songs of each decade.',
+  hits: 'Only the best-known 30% of each decade’s songs in the game.',
   everything: 'Every song is equally likely.',
-  deep: 'Only the lesser-known songs.',
+  deep: 'Only the least-known 30% of each decade’s songs in the game.',
 };
 const POPULARITY_ORDER: readonly Popularity[] = ['hits', 'everything', 'deep'];
 
@@ -92,7 +92,7 @@ export function fitsGenres(song: MixSong, chosen: readonly Genre[] | undefined):
 /** Does a song fit the popularity choice? Songs without a score fit Everything only. */
 export function fitsPopularity(song: MixSong, p: Popularity | undefined): boolean {
   if (p === 'hits') return typeof song.pop === 'number' && song.pop >= CONFIG.songMix.hitsMinPop;
-  if (p === 'deep') return typeof song.pop === 'number' && song.pop < CONFIG.songMix.deepMaxPop;
+  if (p === 'deep') return typeof song.pop === 'number' && song.pop <= CONFIG.songMix.deepMaxPop;
   return true;
 }
 

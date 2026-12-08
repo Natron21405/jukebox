@@ -10,7 +10,7 @@ const pool: PoolSong[] = [
   { id: 'm-1', year: 1985, genres: ['rock'], pop: 0.9 },
   { id: 'm-2', year: 1986, genres: ['country', 'pop'], pop: 0.2 },
   { id: 'm-3', year: 1995, genres: ['hiphop'], pop: 0.7 },
-  { id: 'm-4', year: 1996, pop: 0.4 },
+  { id: 'm-4', year: 1996, pop: 0.3 },
   { id: 'm-5', year: 2005, genres: ['pop'] },
 ];
 const ids = (songs: readonly PoolSong[]) => songs.map((s) => s.id);

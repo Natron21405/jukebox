@@ -18,10 +18,10 @@ export const CONFIG = {
 
   /** Genre and popularity choices (songMix.ts). pop is a song's popularity within its decade, 0 to 1. */
   songMix: {
-    /** Hits: songs at or above this pop (the top 40% of each decade). */
-    hitsMinPop: 0.6,
-    /** Deep cuts: songs below this pop (the bottom half of each decade). */
-    deepMaxPop: 0.5,
+    /** Hits: songs at or above this pop (the best-known 30% of each decade). */
+    hitsMinPop: 0.7,
+    /** Deep cuts: songs at or below this pop (the least-known 30% of each decade). */
+    deepMaxPop: 0.3,
     /** The setup screen offers genres or popularity once this share of songs has the data. */
     minTaggedShare: 0.8,
   },

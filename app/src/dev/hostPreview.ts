@@ -20,6 +20,8 @@ export const POOL: GameSong[] = Array.from({ length: 60 }, (_, i) => ({
   featuredArtists: [],
   year: 1955 + ((i * 7) % 70),
   previewUrl: 'https://audio.invalid/preview.m4a', // never fetched: the preview player is silent
+  genres: [['pop'], ['rock'], ['hiphop', 'pop'], ['rnb'], ['country'], ['dance', 'pop']][i % 6],
+  pop: (i % 10) / 9,
 }));
 
 export const silent: ClipPlayer = { async play() { /* no audio in the preview */ }, stop() { /* */ }, onError() { /* */ } };

@@ -1,9 +1,13 @@
 import { decadeOf } from './decades';
-import { randomIndex, type Rng } from './rng';
+import { chosenDecades } from './decades';
+import type { Rng } from './rng';
+import { chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, pickSong, type Genre, type Popularity } from './songMix';
 
 export interface PoolSong {
   id: string;
   year: number;
+  genres?: readonly string[];
+  pop?: number;
 }
 
 export interface SelectionFilters {
@@ -15,6 +19,15 @@ export interface SelectionFilters {
   yearRange?: { min: number; max: number };
   /** Decade start years to draw from (1980 means 1980-1989). Missing means every decade. */
   decades?: readonly number[];
+  /** Genres to draw from (a song needs one of them). Missing means every genre. */
+  genres?: readonly Genre[];
+  /** Hits / Everything / Deep cuts. Missing means Everything. */
+  popularity?: Popularity;
+}
+
+/** The host's song choices (decades, genres, popularity) from a room's settings, ready for the filters. */
+export function songChoices(settings: Record<string, unknown> | null | undefined): Pick<SelectionFilters, 'decades' | 'genres' | 'popularity'> {
+  return { decades: chosenDecades(settings), genres: chosenGenres(settings), popularity: chosenPopularity(settings) };
 }
 
 export type SelectionResult<T> =
@@ -32,7 +45,9 @@ function eligible<T extends PoolSong>(pool: readonly T[], f: SelectionFilters, i
   return pool.filter(
     (s) => !skip.has(s.id)
       && (!f.yearRange || (s.year >= f.yearRange.min && s.year <= f.yearRange.max))
-      && (!decades || decades.has(decadeOf(s.year))),
+      && (!decades || decades.has(decadeOf(s.year)))
+      && fitsGenres(s, f.genres)
+      && fitsPopularity(s, f.popularity),
   );
 }
 
@@ -46,5 +61,5 @@ export function chooseNextSong<T extends PoolSong>(pool: readonly T[], f: Select
   if (avail.length === 0) {
     return { status: 'exhausted', resetWouldHelp: eligible(pool, f, false).length > 0 };
   }
-  return { status: 'ok', song: avail[randomIndex(rng, avail.length)], remaining: avail.length - 1 };
+  return { status: 'ok', song: pickSong(avail, rng), remaining: avail.length - 1 };
 }

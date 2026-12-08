@@ -16,3 +16,4 @@ export * from './songLibrary';
 export * from './leaderboard';
 export * from './decades';
 export * from './gameStats';
+export * from './songMix';

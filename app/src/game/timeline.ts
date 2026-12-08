@@ -1,5 +1,5 @@
 import {
-  audioOutput, CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, chosenDecades, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
+  audioOutput, CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, songChoices, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
   resolveSuddenDeathRound, startingPairKey, timelineOutcome, timerExpired,
   type Card, type GameSong, type LobbySettings, type Outcome, type Rng, type TimelineRevealPayload,
 } from '../logic';
@@ -91,7 +91,7 @@ export class TimelineGame {
       await this.dealMissing(s.players); // late joiners get their two cards before the song plays
       const picked = chooseNextSong(
         this.d.pool,
-        { playedThisGame: s.played_this_game, playedEarlier: s.played_earlier, yearRange: this.d.yearRange, decades: chosenDecades(s.room.settings) },
+        { playedThisGame: s.played_this_game, playedEarlier: s.played_earlier, yearRange: this.d.yearRange, ...songChoices(s.room.settings) },
         this.d.rng,
       );
       if (picked.status === 'exhausted') return { status: 'exhausted', resetWouldHelp: picked.resetWouldHelp };

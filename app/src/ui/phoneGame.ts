@@ -12,6 +12,7 @@ import {
   finaleNote, finaleScreen, timesUpScreen, waitingScreen, watchScreen, type Ctx,
 } from './phoneShared';
 import { createYearPicker, type YearPicker } from './yearPicker';
+import type { PhoneAudio } from './phoneAudio';
 
 export interface PhoneGameDeps {
   phone: PhoneSession;
@@ -20,6 +21,8 @@ export interface PhoneGameDeps {
   now?: () => number;
   /** "Leave game" on the game-over screen. */
   onLeave?: () => void;
+  /** The phone's sound (Sound: Phones). The speed games play their clip segments through it. */
+  sound?: PhoneAudio;
 }
 export interface PhoneGame {
   /** Feed every public room update here; the phone re-reads its own state only when the round or room changes. */

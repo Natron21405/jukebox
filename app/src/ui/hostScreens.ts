@@ -448,7 +448,9 @@ export function stageNotice(text: string): HTMLElement {
 }
 
 /** Why the game ended the way it did, when it was not simply the most points or the first to the target. */
-export const DECIDED_BY: Record<string, string> = { artistHits: 'Won the tiebreak on artists named', suddenDeath: 'Won in sudden death' };
+export const DECIDED_BY: Record<string, string> = {
+  artistHits: 'Won the tiebreak on artists named', suddenDeath: 'Won in sudden death', time: 'Won the tiebreak on total answer time',
+};
 
 /** The round's full length in seconds (for the draining waveform). */
 export function roundSeconds(s: { round: { started_at: string; ends_at: string | null } | null; room: { settings: Record<string, unknown> } } | null): number {

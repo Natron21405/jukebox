@@ -121,3 +121,15 @@ describe('the phone answer box', () => {
     expect(guessBoxStatus([mine(1, 'wrong', 1_000), mine(2, 'right', 6_000, 820)], t0 + 6_100)).toEqual({ kind: 'right', points: 820, elapsedMs: 6_000 });
   });
 });
+
+describe('Blitz game stats', () => {
+  it('counts songs named and the fastest answer from the reveals', async () => {
+    const { blitzGameStats } = await import('.');
+    const rows = (a: number | null, b: number | null) => [
+      { playerId: 'a', guesses: [], rightMs: a, points: 0, order: null }, { playerId: 'b', guesses: [], rightMs: b, points: 0, order: null }];
+    const st = blitzGameStats([{ mode: 'blitz', rows: rows(3_000, null) }, { mode: 'blitz', rows: rows(1_500, 9_000) }, { rows: [] }, null]);
+    expect(st.songs).toBe(2);
+    expect(st.players.get('a')).toEqual({ named: 2, fastestMs: 1_500 });
+    expect(st.players.get('b')).toEqual({ named: 1, fastestMs: 9_000 });
+  });
+});

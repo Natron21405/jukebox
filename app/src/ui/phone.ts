@@ -524,7 +524,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     armHostTimers();
     unhost = session.onHost?.(onHost) ?? null;
     const onLeave = () => void leave();
-    games = makeAll(PHONE_SCREENS, root, { phone: session, seat: found, onLeave });
+    games = makeAll(PHONE_SCREENS, root, { phone: session, seat: found, onLeave, sound });
     try {
       unwatch = await watchRoom(backend, found.roomId, onState, { onGone: () => void gone('ended') });
     } catch {

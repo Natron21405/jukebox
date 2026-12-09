@@ -16,6 +16,7 @@ import { createHostTutorial } from './hostTutorial';
 import { tutorialStep } from './tutorial';
 import { createAutoNext, pressNext } from './autoNext';
 import { noteAttrs } from './answerBlock';
+import { playSegmentOn, type SegmentHandle, type SegmentRequest } from './clipSegment';
 
 /** The bit of an audio element the host needs, so tests can swap in a fake. Clips are streamed, never saved. */
 export interface ClipPlayer {
@@ -26,15 +27,22 @@ export interface ClipPlayer {
   resume?(): Promise<void>;
   /** Called when the clip cannot be loaded or played. */
   onError(fn: () => void): void;
+  /**
+   * Speed games: play a segment of the clip (offset, start time, length; see clipSegment.ts). Resolves with the local
+   * time the audio really started. Optional: without it, playSegmentWith falls back to play().
+   */
+  playSegment?(req: SegmentRequest): Promise<number>;
 }
 export function htmlClipPlayer(): ClipPlayer {
   const a = new Audio();
   a.preload = 'auto';
   let fail: () => void = () => undefined;
+  let seg: SegmentHandle | null = null;
   a.addEventListener('error', () => fail());
   return {
-    async play(url) { if (a.src !== url) a.src = url; a.currentTime = 0; await a.play(); },
-    stop() { a.pause(); },
+    async play(url) { seg?.cancel(); seg = null; if (a.src !== url) a.src = url; a.currentTime = 0; await a.play(); },
+    playSegment(req) { seg?.cancel(); seg = playSegmentOn(a, req); return seg.started; },
+    stop() { seg?.cancel(); seg = null; a.pause(); },
     pause() { a.pause(); },
     async resume() { await a.play(); },
     onError(fn) { fail = fn; },

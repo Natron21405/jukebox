@@ -10,6 +10,7 @@ import { GUIDE_NAME, guideContext, guideSteps, stepBlock, timelinePractice, type
 const TABS: Array<[HowTab, GuideId, string]> = [
   ['closest-year', 'closest_year', 'Closest Year'],
   ['timeline', 'timeline', 'Timeline'],
+  ['blitz', 'blitz', 'Blitz'],
   ['host', 'host', 'Hosting'],
 ];
 const INTRO: Record<GuideId, string> = {

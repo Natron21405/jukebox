@@ -76,7 +76,17 @@ describe('How to play content', () => {
     document.body.append(root);
     mountHow(root, 'timeline');
     expect(root.querySelector('[data-guide=timeline] [data-practice]')).not.toBeNull();
-    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Hosting']);
+    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Blitz', 'Hosting']);
+  });
+
+  it('Blitz has its own steps that follow the room (not the hosting steps)', () => {
+    const steps = guideSteps('blitz', guideContext({ blitzSongs: 9, blitzSeconds: 20, nameTarget: 'artist', audio: 'phones' }));
+    const text = steps.flatMap((s) => [s.title, ...s.text]).join(' ');
+    expect(steps[0].title).toBe('Name the artist');
+    expect(text).toContain('After 9 songs');
+    expect(text).toContain('from your phone');
+    expect(text).not.toContain('Open Jukebox on a TV'); // the hosting guide
+    expect(guideSteps('blitz', guideContext(null))[0].title).toBe('Name the song');
   });
 });
 

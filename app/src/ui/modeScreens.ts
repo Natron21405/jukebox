@@ -1,8 +1,10 @@
 import type { GameMode } from '../logic';
 import { createHostGame, type HostGame, type HostGameDeps } from './hostGame';
 import { createHostTimeline } from './hostTimeline';
+import { createHostBlitz } from './hostBlitz';
 import { createPhoneGame, type PhoneGame, type PhoneGameDeps } from './phoneGame';
 import { createPhoneTimeline } from './phoneTimeline';
+import { createPhoneBlitz } from './phoneBlitz';
 
 /**
  * The screen half of the mode registry (logic/modes.ts holds the data half): which host screens and which phone screens
@@ -12,11 +14,13 @@ import { createPhoneTimeline } from './phoneTimeline';
 export const HOST_SCREENS: Partial<Record<GameMode, (root: HTMLElement, deps: HostGameDeps) => HostGame>> = {
   closest_year: createHostGame,
   timeline: createHostTimeline,
+  blitz: createHostBlitz,
 };
 
 export const PHONE_SCREENS: Partial<Record<GameMode, (root: HTMLElement, deps: PhoneGameDeps) => PhoneGame>> = {
   closest_year: createPhoneGame,
   timeline: createPhoneTimeline,
+  blitz: createPhoneBlitz,
 };
 
 /** One of each, for a room. */

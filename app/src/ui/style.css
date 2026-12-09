@@ -1164,3 +1164,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .reveal .pcard .c-round.perfect { align-items: flex-start; }
 .reveal .pcard .c-round.perfect .spark { width: 26px; height: 26px; }
 .reveal .pcard .c-round.perfect .perfect-tag { font-size: 18px; line-height: 20px; }
+/* Speed games: the answer box is at the top, so the "Tap to hear the song" pill sits mid-screen instead. */
+.ph-sound-btn.mid { top: 42%; }
+.tut-chips { display: flex; flex-wrap: wrap; gap: 0.4em; }
+.tut-chips span { padding: 0.3em 0.7em; border-radius: var(--r-control); background: var(--surface); font-weight: 700; }

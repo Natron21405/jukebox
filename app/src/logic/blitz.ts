@@ -200,3 +200,20 @@ export function guessBoxStatus(mine: readonly MyGuess[], now: number, wrongSeenA
   }
   return { kind: 'ready', triesLeft: left };
 }
+
+/** End-of-game numbers from the stored reveals: songs played, and per player the songs named and the fastest answer. */
+export function blitzGameStats(reveals: readonly unknown[]): { songs: number; players: Map<string, { named: number; fastestMs: number | null }> } {
+  const rv = reveals.filter((r): r is BlitzReveal => (r as BlitzReveal | null)?.mode === 'blitz');
+  const players = new Map<string, { named: number; fastestMs: number | null }>();
+  for (const r of rv) {
+    for (const row of r.rows) {
+      const cur = players.get(row.playerId) ?? { named: 0, fastestMs: null };
+      if (row.rightMs !== null) {
+        cur.named += 1;
+        cur.fastestMs = cur.fastestMs === null ? row.rightMs : Math.min(cur.fastestMs, row.rightMs);
+      }
+      players.set(row.playerId, cur);
+    }
+  }
+  return { songs: rv.length, players };
+}

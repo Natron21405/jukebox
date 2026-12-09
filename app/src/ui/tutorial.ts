@@ -1,4 +1,4 @@
-import { CONFIG, audioOutput, normalizeSettings, type GameMode } from '../logic';
+import { CONFIG, NAME_TARGET_LABELS, audioOutput, blitzPoints, nameTarget, normalizeSettings, type GameMode, type NameTarget } from '../logic';
 import { h, type Child } from './dom';
 import { icon, wave } from './kit';
 
@@ -21,11 +21,18 @@ export interface GuideContext {
   onPhones: boolean;
   /** There is a real room, so its numbers (songs, cards to win) can be named. The How to play page has none. */
   inRoom: boolean;
+  /** Blitz: songs in the game, seconds per song, and what players name. */
+  blitzSongs: number;
+  blitzSeconds: number;
+  nameTarget: NameTarget;
 }
 
 export function guideContext(settings?: Record<string, unknown> | null): GuideContext {
   const st = normalizeSettings(settings ?? {});
-  return { rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false, inRoom: !!settings };
+  return {
+    rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false, inRoom: !!settings,
+    blitzSongs: st.blitzSongs, blitzSeconds: st.blitzSeconds, nameTarget: nameTarget(settings),
+  };
 }
 
 export interface GuideStep {
@@ -126,6 +133,34 @@ function toolsArt(): HTMLElement {
     h('span', {}, icon('pause', 22), 'Pause'), h('span', {}, icon('skip', 22), 'Skip'), h('span', {}, icon('replay', 22), 'Play again'));
 }
 
+/** Blitz: the answer box with suggestions under it (made-up names only). */
+function guessBoxArt(label: string): HTMLElement {
+  return h('div', { class: 'tut-artist' },
+    h('div', { class: 'tut-artist-head' }, h('span', {}, label), h('span', { class: 'muted' }, 'Submit')),
+    h('div', { class: 'tut-input' }, 'Paper Lan'),
+    h('div', { class: 'tut-chips' }, h('span', {}, 'Paper Lanterns'), h('span', {}, 'Paper Lantern Parade')));
+}
+
+/** Blitz: points for a right answer at a few moments of the song (from blitzPoints, so it never drifts). */
+function blitzPointsArt(seconds: number): HTMLElement {
+  const at = [0, Math.round(seconds / 4), Math.round(seconds / 2), seconds];
+  const max = CONFIG.blitz.maxPoints;
+  return h('div', { class: 'tut-points', role: 'table', 'aria-label': 'Points by answer time' },
+    ...at.map((s) => {
+      const pts = blitzPoints(s * 1000, seconds);
+      return h('div', { class: 'tut-pt', role: 'row' },
+        h('span', { class: 'l', role: 'cell' }, s === 0 ? 'Right away' : `After ${s} s`),
+        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(pts / max) * 100}%` })),
+        h('span', { class: 'p', role: 'cell' }, String(pts)));
+    }));
+}
+
+function triesArt(): HTMLElement {
+  return h('div', { class: 'tut-lock' },
+    h('div', { class: 'tut-btn' }, icon('miss', 22, 'r-miss'), `Not it · try again in ${Math.round(CONFIG.blitz.lockoutMs / 1000)}`),
+    h('div', { class: 'tut-btn primary' }, icon('correct', 22), 'Got it! 850 points'));
+}
+
 // ------------------------------------------------------------------ the guides
 
 /**
@@ -158,6 +193,29 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       {
         title: 'Most points wins', onRules: true, short: `After ${ctx.rounds} songs. A tie for 1st goes to sudden death.`, art: () => winArt([ctx.inRoom ? `${ctx.rounds} songs` : 'Most points', 'Tie for 1st? Sudden death: closest year wins.']),
         text: [ctx.inRoom ? `After ${ctx.rounds} songs, the most points wins. A tie for 1st goes to sudden death.` : 'After the last song, the most points wins. A tie for 1st goes to sudden death.'],
+      },
+    ];
+  }
+  if (id === 'blitz') {
+    const what = NAME_TARGET_LABELS[ctx.nameTarget].toLowerCase();
+    const wait = Math.round(CONFIG.blitz.lockoutMs / 1000);
+    return [
+      {
+        title: ctx.nameTarget === 'artist' ? 'Name the artist' : 'Name the song', onRules: true, short: `Type the ${what} on your phone. Tap a suggestion or press Submit.`, art: () => guessBoxArt(NAME_TARGET_LABELS[ctx.nameTarget]),
+        text: [`A song plays ${sound}. Type the ${what} on your phone. Suggestions pop up as you type: tap one, or finish typing and press Submit.`, 'Close spelling is fine.'],
+      },
+      {
+        title: 'Faster scores more', onRules: true, short: `${CONFIG.blitz.maxPoints.toLocaleString('en-US')} points right away, sliding to ${CONFIG.blitz.minPoints} by the end.`, art: () => blitzPointsArt(ctx.blitzSeconds),
+        text: [`A right answer scores ${CONFIG.blitz.maxPoints.toLocaleString('en-US')} points at the start of the song, sliding down to ${CONFIG.blitz.minPoints} when time runs out.`],
+      },
+      {
+        title: `${CONFIG.blitz.maxTries} tries`, onRules: true, short: `Wrong? Wait ${wait} seconds, then try once more. Wrong answers cost nothing.`, art: triesArt,
+        text: [`Your phone tells you at once: Got it, or Not it. Not it? Wait ${wait} seconds, then you get one more try. Wrong answers cost nothing.`],
+      },
+      {
+        title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.blitzSongs} songs. Tied? The faster total time wins.` : 'Tied on points? The faster total time wins.',
+        art: () => winArt([ctx.inRoom ? `${ctx.blitzSongs} songs` : 'Most points', 'Tied? Faster total answer time wins.']),
+        text: [`${ctx.inRoom ? `After ${ctx.blitzSongs} songs` : 'After the last song'}, the most points wins. Tied on points? Whoever took less time over their right answers wins.`],
       },
     ];
   }

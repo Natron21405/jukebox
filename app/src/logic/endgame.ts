@@ -3,7 +3,7 @@ import { yearDistance } from './scoring';
 
 export type Outcome =
   | { status: 'continue' }
-  | { status: 'winner'; winnerId: string; decidedBy: 'target' | 'artistHits' | 'score' | 'suddenDeath' }
+  | { status: 'winner'; winnerId: string; decidedBy: 'target' | 'artistHits' | 'score' | 'suddenDeath' | 'time' }
   | { status: 'suddenDeath'; contenders: string[] };
 
 // ---------- Timeline ----------

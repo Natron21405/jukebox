@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONFIG, applyBlitzOverride, blitzBoard, blitzClock, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, buildBlitzRows, formatSeconds,
+  guessBoxStatus, makeBlitzLive, type BlitzGuess,
+} from '.';
+
+const g = (id: string, playerId: string, tryNo: number, elapsedMs: number, text: string, verdict: BlitzGuess['verdict'] = null): BlitzGuess =>
+  ({ id, playerId, tryNo, elapsedMs, text, verdict });
+const right = (t: string) => t.toLowerCase() === 'made up tune';
+
+describe('Blitz live timing', () => {
+  it('builds and reads the live JSON', () => {
+    const live = makeBlitzLive(10_000, 20);
+    expect(live).toEqual({ startAt: 10_000, endsAt: 30_000, stage: 0 });
+    expect(blitzLive(JSON.parse(JSON.stringify(live)))).toEqual(live);
+    expect(blitzLive(null)).toBeNull();
+    expect(blitzLive({ startAt: 'x', endsAt: 3 })).toBeNull();
+  });
+  it('says where the song is', () => {
+    const live = makeBlitzLive(10_000, 20);
+    expect(blitzClock(null, 0)).toEqual({ phase: 'ready', msToStart: CONFIG.blitz.countdownMs });
+    expect(blitzClock(live, 8_000)).toEqual({ phase: 'ready', msToStart: 2_000 });
+    expect(blitzClock(live, 12_500)).toEqual({ phase: 'playing', elapsedMs: 2_500, msLeft: 17_500 });
+    expect(blitzClock(live, 30_000)).toEqual({ phase: 'over' });
+  });
+  it('formats answer times', () => {
+    expect(formatSeconds(2_449)).toBe('2.4s');
+    expect(formatSeconds(-5)).toBe('0.0s');
+  });
+});
+
+describe('Blitz round end', () => {
+  it('waits for everyone expected to get it or use both tries', () => {
+    const ids = ['a', 'b'];
+    expect(blitzRoundDone(ids, [])).toBe(false);
+    expect(blitzRoundDone([], [])).toBe(false);
+    expect(blitzRoundDone(ids, [{ playerId: 'a', verdict: 'right' }])).toBe(false);
+    expect(blitzRoundDone(ids, [{ playerId: 'a', verdict: 'right' }, { playerId: 'b', verdict: 'wrong' }])).toBe(false);
+    expect(blitzRoundDone(ids, [{ playerId: 'a', verdict: 'right' }, { playerId: 'b', verdict: 'wrong' }, { playerId: 'b', verdict: null }])).toBe(false); // second try not checked yet
+    expect(blitzRoundDone(ids, [{ playerId: 'a', verdict: 'right' }, { playerId: 'b', verdict: 'wrong' }, { playerId: 'b', verdict: 'wrong' }])).toBe(true);
+    expect(blitzRoundDone(ids, [{ playerId: 'a', verdict: 'right' }, { playerId: 'b', verdict: 'wrong' }, { playerId: 'b', verdict: 'right' }])).toBe(true);
+  });
+});
+
+describe('Blitz reveal rows', () => {
+  const guesses = [
+    g('1', 'a', 1, 4_000, 'Made Up Tune', 'right'),
+    g('2', 'b', 1, 1_000, 'Wrong Thing', 'wrong'),
+    g('3', 'b', 2, 6_000, 'made up tune', 'right'),
+    g('4', 'c', 1, 2_000, 'Made Up Tun', 'wrong'), // the checker says no; the host may count it
+  ];
+  const rows = buildBlitzRows(['a', 'b', 'c', 'd'], guesses, right, 20);
+
+  it('scores the first right answer by its time and orders who got it', () => {
+    const by = Object.fromEntries(rows.map((r) => [r.playerId, r]));
+    expect(by.a).toMatchObject({ rightMs: 4_000, points: blitzPoints(4_000, 20), order: 1 });
+    expect(by.b).toMatchObject({ rightMs: 6_000, points: blitzPoints(6_000, 20), order: 2 });
+    expect(by.b.guesses.map((x) => x.checker)).toEqual([false, true]);
+    expect(by.c).toMatchObject({ rightMs: null, points: 0, order: null });
+    expect(by.d).toMatchObject({ guesses: [], points: 0, order: null });
+    expect(blitzPoints(0, 20)).toBe(CONFIG.blitz.maxPoints);
+    expect(blitzPoints(20_000, 20)).toBe(CONFIG.blitz.minPoints);
+  });
+
+  it('Count it and Reject re-score the player and re-order the song', () => {
+    const counted = applyBlitzOverride(rows, 20, '4', true)!;
+    expect(counted.playerId).toBe('c');
+    expect(counted.pointsDelta).toBe(blitzPoints(2_000, 20));
+    expect(counted.msDelta).toBe(2_000);
+    const c = counted.rows.find((r) => r.playerId === 'c')!;
+    expect(c).toMatchObject({ order: 1, rightMs: 2_000 });
+    expect(counted.rows.find((r) => r.playerId === 'a')!.order).toBe(2);
+    // Counting b's earlier wrong try moves b's time to it.
+    const earlier = applyBlitzOverride(rows, 20, '2', true)!;
+    expect(earlier.rows.find((r) => r.playerId === 'b')).toMatchObject({ rightMs: 1_000, points: blitzPoints(1_000, 20) });
+    expect(earlier.msDelta).toBe(-5_000);
+    // Reject a right one: no points.
+    const rejected = applyBlitzOverride(rows, 20, '1', false)!;
+    expect(rejected.rows.find((r) => r.playerId === 'a')).toMatchObject({ points: 0, rightMs: null, order: null });
+    expect(rejected.pointsDelta).toBe(-blitzPoints(4_000, 20));
+    expect(rejected.msDelta).toBe(-4_000);
+    // Undo hands it back to the checker.
+    const undone = applyBlitzOverride(rejected.rows, 20, '1', null)!;
+    expect(undone.rows.find((r) => r.playerId === 'a')!.points).toBe(blitzPoints(4_000, 20));
+    expect(applyBlitzOverride(rows, 20, 'nope', true)).toBeNull();
+  });
+
+  it('keeps overrides when rows are rebuilt', () => {
+    const again = buildBlitzRows(['c'], guesses, right, 20, new Map([['4', true]]));
+    expect(again.find((r) => r.playerId === 'c')!.points).toBe(blitzPoints(2_000, 20));
+  });
+});
+
+describe('Blitz standings and the end of the game', () => {
+  const p = (id: string, score: number, timeMs: number) => ({ id, name: id.toUpperCase(), score, timeMs });
+  it('ranks by points, then the lower total time', () => {
+    const board = blitzBoard([p('a', 1800, 9_000), p('b', 1800, 7_000), p('c', 2000, 20_000), p('d', 0, 0)]);
+    expect(board.map((r) => [r.id, r.rank])).toEqual([['c', 1], ['b', 2], ['a', 3], ['d', 4]]);
+    expect(board.find((r) => r.id === 'b')!.hits).toBe(7_000); // the time as given, not the sort key
+    expect(blitzBoard([p('a', 5, 10), p('b', 5, 10)]).map((r) => r.rank)).toEqual([1, 1]);
+  });
+  it('carries on until the last song, then names the winner (time breaks a tie, no sudden death)', () => {
+    expect(blitzOutcome(4, 5, [p('a', 10, 1)])).toEqual({ status: 'continue' });
+    expect(blitzOutcome(5, 5, [p('a', 900, 5_000), p('b', 800, 1_000)])).toEqual({ status: 'winner', winnerId: 'a', decidedBy: 'score' });
+    expect(blitzOutcome(5, 5, [p('a', 900, 5_000), p('b', 900, 4_000)])).toEqual({ status: 'winner', winnerId: 'b', decidedBy: 'time' });
+  });
+});
+
+describe('the phone answer box', () => {
+  const t0 = Date.UTC(2026, 0, 1);
+  const iso = (ms: number) => new Date(t0 + ms).toISOString();
+  const mine = (tryNo: number, verdict: 'right' | 'wrong' | null, at: number, points = 0) => ({ tryNo, verdict, points, elapsed_ms: at, created_at: iso(at) });
+  it('walks through ready, checking, locked out, last try and out', () => {
+    expect(guessBoxStatus([], t0)).toEqual({ kind: 'ready', triesLeft: 2 });
+    expect(guessBoxStatus([mine(1, null, 1_000)], t0 + 1_100)).toEqual({ kind: 'checking' });
+    expect(guessBoxStatus([mine(1, 'wrong', 1_000)], t0 + 1_500)).toEqual({ kind: 'locked', until: t0 + 4_000, triesLeft: 1 });
+    // Seen later than it was sent: the wait runs from when the phone saw it.
+    expect(guessBoxStatus([mine(1, 'wrong', 1_000)], t0 + 3_900, t0 + 1_400)).toMatchObject({ kind: 'locked', until: t0 + 4_400 });
+    expect(guessBoxStatus([mine(1, 'wrong', 1_000)], t0 + 4_400)).toEqual({ kind: 'ready', triesLeft: 1 });
+    expect(guessBoxStatus([mine(1, 'wrong', 1_000), mine(2, 'wrong', 6_000)], t0 + 6_100)).toEqual({ kind: 'out' });
+    expect(guessBoxStatus([mine(1, 'wrong', 1_000), mine(2, 'right', 6_000, 820)], t0 + 6_100)).toEqual({ kind: 'right', points: 820, elapsedMs: 6_000 });
+  });
+});

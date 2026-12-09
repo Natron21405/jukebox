@@ -86,6 +86,8 @@ export interface PhoneSession {
   guess(roundId: string, g: GuessInput): Promise<GuessRaw>;
   /** Blitz/Snippet: every guess of a round (public, no text). */
   guesses(roundId: string): Promise<GuessRow[]>;
+  /** The server's clock (epoch ms), for clock sync (net/clock.ts startServerClock). Optional so simple test sessions fit. */
+  serverNow?(): Promise<number>;
   /** Every round of one game in this room, oldest first (public; reveals hold the songs already played). */
   rounds?(gameNo: number): Promise<RoundRow[]>;
   /** Told when the connection drops (offline, or a heartbeat failed) and when it is back. Returns a stop function. */
@@ -135,6 +137,7 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
     guess: (roundId, g) => backend.submitGuess(seat.seatToken, roundId, g),
     guesses: (roundId) => backend.getGuesses(roundId),
     rounds: (gameNo) => backend.getRounds(seat.roomId, gameNo),
+    serverNow: () => backend.serverNow(),
     onConnection(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
     onHost(cb) {
       hostListeners.add(cb);

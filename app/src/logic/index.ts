@@ -21,3 +21,4 @@ export * from './modes';
 export * from './titleMatcher';
 export * from './suggest';
 export * from './speed';
+export * from './blitz';

@@ -36,6 +36,8 @@ export class HostSession {
   reveal(roundId: string, reveal: unknown, players?: PlayerResult[]) {
     return this.backend.hostRevealRound(...this.a, roundId, reveal, players);
   }
+  /** The server's clock (epoch ms), for clock sync (net/clock.ts startServerClock). */
+  serverNow() { return this.backend.serverNow(); }
   /** Blitz/Snippet: the round's guesses with their typed text. */
   guesses(roundId: string) { return this.backend.hostGetGuesses(...this.a, roundId); }
   /** Blitz/Snippet: the verdict on one guess and the points it scored (the phone sees it at once). */

@@ -1168,3 +1168,48 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .ph-sound-btn.mid { top: 42%; }
 .tut-chips { display: flex; flex-wrap: wrap; gap: 0.4em; }
 .tut-chips span { padding: 0.3em 0.7em; border-radius: var(--r-control); background: var(--surface); font-weight: 700; }
+
+/* ------------------------------------------------------------------ speed games (Blitz, Snippet) */
+/* The phone answer box (guessBox.ts): at the top of the screen, suggestions right under it, so the keyboard never covers them. */
+.guess-box { display: flex; flex-direction: column; gap: 8px; }
+.guess-label { font-size: 18px; font-weight: 700; }
+.guess-row { display: flex; gap: 8px; }
+.guess-row .ph-input { flex: 1; min-width: 0; }
+.guess-row .ph-input:not(:placeholder-shown) { border-color: var(--accent); }
+.pbtn.guess-submit { width: auto; min-width: 104px; height: 60px; padding: 0 18px; border-radius: var(--r-control); }
+.guess-suggest { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.guess-suggest[hidden] { display: none; }
+.guess-suggest li { min-width: 0; max-width: 100%; }
+.ph-suggest.guess-pick { height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.guess-status { margin: 0; min-height: 24px; font-size: 18px; line-height: 24px; font-weight: 700; }
+.guess-status[hidden] { display: none; }
+.guess-status[data-kind=wrong] { color: var(--miss); }
+.guess-status[data-kind=right] { color: var(--correct); }
+.guess-status[data-kind=muted] { color: var(--muted); }
+.guess-box.locked .ph-input, .guess-box.off .ph-input { opacity: 0.6; }
+
+/* Blitz on the phone */
+.ph.bz .ph-head { padding-bottom: 12px; }
+.bz-now { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 8px 0; }
+.bz-points { font-size: 26px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Blitz on the host screen */
+.listening.blitz .bz-block { gap: 12px; }
+.bz-big { font-variant-numeric: tabular-nums; }
+.bz-big[data-phase=playing] { color: var(--accent); }
+.bz-big[data-phase=over] { font-size: 96px; }
+.bz-sub { margin: 0 0 12px; font-size: var(--h-body); line-height: 36px; color: var(--muted); min-height: 36px; }
+.bz-roster .pchip .bz-time { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.bz-roster .pchip:not(.dim) { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Blitz reveal: time, then each typed answer with Count it / Reject. */
+.reveal.tier-b.reveal-blitz { --cols: 48px 210px 190px minmax(0, 1fr) 110px 120px; }
+.reveal-blitz .bz-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.reveal-blitz .bz-when .bz-order { color: var(--muted); font-weight: 500; }
+.reveal-blitz .bz-when.none { color: var(--muted); }
+.bz-answers { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; overflow: hidden; }
+.bz-answers > .c-artist { width: auto; min-width: 0; }
+.reveal .rows .bz-answers.two { font-size: 22px; line-height: 28px; }
+.reveal .rows .bz-answers.two .judge-one { height: 30px; font-size: 18px; padding: 0 10px; }
+.reveal .rows .bz-answers.two .ic { width: 20px; height: 20px; }
+.reveal .pcard .bz-answers .c-artist { font-size: 30px; }

@@ -388,12 +388,17 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     if (s.room.status === 'over') {
       const last = s.round;
       if (last?.status === 'revealed' && last.reveal && finalSeen !== last.id && (last.reveal as BlitzReveal).rows?.some((x) => x.playerId === seat.playerId && x.guesses.length > 0)) {
-        return { stage: 'result', key: `result|${last.id}|${score}|${finalReady()}` };
+        const mine = (last.reveal as BlitzReveal).rows.find((x) => x.playerId === seat.playerId);
+        return { stage: 'result', key: `result|${last.id}|${score}|${finalReady()}|${mine?.points ?? ''}|${mine?.guesses.map((g) => g.override).join(',') ?? ''}` };
       }
       return finalReady() ? { stage: 'over', key: `over|${s.room.game_no}|${score}` } : { stage: 'finale', key: 'finale' };
     }
     if (!r) return { stage: 'waiting', key: `waiting|${played()}|${score}` };
-    if (r.status === 'revealed') return { stage: 'result', key: `result|${r.id}|${score}|${s.players.length}` };
+    if (r.status === 'revealed') {
+      // The host's Count it / Reject changes the reveal and the score in two events: redraw on either.
+      const mine = (r.reveal as BlitzReveal | null)?.rows?.find((x) => x.playerId === seat.playerId);
+      return { stage: 'result', key: `result|${r.id}|${score}|${s.players.length}|${mine?.points ?? ''}|${mine?.guesses.map((g) => g.override).join(',') ?? ''}` };
+    }
     if (r.status === 'closed') return { stage: 'counting', key: `counting|${r.id}` };
     const st = status(r);
     if (st.kind === 'right') return { stage: 'got', key: `got|${r.id}|${st.points}` };

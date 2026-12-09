@@ -1,0 +1,260 @@
+import {
+  CONFIG, applyBlitzOverride, audioOutput, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, buildBlitzRows, chooseNextSong, isGuessRight,
+  makeBlitzLive, nameTarget, normalizeSettings, songChoices,
+  type BlitzReveal, type BlitzStanding, type GameSong, type LobbySettings, type Outcome, type Rng,
+} from '../logic';
+import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
+import { gamePhase, outcomeMismatch, type GamePhase } from './closestYear';
+import { checkNewGuesses } from './guessChecker';
+
+/**
+ * Blitz, host side. Like ClosestYearGame it holds no game state of its own: everything is read from and written to the
+ * room, so a fresh instance after a host refresh carries on.
+ *
+ * Timing (all server-clock ms, see logic/blitz.ts BlitzLive): nextRound opens the round (phones show "Get ready") and
+ * at once writes `live = { startAt: now + countdownMs, endsAt: startAt + seconds }`. Every device schedules the clip for
+ * startAt; the host screen re-stamps startAt with the moment its audio really started (restamp) if that was late.
+ * Answers are timed from startAt by the server (submit_guess). The round's ends_at covers countdown + song + grace, so
+ * the older code paths that read it stay sane; Blitz itself ends on live.endsAt.
+ *
+ * Scores: players.score as usual; players.artist_hits holds the Blitz tiebreak (total ms over the right answers), which
+ * is written in the same step as the reveal and reset by newGame.
+ */
+export interface BlitzDeps {
+  session: HostSession;
+  pool: readonly GameSong[];
+  rng: Rng;
+  /** Server time in ms (net/clock.ts). Injected so tests control it. */
+  now: () => number;
+  yearRange?: { min: number; max: number };
+}
+
+export type BlitzNextRound =
+  | { status: 'started'; roundId: string; roundNo: number; songId: string }
+  | { status: 'exhausted'; resetWouldHelp: boolean }
+  | { status: 'not-now'; phase: GamePhase };
+
+const roundsPlayedOf = (settings: Record<string, unknown>) => (typeof settings.roundsPlayed === 'number' ? settings.roundsPlayed : 0);
+/** Seconds the song runs for, from the round's live timing (falls back to the setting). */
+const windowSeconds = (round: { live?: unknown } | null | undefined, st: LobbySettings) => {
+  const live = blitzLive(round?.live);
+  return live ? Math.round((live.endsAt - live.startAt) / 1000) : st.blitzSeconds;
+};
+
+export class BlitzGame {
+  private readonly songs: Map<string, GameSong>;
+  private busy: Promise<unknown> = Promise.resolve();
+  /** Players connected when the round opened (memory only): a phone that goes quiet mid-song is still waited for. */
+  private roster: { roundId: string; ids: Set<string> } | null = null;
+
+  constructor(private readonly d: BlitzDeps) {
+    this.songs = new Map(d.pool.map((s) => [s.id, s]));
+  }
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.busy.then(fn, fn);
+    this.busy = run.catch(() => undefined);
+    return run;
+  }
+
+  settings(room: HostState['room']): LobbySettings { return normalizeSettings(room.settings); }
+  song(id: string): GameSong | undefined { return this.songs.get(id); }
+
+  begin(): Promise<void> {
+    return this.serial(async () => {
+      await this.d.session.updateRoom({
+        mode: 'blitz', status: 'playing',
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
+      });
+    });
+  }
+
+  async playAgain(): Promise<void> {
+    await this.d.session.newGame();
+    await this.begin();
+  }
+
+  /** Pick the next unplayed song, open the round and start the "Get ready" countdown. */
+  nextRound(): Promise<BlitzNextRound> {
+    return this.serial(async () => {
+      const s = await this.d.session.state();
+      const phase = gamePhase(s);
+      if (phase === 'over' || phase === 'listening' || phase === 'closed') return { status: 'not-now', phase };
+      const picked = chooseNextSong(
+        this.d.pool,
+        { playedThisGame: s.played_this_game, playedEarlier: s.played_earlier, yearRange: this.d.yearRange, ...songChoices(s.room.settings) },
+        this.d.rng,
+      );
+      if (picked.status === 'exhausted') return { status: 'exhausted', resetWouldHelp: picked.resetWouldHelp };
+      const st = this.settings(s.room);
+      const clipUrl = audioOutput(s.room.settings) === 'phones' ? picked.song.previewUrl : null;
+      const seconds = Math.ceil(CONFIG.blitz.countdownMs / 1000 + st.blitzSeconds + CONFIG.host.closeGraceMs / 1000 + 1);
+      const round = await this.d.session.startRound(picked.song.id, { seconds, clipUrl });
+      this.roster = { roundId: round.id, ids: new Set(s.players.filter((p) => p.connected).map((p) => p.id)) };
+      await this.d.session.setLive(round.id, { ...makeBlitzLive(this.d.now() + CONFIG.blitz.countdownMs, st.blitzSeconds) });
+      return { status: 'started', roundId: round.id, roundNo: round.round_no, songId: picked.song.id };
+    });
+  }
+
+  /**
+   * The host's audio really started at `startedAt` (server ms). If that is off from the planned start by more than
+   * a little and nobody has answered yet, move the song's start (and end) to it, so points follow what people heard.
+   */
+  restamp(roundId: string, startedAt: number): Promise<boolean> {
+    return this.serial(async () => {
+      const s = await this.d.session.state();
+      const r = s.round;
+      const live = blitzLive(r?.live);
+      if (!r || r.id !== roundId || r.status !== 'open' || !live) return false;
+      if (Math.abs(startedAt - live.startAt) < 150) return false;
+      if ((await this.d.session.guesses(roundId)).length > 0) return false;
+      await this.d.session.setLive(roundId, { ...makeBlitzLive(startedAt, (live.endsAt - live.startAt) / 1000) });
+      return true;
+    });
+  }
+
+  skipRound(): Promise<boolean> {
+    return this.serial(async () => {
+      const s = await this.d.session.state();
+      if (!s.round || (s.round.status !== 'open' && s.round.status !== 'closed')) return false;
+      return (await this.d.session.closeRound(s.round.id, 'skipped')) != null;
+    });
+  }
+
+  private expected(s: Pick<HostState, 'players' | 'round'>): string[] {
+    const roster = this.roster && s.round && this.roster.roundId === s.round.id ? this.roster.ids : null;
+    return s.players.filter((p) => p.connected || !!roster?.has(p.id)).map((p) => p.id);
+  }
+
+  /** Who is waited for this song (connected now, or when it started). For the host's "2 of 5 got it" line. */
+  expectedIds(s: Pick<HostState, 'players' | 'round'>): string[] { return this.expected(s); }
+
+  /** Check one guess: right scores by its answer time. */
+  private judge(s: HostState) {
+    const song = s.round ? this.songs.get(s.round.song_id) : undefined;
+    const target = nameTarget(s.room.settings);
+    const seconds = windowSeconds(s.round, this.settings(s.room));
+    return (g: HostGuessRow) => {
+      if (!song || g.verdict === 'pass') return null;
+      const ok = isGuessRight(g.text, song, target);
+      return { verdict: ok ? 'right' as const : 'wrong' as const, points: ok ? blitzPoints(g.elapsed_ms ?? 0, seconds) : 0 };
+    };
+  }
+
+  /**
+   * Call on every new guess and on each tick. Writes the live timing if it is missing (a host refresh between the two
+   * writes), checks and marks new guesses, and ends the song once everyone has it or is out of tries, or time is up.
+   */
+  async check(onState?: (s: HostState, guesses: HostGuessRow[]) => void): Promise<BlitzReveal | null> {
+    const s = await this.d.session.state();
+    if (gamePhase(s) !== 'listening' || !s.round) { onState?.(s, []); return null; }
+    if (!blitzLive(s.round.live)) {
+      await this.serial(async () => {
+        const again = await this.d.session.state();
+        if (again.round?.id === s.round!.id && again.round.status === 'open' && !blitzLive(again.round.live)) {
+          await this.d.session.setLive(s.round!.id, { ...makeBlitzLive(this.d.now() + CONFIG.blitz.countdownMs, this.settings(s.room).blitzSeconds) });
+        }
+      });
+      return null;
+    }
+    const guesses = await checkNewGuesses(this.d.session, s.round.id, this.judge(s));
+    onState?.(s, guesses);
+    const live = blitzLive(s.round.live)!;
+    const done = blitzRoundDone(this.expected(s), guesses.map((g) => ({ playerId: g.player_id, verdict: g.verdict })), CONFIG.blitz.maxTries);
+    if (!done && this.d.now() < live.endsAt + CONFIG.host.closeGraceMs) return null;
+    return this.endRound();
+  }
+
+  /** Close the song, check anything left, publish the reveal with the new scores. Safe to call twice. */
+  endRound(): Promise<BlitzReveal | null> {
+    return this.serial(async () => {
+      const { session } = this.d;
+      const s = await session.state();
+      const r = s.round;
+      const phase = gamePhase(s);
+      if (!r || (phase !== 'listening' && phase !== 'closed')) return null;
+      if (phase === 'listening') await session.closeRound(r.id, 'closed');
+      const song = this.songs.get(r.song_id);
+      if (!song) throw new Error('song not in pool');
+      const guesses = await checkNewGuesses(session, r.id, this.judge(s));
+      const st = this.settings(s.room);
+      const target = nameTarget(s.room.settings);
+      const seconds = windowSeconds(r, st);
+      const rows = buildBlitzRows(s.players.map((p) => p.id), guesses.map((g) => ({
+        id: g.id, playerId: g.player_id, tryNo: g.try_no, elapsedMs: g.elapsed_ms, text: g.text, verdict: g.verdict,
+      })), (text) => isGuessRight(text, song, target), seconds);
+      const byId = new Map(rows.map((x) => [x.playerId, x]));
+      const updated = s.players.map((p) => {
+        const row = byId.get(p.id);
+        return row && row.points > 0 ? { ...p, score: p.score + row.points, artist_hits: p.artist_hits + (row.rightMs ?? 0) } : p;
+      });
+      const roundsPlayed = roundsPlayedOf(s.room.settings) + 1;
+      const outcome = blitzOutcome(roundsPlayed, st.blitzSongs, updated.map(standing));
+      const reveal: BlitzReveal = {
+        mode: 'blitz', kind: 'normal', target, seconds, rows, roundsPlayed, roundsTotal: st.blitzSongs, outcome,
+        song: { id: song.id, title: song.title, artists: [...song.artists], featuredArtists: [...song.featuredArtists], year: song.year },
+      };
+      await session.reveal(r.id, reveal, changes(s.players, updated));
+      await this.saveOutcome(roundsPlayed, outcome);
+      return reveal;
+    });
+  }
+
+  /** Count it (true), Reject (false) or back to the checker (null) on one guess of the song just revealed. */
+  setGuessOverride(guessId: string, value: boolean | null): Promise<BlitzReveal | null> {
+    return this.serial(async () => {
+      const { session } = this.d;
+      const s = await session.state();
+      const r = s.round;
+      const phase = gamePhase(s);
+      if ((phase !== 'reveal' && phase !== 'over') || !r || r.status !== 'revealed' || !r.reveal) return null;
+      const old = r.reveal as BlitzReveal;
+      if (old.mode !== 'blitz') return null;
+      const res = applyBlitzOverride(old.rows, old.seconds, guessId, value);
+      if (!res) return null;
+      const updated = s.players.map((p) => (p.id === res.playerId
+        ? { ...p, score: Math.max(0, p.score + res.pointsDelta), artist_hits: Math.max(0, p.artist_hits + res.msDelta) }
+        : p));
+      const outcome = blitzOutcome(old.roundsPlayed, old.roundsTotal, updated.map(standing));
+      const payload: BlitzReveal = { ...old, rows: res.rows, outcome };
+      await session.reveal(r.id, payload, changes(s.players, updated));
+      // Keep the guess row in step (phones read their verdict from it during a song; the reveal is what they show now).
+      const row = res.rows.find((x) => x.playerId === res.playerId)!;
+      const g = row.guesses.find((x) => x.id === guessId)!;
+      const counts = g.override ?? g.checker;
+      await session.markGuess(guessId, counts ? 'right' : 'wrong', counts && row.rightMs === g.elapsedMs ? row.points : 0).catch(() => null);
+      await this.saveOutcome(old.roundsPlayed, outcome);
+      return payload;
+    });
+  }
+
+  /** The reveal says the game is over but the room did not get that write: write it. */
+  repairOutcome(): Promise<boolean> {
+    return this.serial(async () => {
+      const fix = outcomeMismatch(await this.d.session.state());
+      if (!fix) return false;
+      await this.saveOutcome(fix.roundsPlayed, fix.outcome);
+      return true;
+    });
+  }
+
+  private async saveOutcome(roundsPlayed: number, o: Outcome): Promise<void> {
+    await this.d.session.updateRoom({
+      status: o.status === 'winner' ? 'over' : 'playing',
+      settings: {
+        roundsPlayed, suddenDeath: [],
+        winnerId: o.status === 'winner' ? o.winnerId : null,
+        decidedBy: o.status === 'winner' ? o.decidedBy : null,
+      },
+    });
+  }
+}
+
+/** A player as a Blitz standing (artist_hits holds the total answer time in Blitz). */
+export const standing = (p: Pick<PlayerRow, 'id' | 'name' | 'score' | 'artist_hits'>): BlitzStanding => ({ id: p.id, name: p.name, score: p.score, timeMs: p.artist_hits });
+
+function changes(before: readonly PlayerRow[], after: readonly PlayerRow[]): PlayerResult[] {
+  return after
+    .filter((p, i) => p.score !== before[i].score || p.artist_hits !== before[i].artist_hits)
+    .map((p) => ({ id: p.id, score: p.score, artist_hits: p.artist_hits }));
+}

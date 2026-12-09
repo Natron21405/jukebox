@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { CONFIG, blitzLive, blitzPoints, seededRng, type BlitzReveal, type GameSong } from '../logic';
+import {
+  HostSession, createFakeBackend, createHostRoom, joinGame, memoryKV, startPhoneSession,
+  type FakeBackend, type GuessRaw, type PhoneSession,
+} from '../net';
+import { BlitzGame } from './blitz';
+import { gamePhase, winnerOf } from './closestYear';
+
+// Made-up songs only.
+const POOL: GameSong[] = Array.from({ length: 20 }, (_, n) => ({
+  id: `bz-${String(n).padStart(3, '0')}`,
+  title: `Zibber Lantern ${n}`,
+  artists: [`Plonk Choir ${n}`],
+  featuredArtists: [],
+  year: 1970 + n,
+  previewUrl: `https://audio.invalid/bz-${n}.m4a`,
+}));
+const byId = new Map(POOL.map((s) => [s.id, s]));
+
+interface Rig { fake: FakeBackend; host: HostSession; game: BlitzGame; phones: PhoneSession[]; tick: (ms: number) => void; now: () => number }
+
+const open: PhoneSession[] = [];
+afterEach(async () => { while (open.length) await open.pop()!.stop(); });
+
+async function rig(settings: Record<string, unknown> = {}): Promise<Rig> {
+  const start = Date.UTC(2026, 0, 1);
+  const fake = createFakeBackend(start);
+  const creds = await createHostRoom(fake, 'blitz', { blitzSongs: 5, blitzSeconds: 20, ...settings });
+  const host = new HostSession(fake, creds);
+  const phones: PhoneSession[] = [];
+  for (const name of ['Ana', 'Bo', 'Cy']) {
+    const j = await joinGame(fake, memoryKV(), { code: creds.code, name });
+    if (!j.ok) throw new Error('join failed');
+    const p = await startPhoneSession(fake, j.seat);
+    phones.push(p); open.push(p);
+  }
+  let elapsed = 0;
+  const now = () => start + elapsed;
+  const game = new BlitzGame({ session: host, pool: POOL, rng: seededRng(3), now });
+  return { fake, host, game, phones, now, tick: (ms) => { elapsed += ms; fake.advance(ms); } };
+}
+
+const guess = (p: PhoneSession, roundId: string, text: string, elapsedMs: number): Promise<GuessRaw> =>
+  p.guess(roundId, { text, elapsedMs, stage: 0, maxTries: CONFIG.blitz.maxTries, lockoutMs: CONFIG.blitz.lockoutMs, perStage: false });
+
+async function songOf(r: Rig) { const s = await r.host.state(); return byId.get(s.round!.song_id)!; }
+
+describe('Blitz over the fake net', () => {
+  it('opens a song with a countdown, marks guesses at once, ends when everyone is done, scores by time', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('no round');
+    const s0 = await r.host.state();
+    const live = blitzLive(s0.round!.live)!;
+    expect(live.startAt).toBe(r.now() + CONFIG.blitz.countdownMs);
+    expect(live.endsAt - live.startAt).toBe(20_000);
+    expect(s0.round!.clip_url).toBeNull(); // sound on the host: phones get no clip
+    const song = await songOf(r);
+
+    r.tick(CONFIG.blitz.countdownMs + 2_000); // 2 s into the song
+    // Ana: right at 2 s.
+    const a = await guess(r.phones[0], next.roundId, song.title.toLowerCase(), 2_000);
+    expect(a.ok).toBe(true);
+    // Bo: wrong, then (after the wait) right at 6 s.
+    const b1 = await guess(r.phones[1], next.roundId, 'Something Else', 2_000);
+    expect(b1.ok).toBe(true);
+    expect(await r.game.check()).toBeNull();
+    const pub = await r.fake.getGuesses(next.roundId);
+    expect(pub.find((g) => g.player_id === r.phones[0].seat.playerId)).toMatchObject({ verdict: 'right', points: blitzPoints(2_000, 20) });
+    expect(pub.find((g) => g.player_id === r.phones[1].seat.playerId)).toMatchObject({ verdict: 'wrong', points: 0 });
+    const tooSoon = await guess(r.phones[1], next.roundId, song.title, 2_100);
+    expect(!tooSoon.ok && tooSoon.reason).toBe('locked-out');
+    r.tick(4_000);
+    expect((await guess(r.phones[1], next.roundId, song.title, 6_000)).ok).toBe(true);
+    // Cy: two wrong tries.
+    expect((await guess(r.phones[2], next.roundId, 'nope', 6_000)).ok).toBe(true);
+    await r.game.check();
+    r.tick(3_000);
+    expect((await guess(r.phones[2], next.roundId, 'still nope', 9_000)).ok).toBe(true);
+    const reveal = await r.game.check();
+    expect(reveal).not.toBeNull();
+    const s1 = await r.host.state();
+    expect(gamePhase(s1)).toBe('reveal');
+    const rv = s1.round!.reveal as BlitzReveal;
+    const row = (i: number) => rv.rows.find((x) => x.playerId === r.phones[i].seat.playerId)!;
+    expect(row(0)).toMatchObject({ order: 1, rightMs: 2_000, points: blitzPoints(2_000, 20) });
+    expect(row(1)).toMatchObject({ order: 2, rightMs: 6_000, points: blitzPoints(6_000, 20) });
+    expect(row(2)).toMatchObject({ order: null, points: 0 });
+    expect(row(2).guesses.map((g) => g.text)).toEqual(['nope', 'still nope']);
+    const p = (i: number) => s1.players.find((x) => x.id === r.phones[i].seat.playerId)!;
+    expect([p(0).score, p(1).score, p(2).score]).toEqual([blitzPoints(2_000, 20), blitzPoints(6_000, 20), 0]);
+    expect([p(0).artist_hits, p(1).artist_hits, p(2).artist_hits]).toEqual([2_000, 6_000, 0]); // the tiebreak time
+
+    // Count it on Cy's first try: scores at its time, and moves Cy to first.
+    const counted = await r.game.setGuessOverride(row(2).guesses[0].id, true);
+    expect(counted!.rows.find((x) => x.playerId === r.phones[2].seat.playerId)).toMatchObject({ points: blitzPoints(6_000, 20), rightMs: 6_000 });
+    const s2 = await r.host.state();
+    expect(s2.players.find((x) => x.id === r.phones[2].seat.playerId)!.score).toBe(blitzPoints(6_000, 20));
+    // Undo: back to the checker.
+    await r.game.setGuessOverride(row(2).guesses[0].id, null);
+    expect((await r.host.state()).players.find((x) => x.id === r.phones[2].seat.playerId)!.score).toBe(0);
+  });
+
+  it('ends on time, re-stamps a late start, sends the clip to phones, plays to the end and breaks a tie on time', async () => {
+    const r = await rig({ audio: 'phones', blitzSongs: 5 });
+    await r.game.begin();
+    for (let n = 0; n < 5; n++) {
+      const next = await r.game.nextRound();
+      if (next.status !== 'started') throw new Error('no round');
+      const s = await r.host.state();
+      expect(s.round!.clip_url).toMatch(/^https:\/\/audio\.invalid\//);
+      const live = blitzLive(s.round!.live)!;
+      if (n === 0) {
+        // The host's audio started 400 ms late and nobody has answered: the song's start moves.
+        expect(await r.game.restamp(next.roundId, live.startAt + 400)).toBe(true);
+        expect(blitzLive((await r.host.state()).round!.live)!.startAt).toBe(live.startAt + 400);
+        expect(await r.game.restamp(next.roundId, live.startAt + 450)).toBe(false); // close enough
+      }
+      const song = await songOf(r);
+      r.tick(CONFIG.blitz.countdownMs + 1_100);
+      // Ana and Bo get every song for the same points, but Ana is 10 ms faster.
+      await guess(r.phones[0], next.roundId, song.title, 1_000);
+      await guess(r.phones[1], next.roundId, song.title, 1_010);
+      await r.game.check();
+      expect(gamePhase(await r.host.state())).toBe('listening'); // Cy has not answered
+      r.tick(19_500);
+      expect(await r.game.check()).toBeNull(); // grace after time is up
+      r.tick(CONFIG.host.closeGraceMs + 500);
+      const rv = await r.game.check();
+      expect(rv).not.toBeNull();
+      if (n < 4) expect(rv!.outcome).toEqual({ status: 'continue' });
+      else expect(rv!.outcome.status).toBe('winner');
+    }
+    const s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    const ana = s.players.find((p) => p.name === 'Ana')!, bo = s.players.find((p) => p.name === 'Bo')!;
+    expect(ana.score).toBe(bo.score);
+    expect(ana.artist_hits).toBeLessThan(bo.artist_hits);
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: ana.id, decidedBy: 'time' });
+    expect(await r.game.nextRound()).toEqual({ status: 'not-now', phase: 'over' });
+  });
+
+  it('writes missing live timing after a host refresh between the two writes', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const round = await r.host.startRound(POOL[0].id, { seconds: 30 });
+    expect((await r.host.state()).round!.live).toBeNull();
+    const fresh = new BlitzGame({ session: r.host, pool: POOL, rng: seededRng(1), now: r.now });
+    await fresh.check();
+    const live = blitzLive((await r.host.state()).round!.live);
+    expect(live?.startAt).toBe(r.now() + CONFIG.blitz.countdownMs);
+    expect(round.id).toBe((await r.host.state()).round!.id);
+  });
+});

@@ -42,6 +42,55 @@ export const CONFIG = {
 
   artistBonus: 2,
 
+  /** Typed guesses (Blitz and Snippet): suggestions under the answer box, and how guesses are limited. */
+  guessing: {
+    /** Suggestions shown under the box. */
+    suggestions: 4,
+    /** From this many typed letters on, names one letter off are suggested too ("beyonse" finds the right name). */
+    fuzzyFromLetters: 4,
+    /** Longest guess a phone may send. */
+    maxGuessLength: 100,
+    /**
+     * A phone reports its own answer time. The server accepts it only if it is at most this much shorter than the time
+     * measured on arrival (network delay), otherwise it uses the arrival time.
+     */
+    maxReportedEarlyMs: 3000,
+  },
+
+  /** Clock sync: phones and host ask the server for the time this many times and keep the fastest round trip. */
+  clockSync: { samples: 5, resyncSeconds: 60 },
+
+  /** Blitz: the song plays, the faster you name it the more points. */
+  blitz: {
+    /** Default number of songs (range: lobby.blitzSongs). */
+    songs: 15,
+    /** Default seconds each song plays (range: lobby.blitzSeconds). Points slide from maxPoints to minPoints over it. */
+    seconds: 20,
+    maxPoints: 1000,
+    minPoints: 500,
+    /** "Get ready" countdown while every device loads the clip. */
+    countdownMs: 3000,
+    /** Tries per song, and the wait after a wrong one. */
+    maxTries: 2,
+    lockoutMs: 3000,
+    /** Where in Apple's 30-second preview the clip starts. */
+    clipStartSeconds: 1.5,
+  },
+
+  /** Snippet: clips of growing length; the shorter the clip you got it on, the more points. */
+  snippet: {
+    /** Default number of songs (range: lobby.snippetSongs). */
+    songs: 12,
+    /** Clip lengths in seconds, one per stage, and the points for getting it on that stage. */
+    clipSeconds: [1, 3, 5, 10] as ReadonlyArray<number>,
+    points: [1000, 700, 450, 250] as ReadonlyArray<number>,
+    /** Seconds to answer after each clip (closes early once everyone still in has answered or passed). */
+    windowSeconds: 6,
+    countdownMs: 3000,
+    /** Every clip starts here in the preview, so each longer clip includes the shorter ones. */
+    clipStartSeconds: 1.5,
+  },
+
   /** Year picker on the phone (Closest Year). */
   yearPicker: {
     /** Press-and-hold on the plus/minus buttons: wait this long, then repeat every holdRepeatMs. */
@@ -77,6 +126,11 @@ export const CONFIG = {
     rounds: { min: 5, max: 30, step: 1 },
     /** Seconds to answer each song. */
     roundSeconds: { min: 15, max: 90, step: 5 },
+    /** Blitz and Snippet: number of songs (each game keeps its own). */
+    blitzSongs: { min: 5, max: 30, step: 1 },
+    snippetSongs: { min: 5, max: 30, step: 1 },
+    /** Blitz: seconds each song plays. */
+    blitzSeconds: { min: 15, max: 30, step: 5 },
     /** Where the song plays unless the host picks otherwise on the setup screen. */
     audioDefault: 'host' as 'host' | 'phones',
     /**

@@ -1,6 +1,6 @@
 import { CONFIG } from '../logic';
 import type { Backend } from './backend';
-import type { Change, LockRow, PlayerRow, RoomRow, RoundRow, Unsubscribe } from './types';
+import type { Change, GuessRow, LockRow, PlayerRow, RoomRow, RoundRow, Unsubscribe } from './types';
 
 /** What anyone with the room code can see (the public tables). */
 export interface PublicRoomState {
@@ -9,6 +9,8 @@ export interface PublicRoomState {
   round: RoundRow | null;
   /** Player ids that have locked in for the current round. */
   locked: string[];
+  /** Blitz/Snippet: the current round's guesses (no text), oldest first. Empty for the other games. */
+  guesses: GuessRow[];
 }
 
 const newer = (a: RoundRow, b: RoundRow) => a.game_no > b.game_no || (a.game_no === b.game_no && a.round_no > b.round_no);
@@ -20,7 +22,7 @@ export function applyChange(s: PublicRoomState, c: Change): PublicRoomState {
       if (c.row.id !== s.room.id || c.event === 'DELETE') return s;
       // A new game (Play Again) makes the old game's round stale, even if its DELETE never reaches us.
       const stale = s.round !== null && s.round.game_no < c.row.game_no;
-      return { ...s, room: c.row, round: stale ? null : s.round, locked: stale ? [] : s.locked };
+      return { ...s, room: c.row, round: stale ? null : s.round, locked: stale ? [] : s.locked, guesses: stale ? [] : s.guesses };
     }
     case 'players': {
       if (c.row.room_id !== undefined && c.row.room_id !== s.room.id) return s;
@@ -30,15 +32,25 @@ export function applyChange(s: PublicRoomState, c: Change): PublicRoomState {
       return { ...s, players: known ? s.players.map((p) => (p.id === c.row.id ? c.row : p)) : [...rest, c.row] };
     }
     case 'rounds': {
-      if (c.event === 'DELETE') return c.row.id === s.round?.id ? { ...s, round: null, locked: [] } : s;
-      if (!s.round || c.row.id === s.round.id) return { ...s, round: c.row };
-      return newer(c.row, s.round) ? { ...s, round: c.row, locked: [] } : s;
+      if (c.event === 'DELETE') return c.row.id === s.round?.id ? { ...s, round: null, locked: [], guesses: [] } : s;
+      if (!s.round || c.row.id === s.round.id) return { ...s, round: c.row, guesses: s.round ? s.guesses : s.guesses.filter((g) => g.round_id === c.row.id) };
+      return newer(c.row, s.round) ? { ...s, round: c.row, locked: [], guesses: s.guesses.filter((g) => g.round_id === c.row.id) } : s;
     }
     case 'round_locks': {
       const row: LockRow = c.row;
       if (c.event === 'DELETE') return { ...s, locked: s.locked.filter((id) => id !== row.player_id) };
       if (row.round_id !== s.round?.id || s.locked.includes(row.player_id)) return s;
       return { ...s, locked: [...s.locked, row.player_id] };
+    }
+    case 'guesses': {
+      const row: GuessRow = c.row;
+      const rest = s.guesses.filter((g) => g.id !== row.id);
+      if (c.event === 'DELETE') return { ...s, guesses: rest };
+      // A guess can arrive just before its round's INSERT does: keep it if it is newer than what we hold.
+      if (s.round && row.round_id !== s.round.id) return s;
+      const known = s.guesses.some((g) => g.id === row.id);
+      const next = known ? s.guesses.map((g) => (g.id === row.id ? row : g)) : [...rest, row];
+      return { ...s, guesses: next.sort((a, b) => a.created_at.localeCompare(b.created_at)) };
     }
   }
 }
@@ -47,8 +59,10 @@ export async function loadPublicState(backend: Backend, roomId: string): Promise
   const room = await backend.getRoom(roomId);
   if (!room) return null;
   const [players, round] = await Promise.all([backend.getPlayers(roomId), backend.getLatestRound(roomId)]);
-  const locks = round ? await backend.getLocks(round.id) : [];
-  return { room, players, round, locked: locks.map((l) => l.player_id) };
+  const [locks, guesses] = round
+    ? await Promise.all([backend.getLocks(round.id), backend.getGuesses(round.id)])
+    : [[], []];
+  return { room, players, round, locked: locks.map((l) => l.player_id), guesses };
 }
 
 /**

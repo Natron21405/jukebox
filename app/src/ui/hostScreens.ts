@@ -1,4 +1,4 @@
-import { audioOutput, normalizeSettings, ordinal, type GameMode } from '../logic';
+import { MODE_LABELS, audioOutput, normalizeSettings, ordinal, type GameMode } from '../logic';
 import type { PlayerRow } from '../net';
 import { h, type Child } from './dom';
 import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave, yearDial } from './kit';
@@ -9,7 +9,7 @@ import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave,
  * callbacks; the mode controllers (hostGame.ts, hostTimeline.ts) decide what goes in.
  */
 
-export const MODE_NAME: Record<GameMode, string> = { closest_year: 'Closest Year', timeline: 'Timeline' };
+export const MODE_NAME: Record<GameMode, string> = MODE_LABELS;
 
 /** The room's sound is set to Phones: the host screen stays silent. */
 export const audioOnPhones = (s: { room: { settings: Record<string, unknown> } } | null): boolean => !!s && audioOutput(s.room.settings) === 'phones';

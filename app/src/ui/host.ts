@@ -11,8 +11,8 @@ import type { GameSong } from '../logic';
 import { h, show } from './dom';
 import { bindSpace, hostStage, icon, wave } from './kit';
 import { stageTop } from './hostScreens';
-import { createHostGame, htmlClipPlayer, type ClipPlayer, type HostGame } from './hostGame';
-import { createHostTimeline } from './hostTimeline';
+import { htmlClipPlayer, type ClipPlayer, type HostGame } from './hostGame';
+import { HOST_SCREENS, makeAll } from './modeScreens';
 import { openSongsScreen } from './hostSongs';
 import { qrElement } from './qr';
 import { HOME_HASH, joinAddressText, joinUrl } from './route';
@@ -95,7 +95,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let stopped = false;
   let songs: { close(): void } | null = null; // the Songs screen, while it is open
   // One controller per mode; each draws only while the room is in its own mode and not in the lobby.
-  let games: Record<GameMode, HostGame> | null = null;
+  let games: Partial<Record<GameMode, HostGame>> | null = null;
+  const eachGame = (fn: (g: HostGame) => void) => { for (const g of Object.values(games ?? {})) if (g) fn(g); };
   const inGame = (s: PublicRoomState) => s.room.status !== 'lobby';
   // The setup screen: shown first (no room yet), and again from the lobby's "Change settings" (editing the room).
   let setup: { draft: GameSetup; editing: boolean } | null = { draft: defaultSetup(), editing: false };
@@ -482,7 +483,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           h('div', { class: 'lobby-go' },
             h('button', {
               class: 'hbtn primary start', 'data-action': 'start', disabled: check.ok ? null : true,
-              onclick: () => void act(() => games![mode].start()),
+              onclick: () => void act(() => games![mode]!.start()),
             }, check.ok ? icon('play', 32) : null, check.ok ? 'Start game' : check.reason),
             h('button', {
               class: `hbtn quiet invite${copied ? ' copied' : ''}`, 'data-action': 'copy-invite', onclick: () => void copyInvite(s.room.code),
@@ -521,8 +522,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   function render() {
     if (stopped) return;
     if (!state) { renderSetup(); return; }
-    games?.closest_year.onPublic(state); // each also resets itself when the room goes back to the lobby
-    games?.timeline.onPublic(state);
+    eachGame((g) => g.onPublic(state!)); // each also resets itself when the room goes back to the lobby
     if (inGame(state)) { setup = null; menuOpen = false; kickMode = false; if (songs) { songs.close(); songs = null; } return; } // the game's own screens draw themselves
     if (setup) { renderSetup(); return; }
     if (songs) return; // the Songs screen draws itself
@@ -532,7 +532,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   // ------------------------------------------------------------------ lifecycle
   async function open(creds: { code: string; roomId: string; hostToken: string }) {
     session = new HostSession(backend, creds);
-    if (games) { games.closest_year.stop(); games.timeline.stop(); }
+    eachGame((g) => g.stop());
     const gameDeps = {
       session, player: deps.player ?? htmlClipPlayer(), now: deps.now, rng: deps.rng,
       loadPool: deps.loadPool ?? defaultLoadPool,
@@ -546,7 +546,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       onEnded: () => void ended(),
       tutorial: deps.tutorial ?? true,
     };
-    games = { closest_year: createHostGame(root, gameDeps), timeline: createHostTimeline(root, gameDeps) };
+    games = makeAll(HOST_SCREENS, root, gameDeps);
     try {
       stops.push(await session.mirrorPresence());
       stops.push(await watchRoom(backend, creds.roomId, (s) => { if (!stopped) { state = s; render(); } }));
@@ -563,7 +563,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   /** End game from the paused card: the room is already deleted, so let go of it and go home. */
   async function ended() {
-    games?.closest_year.stop(); games?.timeline.stop(); games = null;
+    eachGame((g) => g.stop()); games = null;
     await teardown();
     session = null; state = null;
     if (stopped) return;
@@ -598,7 +598,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     async stop() {
       stopped = true;
       songs?.close();
-      games?.closest_year.stop(); games?.timeline.stop();
+      eachGame((g) => g.stop());
       clearTimeout(kickTimer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('keydown', onEscape);

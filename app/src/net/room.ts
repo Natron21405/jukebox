@@ -2,7 +2,7 @@ import { CONFIG, NAME_TAKEN_MESSAGE } from '../logic';
 import type { Backend } from './backend';
 import type { KV, StoredSeat } from './storage';
 import { seatStore } from './storage';
-import type { AnswerInput, JoinFailReason, JoinKind, MyState, RenameFailReason, RoundRow, SubmitRaw, UnlockRaw, Unsubscribe } from './types';
+import type { AnswerInput, GuessInput, GuessRaw, GuessRow, JoinFailReason, JoinKind, MyState, RenameFailReason, RoundRow, SubmitRaw, UnlockRaw, Unsubscribe } from './types';
 
 export const JOIN_MESSAGES: Record<JoinFailReason, string> = {
   'no-room': "We can't find that room. Check the code on the host's screen.",
@@ -82,6 +82,10 @@ export interface PhoneSession {
   /** Change answer: take back the lock while the round is open. */
   unlock(roundId: string): Promise<UnlockRaw>;
   state(): Promise<MyState | null>;
+  /** Blitz/Snippet: send a typed guess or a pass. */
+  guess(roundId: string, g: GuessInput): Promise<GuessRaw>;
+  /** Blitz/Snippet: every guess of a round (public, no text). */
+  guesses(roundId: string): Promise<GuessRow[]>;
   /** Every round of one game in this room, oldest first (public; reveals hold the songs already played). */
   rounds?(gameNo: number): Promise<RoundRow[]>;
   /** Told when the connection drops (offline, or a heartbeat failed) and when it is back. Returns a stop function. */
@@ -128,6 +132,8 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
     submit: (roundId, a) => backend.submitAnswer(seat.seatToken, roundId, a),
     unlock: (roundId) => backend.unlockAnswer(seat.seatToken, roundId),
     state: () => backend.getMyState(seat.seatToken),
+    guess: (roundId, g) => backend.submitGuess(seat.seatToken, roundId, g),
+    guesses: (roundId) => backend.getGuesses(roundId),
     rounds: (gameNo) => backend.getRounds(seat.roomId, gameNo),
     onConnection(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
     onHost(cb) {

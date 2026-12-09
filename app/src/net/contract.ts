@@ -459,6 +459,115 @@ export function backendContract(label: string, make: () => Backend, opts: {
       expect((await backend.getPlayers(creds.roomId))[0].connected).toBe(false);
     });
 
+    describe('typed guesses (Blitz, Snippet)', () => {
+      const blitz = { maxTries: 2, lockoutMs: 0, perStage: false };
+      const seatOf = async (code: string, name: string) => {
+        const a = await phone(code, name);
+        if (!a.r.ok) throw new Error('join failed');
+        return a.r.seat;
+      };
+
+      it('reports the server time', async () => {
+        const t = await backend.serverNow();
+        expect(typeof t).toBe('number');
+        expect(t).toBeGreaterThan(Date.UTC(2020, 0, 1));
+      });
+
+      it('stores a guess without its text in public; the host reads the text and marks it; phones see the verdict', async () => {
+        const { creds, host } = await newRoom();
+        const seat = await seatOf(creds.code, 'Gus');
+        const round = await host.startRound(SONG_A);
+        const now = await backend.serverNow();
+        await host.setLive(round.id, { startAt: now - 2000, stage: 0 });
+        const g = await backend.submitGuess(seat.seatToken, round.id, { text: 'Made Up Tune', elapsedMs: 1900, stage: 0, ...blitz });
+        if (!g.ok) throw new Error(`guess failed: ${g.reason}`);
+        expect(g.guess).toMatchObject({ try_no: 1, verdict: null, points: 0, player_id: seat.playerId });
+        expect(g.guess.elapsed_ms).toBe(1900); // within 3 s of arrival: the phone's own time is kept
+        expect(JSON.stringify(await backend.getGuesses(round.id))).not.toContain('Made Up Tune');
+        const hostView = await host.guesses(round.id);
+        expect(hostView.map((x) => x.text)).toEqual(['Made Up Tune']);
+        // Waiting for the verdict: no second guess yet.
+        const early = await backend.submitGuess(seat.seatToken, round.id, { text: 'again', elapsedMs: 2000, stage: 0, ...blitz });
+        expect(!early.ok && early.reason).toBe('pending');
+        const marked = await host.markGuess(g.guess.id, 'right', 905);
+        expect(marked).toMatchObject({ verdict: 'right', points: 905 });
+        expect((await backend.getGuesses(round.id))[0]).toMatchObject({ verdict: 'right', points: 905 });
+        const after = await backend.submitGuess(seat.seatToken, round.id, { text: 'again', elapsedMs: 3000, stage: 0, ...blitz });
+        expect(!after.ok && after.reason).toBe('already-right');
+      });
+
+      it('replaces an answer time that does not fit the arrival time', async () => {
+        const { creds, host } = await newRoom();
+        const seat = await seatOf(creds.code, 'Liar');
+        const round = await host.startRound(SONG_A);
+        const now = await backend.serverNow();
+        await host.setLive(round.id, { startAt: now - 10_000, stage: 0 });
+        const g = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 100, stage: 0, ...blitz });
+        if (!g.ok) throw new Error(g.reason);
+        expect(g.guess.elapsed_ms).toBeGreaterThanOrEqual(9_000);
+      });
+
+      it('Blitz: two tries, then no more; a wait after each guess', async () => {
+        const { creds, host } = await newRoom();
+        const seat = await seatOf(creds.code, 'Tri');
+        const round = await host.startRound(SONG_A);
+        await host.setLive(round.id, { startAt: await backend.serverNow(), stage: 0 });
+        const one = await backend.submitGuess(seat.seatToken, round.id, { text: 'a', elapsedMs: 0, stage: 0, ...blitz });
+        if (!one.ok) throw new Error(one.reason);
+        await host.markGuess(one.guess.id, 'wrong', 0);
+        const locked = await backend.submitGuess(seat.seatToken, round.id, { text: 'b', elapsedMs: 0, stage: 0, ...blitz, lockoutMs: 600_000 });
+        expect(!locked.ok && locked.reason).toBe('locked-out');
+        const two = await backend.submitGuess(seat.seatToken, round.id, { text: 'b', elapsedMs: 0, stage: 0, ...blitz });
+        if (!two.ok) throw new Error(two.reason);
+        expect(two.guess.try_no).toBe(2);
+        await host.markGuess(two.guess.id, 'wrong', 0);
+        const three = await backend.submitGuess(seat.seatToken, round.id, { text: 'c', elapsedMs: 0, stage: 0, ...blitz });
+        expect(!three.ok && three.reason).toBe('no-tries');
+      });
+
+      it('Snippet: one guess or pass per clip, only on the current clip; closed rounds take none', async () => {
+        const { creds, host } = await newRoom();
+        const seat = await seatOf(creds.code, 'Snip');
+        const round = await host.startRound(SONG_A);
+        const snip = { maxTries: 99, lockoutMs: 0, perStage: true };
+        await host.setLive(round.id, { startAt: await backend.serverNow(), stage: 0 });
+        const pass = await backend.submitGuess(seat.seatToken, round.id, { text: '', elapsedMs: null, stage: 0, pass: true, ...snip });
+        if (!pass.ok) throw new Error(pass.reason);
+        expect(pass.guess).toMatchObject({ verdict: 'pass', elapsed_ms: null });
+        const again = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...snip });
+        expect(!again.ok && again.reason).toBe('stage-done');
+        const ahead = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 1, ...snip });
+        expect(!ahead.ok && ahead.reason).toBe('wrong-stage');
+        await host.setLive(round.id, { startAt: await backend.serverNow(), stage: 1 });
+        const next = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 1, ...snip });
+        if (!next.ok) throw new Error(next.reason);
+        expect(next.guess).toMatchObject({ stage: 1, try_no: 2 });
+        expect((await backend.getLatestRound(creds.roomId))?.live).toMatchObject({ stage: 1 });
+        await host.markGuess(next.guess.id, 'wrong', 0);
+        await host.closeRound(round.id);
+        await host.setLive(round.id, { startAt: await backend.serverNow(), stage: 2 });
+        const closed = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 2, ...snip });
+        expect(!closed.ok && closed.reason).toBe('round-closed');
+      });
+
+      it('delivers guesses to watchRoom and clears them with the round', async () => {
+        const { creds, host } = await newRoom();
+        let last: PublicRoomState | null = null;
+        cleanups.push(await watchRoom(backend, creds.roomId, (s) => { last = s; }));
+        const seat = await seatOf(creds.code, 'Wat');
+        const round = await host.startRound(SONG_A);
+        await host.setLive(round.id, { startAt: await backend.serverNow(), stage: 0 });
+        const g = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...blitz });
+        if (!g.ok) throw new Error(g.reason);
+        await until(() => last, (s) => s?.guesses.length === 1);
+        await host.markGuess(g.guess.id, 'right', 1000);
+        await until(() => last, (s) => s?.guesses[0]?.verdict === 'right');
+        await host.startRound(SONG_B);
+        const fresh = await until(() => last, (s) => s?.round?.id !== round.id && !!s?.round);
+        expect(fresh?.guesses).toEqual([]);
+      });
+    });
+
     if (opts.after) it('cleans up', async () => { await opts.after!(); });
   });
 }

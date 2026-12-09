@@ -1,4 +1,4 @@
-import { CONFIG, cleanRoomCode, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
+import { CONFIG, MODE_LABELS, cleanRoomCode, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
 import {
   JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom,
   type Backend, type KV, type PhoneSession, type PublicRoomState, type StoredSeat,
@@ -6,8 +6,8 @@ import {
 import { h, show } from './dom';
 import { icon, logoMark, wave } from './kit';
 import { bigButton, brandMark, errorLine, heroMessage, phoneScreen, topRow, youChip } from './phoneKit';
-import { createPhoneGame, type PhoneGame } from './phoneGame';
-import { createPhoneTimeline } from './phoneTimeline';
+import type { PhoneGame } from './phoneGame';
+import { PHONE_SCREENS, makeAll } from './modeScreens';
 import { createPhoneAudio, type PhoneClipPlayer } from './phoneAudio';
 import { openPhoneGuide, openSyncedGuide, type PhoneGuide, type SyncedGuide } from './phoneGuide';
 import { guideContext, tutorialStep } from './tutorial';
@@ -29,7 +29,7 @@ export interface PhoneDeps {
 }
 export interface PhoneApp { stop(): Promise<void> }
 
-const MODE_NAME: Record<GameMode, string> = { closest_year: 'Closest Year', timeline: 'Timeline' };
+const MODE_NAME: Record<GameMode, string> = MODE_LABELS;
 
 /**
  * The phone outside a round: Join (D-PhoneJoin, F-PhoneJoinError), the lobby wait (E-PhoneLobby), the host ended or
@@ -45,7 +45,8 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   let seat: StoredSeat | null = null;
   let stopped = false;
   // One screen set per mode; each draws only while the room is in its own mode and not in the lobby.
-  let games: Record<GameMode, PhoneGame> | null = null;
+  let games: Partial<Record<GameMode, PhoneGame>> | null = null;
+  const eachGame = (fn: (g: PhoneGame) => void) => { for (const g of Object.values(games ?? {})) if (g) fn(g); };
   const inGame = (s: PublicRoomState | null) => !!s && s.room.status !== 'lobby';
   // The Change name form is open (lobby only). Room updates leave it alone, so typing is never interrupted.
   let renaming = false;
@@ -92,7 +93,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
 
   const endSession = async () => {
     const s = session, u = unwatch;
-    games?.closest_year.stop(); games?.timeline.stop(); games = null;
+    eachGame((g) => g.stop()); games = null;
     guide?.close(); guide = null;
     synced?.close(); synced = null;
     unconn?.(); unconn = null;
@@ -508,8 +509,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       if (inGame(next) && tutorialStep(next.room.settings) === null) openGuide(true);
     }
     syncTutorial(next);
-    games?.closest_year.onPublic(next);
-    games?.timeline.onPublic(next);
+    eachGame((g) => g.onPublic(next));
     if (!inGame(next) || !games) renderSeat(); // in a game, the game's own screens draw themselves
   }
 
@@ -524,10 +524,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     armHostTimers();
     unhost = session.onHost?.(onHost) ?? null;
     const onLeave = () => void leave();
-    games = {
-      closest_year: createPhoneGame(root, { phone: session, seat: found, onLeave }),
-      timeline: createPhoneTimeline(root, { phone: session, seat: found, onLeave }),
-    };
+    games = makeAll(PHONE_SCREENS, root, { phone: session, seat: found, onLeave });
     try {
       unwatch = await watchRoom(backend, found.roomId, onState, { onGone: () => void gone('ended') });
     } catch {

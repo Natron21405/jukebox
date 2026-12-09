@@ -7,6 +7,8 @@ export interface Song {
   /** Shown on reveal only; never accepted as a guess. */
   featuredArtists: string[];
   artistAliases?: string[];
+  /** Well-known short names for the title (Blitz/Snippet title checker). Optional, filled only when needed. */
+  titleAliases?: string[];
   year: number;
   itunesTrackId?: number;
   previewUrl?: string;

@@ -17,3 +17,7 @@ export * from './leaderboard';
 export * from './decades';
 export * from './gameStats';
 export * from './songMix';
+export * from './modes';
+export * from './titleMatcher';
+export * from './suggest';
+export * from './speed';

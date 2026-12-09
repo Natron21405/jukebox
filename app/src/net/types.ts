@@ -1,6 +1,6 @@
 import type { Card } from '../logic';
 
-export type Mode = 'timeline' | 'closest_year';
+export type Mode = 'timeline' | 'closest_year' | 'blitz' | 'snippet';
 export type RoomStatus = 'lobby' | 'playing' | 'over';
 export type RoundStatus = 'open' | 'closed' | 'revealed' | 'skipped';
 export type RoundKind = 'normal' | 'sudden_death';
@@ -47,7 +47,56 @@ export interface RoundRow {
    * Null when the host screen plays the sound. Missing on old rows.
    */
   clip_url?: string | null;
+  /**
+   * Blitz and Snippet: the round's live timing, written by the host (public, never song details). Each game defines its
+   * own shape (game/blitz.ts, game/snippet.ts); times are server-clock milliseconds. Null until set; missing on old rows.
+   */
+  live?: Record<string, unknown> | null;
 }
+
+/** Blitz/Snippet verdict on a guess: null while the host has not checked it yet. 'pass' = Snippet "play more". */
+export type GuessVerdict = 'right' | 'wrong' | 'pass';
+
+/**
+ * One typed guess (public row, without the text: the text stays private until the host reads it). Phones see their own
+ * verdict arrive here; the host screen shows who has it.
+ */
+export interface GuessRow {
+  id: string;
+  round_id: string;
+  room_id: string;
+  player_id: string;
+  /** 1, 2, ... per player per round. */
+  try_no: number;
+  /** Snippet: the clip (0 = first). Blitz: 0. */
+  stage: number;
+  /** Answer time in ms from when the song (or this clip) started, as accepted by the server. Null for a pass. */
+  elapsed_ms: number | null;
+  verdict: GuessVerdict | null;
+  points: number;
+  created_at: string;
+}
+
+/** What the host reads: the public row plus the typed text. */
+export interface HostGuessRow extends GuessRow { text: string }
+
+export interface GuessInput {
+  text: string;
+  /** The phone's own answer time (ms since the song or clip started for it). The server checks it against arrival. */
+  elapsedMs: number | null;
+  /** Snippet: the clip being answered (must be the round's current one). Blitz: 0. */
+  stage: number;
+  /** Snippet "Pass, play more": no text, verdict 'pass' at once. */
+  pass?: boolean;
+  /** Rules, from CONFIG (the server enforces them): tries per round, wait after a guess, one guess per clip. */
+  maxTries: number;
+  lockoutMs: number;
+  perStage: boolean;
+}
+
+export type GuessFailReason =
+  | 'no-seat' | 'no-round' | 'round-closed' | 'already-right' | 'pending' | 'no-tries' | 'locked-out' | 'wrong-stage' | 'stage-done';
+export type GuessRaw = { ok: true; guess: GuessRow } | { ok: false; reason: GuessFailReason };
 
 export interface LockRow {
   round_id: string;
@@ -126,6 +175,7 @@ export type Change =
   | { table: 'rooms'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: RoomRow }
   | { table: 'players'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: PlayerRow }
   | { table: 'rounds'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: RoundRow }
-  | { table: 'round_locks'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: LockRow };
+  | { table: 'round_locks'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: LockRow }
+  | { table: 'guesses'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: GuessRow };
 
 export type Unsubscribe = () => void | Promise<void>;

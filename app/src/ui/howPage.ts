@@ -15,6 +15,8 @@ const TABS: Array<[HowTab, GuideId, string]> = [
 const INTRO: Record<GuideId, string> = {
   closest_year: 'Hear a song, guess the year it came out and who sings it. Closer guesses score more.',
   timeline: 'Hear a song and slot it into your own timeline of years. First to fill their timeline wins.',
+  blitz: 'Hear a song and type its title or artist before anyone else. Faster answers score more.',
+  snippet: 'Hear a tiny clip that grows longer. Name the song on the shortest clip you can.',
   host: 'One screen everyone can see runs the game. Everyone else plays on their phone. No accounts, no app.',
 };
 

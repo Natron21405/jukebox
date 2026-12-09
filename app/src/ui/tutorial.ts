@@ -42,7 +42,7 @@ export interface GuideStep {
   practice?: boolean;
 }
 
-export const GUIDE_NAME: Record<GuideId, string> = { closest_year: 'Closest Year', timeline: 'Timeline', host: 'Hosting' };
+export const GUIDE_NAME: Record<GuideId, string> = { closest_year: 'Closest Year', timeline: 'Timeline', blitz: 'Blitz', snippet: 'Snippet', host: 'Hosting' };
 
 // ------------------------------------------------------------------ art (small pictures built from the game's own pieces)
 

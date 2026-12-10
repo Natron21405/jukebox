@@ -5,7 +5,7 @@ import type { BlitzRevealRow, BlitzSongInfo } from './blitz';
 import { guessCounts } from './blitz';
 import type { NameTarget } from './lobby';
 import { rankBoard } from './leaderboard';
-import { snippetPoints } from './speed';
+import { liveNow, livePausedAt, liveSeg, snippetPoints, type LivePause } from './speed';
 
 /**
  * Snippet rules, pure (no network, no DOM). A song is one round played in stages: clip 0 (1 s), then its answer window,
@@ -21,15 +21,36 @@ import { snippetPoints } from './speed';
  * The host writes this to the public round row each time a stage starts (server-clock ms). `startAt` is when this
  * clip starts (the server times answers from it), `clipEndsAt` when it stops, `endsAt` when its answer window closes.
  */
-export interface SnippetLive { stage: number; startAt: number; clipEndsAt: number; endsAt: number }
+export interface SnippetLive extends LivePause { stage: number; startAt: number; clipEndsAt: number; endsAt: number }
 
 export const lastStage = () => CONFIG.snippet.clipSeconds.length - 1;
 export const clipMs = (stage: number) => (CONFIG.snippet.clipSeconds[stage] ?? 0) * 1000;
 
-export function makeSnippetLive(stage: number, startAt: number): SnippetLive {
+/** `seg` carries the resume count across a re-stamp (see LivePause). */
+export function makeSnippetLive(stage: number, startAt: number, seg = 0): SnippetLive {
   const s = Math.round(startAt);
   const clipEndsAt = s + clipMs(stage);
-  return { stage, startAt: s, clipEndsAt, endsAt: clipEndsAt + CONFIG.snippet.windowSeconds * 1000 };
+  const live: SnippetLive = { stage, startAt: s, clipEndsAt, endsAt: clipEndsAt + CONFIG.snippet.windowSeconds * 1000 };
+  if (seg) live.seg = seg;
+  return live;
+}
+
+/**
+ * Resume a paused Snippet song at `at` (server ms). Paused during a clip: that clip plays again from its start after
+ * the short "Next clip" beat (a 1- or 3-second clip cut in the middle is no use, and Snippet points do not depend on
+ * time). Paused before a clip or in its answer window: everything carries on from where it stopped.
+ */
+export function resumeSnippetLive(live: SnippetLive, at: number): SnippetLive {
+  const p = livePausedAt(live);
+  if (p === null) return { ...live };
+  if (p >= live.startAt && p < live.clipEndsAt) {
+    const fresh = makeSnippetLive(live.stage, at + CONFIG.snippet.nextClipMs);
+    fresh.seg = liveSeg(live) + 1;
+    return fresh;
+  }
+  const by = Math.max(0, at - p);
+  const out: SnippetLive = { stage: live.stage, startAt: live.startAt + by, clipEndsAt: live.clipEndsAt + by, endsAt: live.endsAt + by, seg: liveSeg(live) + 1 };
+  return out;
 }
 
 /** Read a round's live JSON; null when it is missing or not Snippet timing. */
@@ -38,7 +59,11 @@ export function snippetLive(raw: unknown): SnippetLive | null {
   if (!r) return null;
   const nums = [r.stage, r.startAt, r.clipEndsAt, r.endsAt];
   if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
-  return { stage: r.stage as number, startAt: r.startAt as number, clipEndsAt: r.clipEndsAt as number, endsAt: r.endsAt as number };
+  const live: SnippetLive = { stage: r.stage as number, startAt: r.startAt as number, clipEndsAt: r.clipEndsAt as number, endsAt: r.endsAt as number };
+  const paused = livePausedAt(raw);
+  if (paused !== null) live.pausedAt = paused;
+  if (liveSeg(raw)) live.seg = liveSeg(raw);
+  return live;
 }
 
 /** The whole song at most: countdown, every clip, every window and the gaps between them (for the round's ends_at). */
@@ -56,8 +81,9 @@ export type SnippetClock =
   | { phase: 'window'; stage: number; msLeft: number }
   | { phase: 'over'; stage: number };
 
-export function snippetClock(live: SnippetLive | null, now: number): SnippetClock {
+export function snippetClock(live: SnippetLive | null, at: number): SnippetClock {
   if (!live) return { phase: 'ready', stage: 0, msToStart: CONFIG.snippet.countdownMs };
+  const now = liveNow(live, at);
   if (now < live.startAt) return { phase: 'ready', stage: live.stage, msToStart: live.startAt - now };
   if (now < live.clipEndsAt) return { phase: 'clip', stage: live.stage, elapsedMs: now - live.startAt, msLeft: live.clipEndsAt - now };
   if (now < live.endsAt) return { phase: 'window', stage: live.stage, msLeft: live.endsAt - now };
@@ -101,6 +127,7 @@ export function snippetStageDone(expected: readonly string[], guesses: readonly 
  * everyone has it, or after the last clip's window.
  */
 export function snippetStep(live: SnippetLive, now: number, expected: readonly string[], guesses: readonly Slim[]): 'wait' | 'next-clip' | 'reveal' {
+  if (livePausedAt(live) !== null) return 'wait'; // nothing moves on while the host has paused
   if (snippetAllGot(expected, guesses)) return 'reveal';
   const closed = snippetStageDone(expected, guesses, live.stage) || now >= live.endsAt + CONFIG.snippet.stageGraceMs;
   if (!closed) return 'wait';
@@ -219,6 +246,24 @@ export function resolveSnippetSudden(contenders: readonly string[], rows: readon
   const top = got.filter((t) => t.ms === best);
   if (top.length === 1) return { status: 'winner', winnerId: top[0].id, decidedBy: 'suddenDeath' };
   return { status: 'suddenDeath', contenders: top.map((t) => t.id) };
+}
+
+/**
+ * Is the sudden-death song settled before its time? Yes once nobody can change the order any more: every tied player
+ * still in (`expected`) has it or is out of tries; or someone has it and at most one player is still trying (that one
+ * can only come after them). A player whose guess is not checked yet is still trying. Nobody has it yet: wait for
+ * everyone (or the time), because the song may still find a winner.
+ */
+export function suddenSettled(expected: readonly string[], guesses: readonly Pick<SnippetGuess, 'playerId' | 'verdict'>[], maxTries = CONFIG.blitz.maxTries): boolean {
+  if (expected.length === 0) return false;
+  let right = 0;
+  let trying = 0;
+  for (const id of expected) {
+    const mine = guesses.filter((g) => g.playerId === id && g.verdict !== 'pass');
+    if (mine.some((g) => g.verdict === 'right')) right += 1;
+    else if (mine.length < maxTries || mine.some((g) => g.verdict === null)) trying += 1;
+  }
+  return trying === 0 || (right > 0 && trying <= 1);
 }
 
 // ------------------------------------------------------------------ a phone's answer box

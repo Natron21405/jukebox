@@ -55,6 +55,8 @@ export const CONFIG = {
      * measured on arrival (network delay), otherwise it uses the arrival time.
      */
     maxReportedEarlyMs: 3000,
+    /** Guesses sent before the song (or clip) starts are refused; this much slack covers phone clocks a little ahead. */
+    earlyStartSlackMs: 300,
   },
 
   /** Clock sync: phones and host ask the server for the time this many times and keep the fastest round trip. */
@@ -73,6 +75,11 @@ export const CONFIG = {
     /** Tries per song, and the wait after a wrong one. */
     maxTries: 2,
     lockoutMs: 3000,
+    /**
+     * A wrong answer's wait runs from when the phone first saw the verdict. A phone that loads (a refresh) and finds a
+     * verdict older than this counts the wait from the guess's time plus this much instead, so a refresh never restarts it.
+     */
+    verdictSeenWithinMs: 1000,
     /** Where in Apple's 30-second preview the clip starts. */
     clipStartSeconds: 1.5,
   },
@@ -93,6 +100,13 @@ export const CONFIG = {
     nextClipMs: 1500,
     /** After a window's time is up, wait this long for answers already on their way before the next clip starts. */
     stageGraceMs: 600,
+    /**
+     * Sudden death (a tie for 1st): one song on the Blitz rules. It runs this long: the whole preview plays (from
+     * suddenDeathClipStartSeconds to its end, about 28 s), then the rest is time to answer. Points slide from
+     * CONFIG.blitz.maxPoints to minPoints over it (shown, never added to the totals). It ends early once the places are settled.
+     */
+    suddenDeathSeconds: 40,
+    suddenDeathClipStartSeconds: 1.5,
   },
 
   /**

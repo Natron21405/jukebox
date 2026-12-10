@@ -77,11 +77,11 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let memory: unknown = setupStore(kv).load();
   // The setup pages: shown first (no room yet), and again from the lobby's "Change settings" (editing the room).
   const again = deps.start === 'again' && memory !== null;
-  let setup: { draft: GameSetup; editing: boolean; page: SetupPage; picked: GameMode; pickBack: boolean } | null = (() => {
+  let setup: { draft: GameSetup; editing: boolean; page: SetupPage; picked: GameMode | null; pickBack: boolean } | null = (() => {
     const draft = recallSetup(memory);
     return again
       ? { draft, editing: false, page: 'main', picked: draft.mode, pickBack: true }
-      : { draft, editing: false, page: 'pick', picked: DEFAULT_MODE, pickBack: false };
+      : { draft, editing: false, page: 'pick', picked: null, pickBack: false }; // Nathan: nothing preselected
   })();
   // Genre and popularity choices show only once the song list has that data (see mixDataReady).
   let mixReady = { genres: false, popularity: false };
@@ -154,9 +154,10 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     fail: (message) => { error = message; renderSetup(); },
     pick: (mode) => setAct((st) => { st.picked = mode; error = ''; }),
     usePicked: () => setAct((st) => {
+      if (!st.picked) return;
       // The game left behind keeps its own length and pacing for this visit (saved for good only when a game is hosted).
       memory = rememberSetup(memory, st.draft, false);
-      st.draft = switchGame(st.draft, st.picked, memory);
+      st.draft = switchGame(st.draft, st.picked!, memory);
       st.page = 'main'; error = '';
     }),
     backFromPick: () => setAct((st) => { st.page = 'main'; st.picked = st.draft.mode; error = ''; }),
@@ -190,7 +191,11 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       if (setup.page === 'pick') {
         const t = e.target as HTMLElement | null;
         // Space carries on (Next) even while a game card has the focus.
-        if ((e.key === ' ' || e.code === 'Space') && t?.classList?.contains('game-card')) { e.preventDefault(); setupActions.usePicked(); return; }
+        if ((e.key === ' ' || e.code === 'Space') && t?.classList?.contains('game-card')) {
+          e.preventDefault();
+          if (!setup.picked) setupActions.pick(t.dataset.mode as GameMode); else setupActions.usePicked();
+          return;
+        }
         const next = pickByArrow(setup.picked, e.key);
         if (next) { e.preventDefault(); setupActions.pick(next); focus('.game-card.on'); }
       }

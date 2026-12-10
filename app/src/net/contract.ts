@@ -496,6 +496,19 @@ export function backendContract(label: string, make: () => Backend, opts: {
         expect(!after.ok && after.reason).toBe('already-right');
       });
 
+      it('refuses an answer before the song has started (no guessing blind); a pass may come early', async () => {
+        const { creds, host } = await newRoom();
+        const seat = await seatOf(creds.code, 'Early');
+        const round = await host.startRound(SONG_A);
+        const none = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...blitz });
+        expect(!none.ok && none.reason).toBe('not-started'); // no timing yet ("Get ready")
+        await host.setLive(round.id, { startAt: (await backend.serverNow()) + 60_000, stage: 0 });
+        const early = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...blitz });
+        expect(!early.ok && early.reason).toBe('not-started');
+        const pass = await backend.submitGuess(seat.seatToken, round.id, { text: '', elapsedMs: null, stage: 0, pass: true, maxTries: 99, lockoutMs: 0, perStage: true });
+        expect(pass.ok).toBe(true);
+      });
+
       it('replaces an answer time that does not fit the arrival time', async () => {
         const { creds, host } = await newRoom();
         const seat = await seatOf(creds.code, 'Liar');
@@ -548,6 +561,23 @@ export function backendContract(label: string, make: () => Backend, opts: {
         await host.setLive(round.id, { startAt: await backend.serverNow(), stage: 2 });
         const closed = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 2, ...snip });
         expect(!closed.ok && closed.reason).toBe('round-closed');
+      });
+
+      it('takes no guesses while the host has paused the song (round row or live pausedAt)', async () => {
+        const { creds, host } = await newRoom();
+        const seat = await seatOf(creds.code, 'Paws');
+        const round = await host.startRound(SONG_A);
+        const t0 = await backend.serverNow();
+        await host.setLive(round.id, { startAt: t0, endsAt: t0 + 20_000, stage: 0, pausedAt: t0 });
+        const one = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...blitz });
+        expect(!one.ok && one.reason).toBe('paused');
+        await host.setLive(round.id, { startAt: t0, endsAt: t0 + 20_000, stage: 0 });
+        await host.pauseRound(round.id, true);
+        const two = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...blitz });
+        expect(!two.ok && two.reason).toBe('paused');
+        await host.pauseRound(round.id, false);
+        const three = await backend.submitGuess(seat.seatToken, round.id, { text: 'x', elapsedMs: 0, stage: 0, ...blitz });
+        expect(three.ok).toBe(true);
       });
 
       it('delivers guesses to watchRoom and clears them with the round', async () => {

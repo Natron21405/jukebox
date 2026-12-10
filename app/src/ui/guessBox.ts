@@ -26,6 +26,22 @@ export interface GuessBoxOptions {
   submitLabel?: string;
   /** An extra button under the box (Snippet: "Pass, play more"). */
   extra?: Child;
+  /**
+   * Keep what is typed in this tab’s sessionStorage under this key (player and round), so a phone that reloads mid-song
+   * gets it back. Only the latest box's text is kept; it is never sent anywhere.
+   */
+  keepKey?: string;
+}
+
+const KEEP = 'jukebox.typed';
+function keptText(key: string): string {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(KEEP) ?? 'null') as { key?: string; text?: string } | null;
+    return v && v.key === key && typeof v.text === 'string' ? v.text : '';
+  } catch { return ''; }
+}
+function keepText(key: string, text: string) {
+  try { sessionStorage.setItem(KEEP, JSON.stringify({ key, text })); } catch { /* private mode: nothing kept */ }
 }
 
 export type GuessStatusKind = 'info' | 'right' | 'wrong' | 'muted';
@@ -92,7 +108,9 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
     o.onSubmit(text);
   };
 
-  input.addEventListener('input', () => { paintList(); paintButton(); });
+  if (o.keepKey) input.value = keptText(o.keepKey).slice(0, CONFIG.guessing.maxGuessLength);
+  const keep = () => { if (o.keepKey) keepText(o.keepKey, input.value); };
+  input.addEventListener('input', () => { keep(); paintList(); paintButton(); });
   form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
   paintList(); paintButton();
 
@@ -106,7 +124,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   return {
     el, input,
     value: () => input.value,
-    clear() { input.value = ''; paintList(); paintButton(); },
+    clear() { input.value = ''; keep(); paintList(); paintButton(); },
     focus() { input.focus({ preventScroll: true }); },
     setSubmitLabel(l) { label = l; paintButton(); },
     setStatus,

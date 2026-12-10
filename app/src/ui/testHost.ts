@@ -33,6 +33,7 @@ export function chooseGame(root: HTMLElement, mode?: GameMode): void {
   if (view() === 'main' && mode && game() !== mode) click('[data-action=change-game]');
   if (view() === 'pick') {
     if (mode) click(`[data-mode=${mode}]`);
+    else if (!root.querySelector('.game-card.on')) click('[data-mode=closest_year]'); // nothing is preselected
     click('[data-action=use-game]');
   }
 }

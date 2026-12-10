@@ -153,19 +153,14 @@ describe('Snippet over the fake net', () => {
     const song = await songOf(r);
     r.tick(CONFIG.blitz.countdownMs + 3000);
     expect((await blitzGuess(bo, sd.roundId, song.title, 3000)).ok).toBe(true);
-    expect(await r.game.check()).toBeNull(); // Ana still to go: the song does not end at the first right answer
-    r.tick(2000);
-    expect((await blitzGuess(ana, sd.roundId, 'nope', 5000)).ok).toBe(true);
-    await r.game.check();
-    r.tick(CONFIG.blitz.lockoutMs);
-    expect((await blitzGuess(ana, sd.roundId, song.title, 8000)).ok).toBe(true);
+    // Two tied and Bo has it: Ana can only be 2nd now, so the song ends at once (the places are settled).
     const sdr = (await r.game.check()) as SnippetSuddenReveal;
     expect(sdr.kind).toBe('sudden_death');
     expect(sdr.outcome).toEqual({ status: 'winner', winnerId: bo.seat.playerId, decidedBy: 'suddenDeath' });
     s = await r.host.state();
     expect(s.room.status).toBe('over');
     expect(winnerOf(s.room.settings)?.winnerId).toBe(bo.seat.playerId);
-    // Sudden-death points never add to the totals; Ana is 2nd by her later answer, Cy 3rd.
+    // Sudden-death points never add to the totals; Ana is 2nd (tied on points, slower in sudden death), Cy 3rd.
     expect(s.players.find((p) => p.id === bo.seat.playerId)!.score).toBe(s.players.find((p) => p.id === ana.seat.playerId)!.score);
     const order = finalStandings('snippet', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), bo.seat.playerId, tiebreakRows(s.round));
     expect(order.map((x) => x.id)).toEqual([bo.seat.playerId, ana.seat.playerId, cy.seat.playerId]);
@@ -178,7 +173,7 @@ describe('Snippet over the fake net', () => {
     await r.host.updateRoom({ settings: { roundsPlayed: 5, suddenDeath: [r.phones[0].seat.playerId, r.phones[1].seat.playerId] } });
     const sd = await r.game.nextRound();
     if (sd.status !== 'started') throw new Error('no sd round');
-    r.tick(CONFIG.blitz.countdownMs + CONFIG.blitz.seconds * 1000 + CONFIG.host.closeGraceMs);
+    r.tick(CONFIG.blitz.countdownMs + CONFIG.snippet.suddenDeathSeconds * 1000 + CONFIG.host.closeGraceMs);
     const rv = (await r.game.check()) as SnippetSuddenReveal;
     expect(rv.outcome.status).toBe('suddenDeath');
     const s = await r.host.state();
@@ -186,6 +181,52 @@ describe('Snippet over the fake net', () => {
     expect(suddenDeathContenders(s.room.settings)).toHaveLength(2);
     expect((await r.game.nextRound()).status).toBe('started');
     expect((await r.host.state()).round!.kind).toBe('sudden_death');
+  });
+
+  it('sudden death with three tied ends once two have it (the third is 3rd), and lasts 40 s', async () => {
+    const r = await rig({ snippetSongs: 5 });
+    await r.game.begin();
+    const [ana, bo, cy] = r.phones;
+    await r.host.updateRoom({ settings: { roundsPlayed: 5, suddenDeath: [ana.seat.playerId, bo.seat.playerId, cy.seat.playerId] } });
+    const sd = await r.game.nextRound();
+    if (sd.status !== 'started') throw new Error('no sd round');
+    const live = blitzLive((await r.host.state()).round!.live)!;
+    expect(live.endsAt - live.startAt).toBe(CONFIG.snippet.suddenDeathSeconds * 1000);
+    const song = await songOf(r);
+    r.tick(CONFIG.blitz.countdownMs + 2000);
+    expect((await blitzGuess(cy, sd.roundId, song.title, 2000)).ok).toBe(true);
+    expect(await r.game.check()).toBeNull(); // Ana and Bo still race for 2nd
+    r.tick(25_000); // well past the 20 s Blitz used to give: the whole preview plays
+    expect((await blitzGuess(ana, sd.roundId, song.title, 27_000)).ok).toBe(true);
+    const rv = (await r.game.check()) as SnippetSuddenReveal;
+    expect(rv?.outcome).toEqual({ status: 'winner', winnerId: cy.seat.playerId, decidedBy: 'suddenDeath' });
+    const s = await r.host.state();
+    const order = finalStandings('snippet', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), cy.seat.playerId, tiebreakRows(s.round));
+    expect(order.map((x) => [x.id, x.rank])).toEqual([[cy.seat.playerId, 1], [ana.seat.playerId, 2], [bo.seat.playerId, 3]]);
+  });
+
+  it('Pause freezes the clip and its window; a clip cut off plays again from its start on Resume; no guesses while paused', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('no round');
+    r.tick(CONFIG.snippet.countdownMs + 400); // in the 1-second clip
+    expect(await r.game.setPaused(true)).toBe(true);
+    let s = await r.host.state();
+    expect(s.round!.paused_remaining_ms).not.toBeNull();
+    expect(snippetLive(s.round!.live)!.pausedAt).toBe(r.now());
+    expect((await pass(r.phones[0], next.roundId, 0)).ok).toBe(false); // the server takes nothing while paused
+    r.tick(60_000);
+    expect(await r.game.check()).toBeNull();
+    expect((await liveOf(r)).stage).toBe(0); // nothing moved on
+    expect(await r.game.setPaused(false)).toBe(true);
+    s = await r.host.state();
+    const live = snippetLive(s.round!.live)!;
+    expect(s.round!.paused_remaining_ms).toBeNull();
+    expect(live.pausedAt).toBeUndefined();
+    expect(live.stage).toBe(0);
+    expect(live.startAt).toBe(r.now() + CONFIG.snippet.nextClipMs); // the clip plays again from its start
+    expect(live.seg).toBe(1);
   });
 
   it('a host refresh carries on mid-song (state lives in the room)', async () => {
@@ -198,5 +239,62 @@ describe('Snippet over the fake net', () => {
     const fresh = new SnippetGame({ session: r.host, pool: POOL, rng: seededRng(9), now: r.now });
     await fresh.check();
     expect((await liveOf(r)).stage).toBe(1);
+  });
+
+  it('Count it / Reject after the last song can settle a tie for 1st (no sudden death then)', async () => {
+    const r = await rig({ snippetSongs: 5 });
+    await r.game.begin();
+    await r.host.updateRoom({ settings: { roundsPlayed: 4 } });
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('no round');
+    const song = await songOf(r);
+    const [ana, bo, cy] = r.phones;
+    r.tick(CONFIG.snippet.countdownMs + 1500);
+    const a = await guess(ana, next.roundId, song.title, 0);
+    await guess(bo, next.roundId, song.title, 0);
+    await pass(cy, next.roundId, 0);
+    await r.game.check(); // clip 2 for Cy
+    r.tick(CONFIG.snippet.nextClipMs + 500);
+    await pass(cy, next.roundId, 1);
+    await r.game.check();
+    r.tick(CONFIG.snippet.nextClipMs + 500);
+    await pass(cy, next.roundId, 2);
+    await r.game.check();
+    r.tick(CONFIG.snippet.nextClipMs + 500);
+    await pass(cy, next.roundId, 3);
+    const rv = await r.game.check();
+    expect(rv?.outcome).toMatchObject({ status: 'suddenDeath' });
+    expect(suddenDeathContenders((await r.host.state()).room.settings).sort()).toEqual([ana.seat.playerId, bo.seat.playerId].sort());
+    if (!a.ok) throw new Error('no guess');
+    // Reject Ana's answer: Bo is alone in 1st, the game is over without sudden death.
+    const fixed = await r.game.setGuessOverride(a.guess.id, false);
+    expect(fixed?.outcome).toEqual({ status: 'winner', winnerId: bo.seat.playerId, decidedBy: 'score' });
+    const s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    expect(suddenDeathContenders(s.room.settings)).toEqual([]);
+    // Undo: tied again, sudden death is back on.
+    await r.game.setGuessOverride(a.guess.id, null);
+    const s2 = await r.host.state();
+    expect(s2.room.status).toBe('playing');
+    expect(suddenDeathContenders(s2.room.settings)).toHaveLength(2);
+  });
+
+  it('never repeats a song across two games, sudden-death songs included', async () => {
+    const r = await rig({ snippetSongs: 6 });
+    const ids: string[] = [];
+    for (let g = 0; g < 2; g++) {
+      await r.game.playAgain();
+      for (let n = 0; n < 6; n++) {
+        const next = await r.game.nextRound();
+        if (next.status !== 'started') throw new Error(`no round: ${next.status}`);
+        ids.push(next.songId);
+        await r.game.skipRound();
+      }
+    }
+    await r.host.updateRoom({ settings: { roundsPlayed: 6, suddenDeath: [r.phones[0].seat.playerId, r.phones[1].seat.playerId] } });
+    const sd = await r.game.nextRound();
+    if (sd.status !== 'started' || sd.kind !== 'sudden_death') throw new Error('no sudden-death round');
+    ids.push(sd.songId);
+    expect(new Set(ids).size).toBe(13);
   });
 });

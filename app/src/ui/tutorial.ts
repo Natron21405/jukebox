@@ -312,7 +312,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
     },
     {
       title: 'Pause, skip and finish', art: toolsArt,
-      text: ['Pause stops the music and timer, and End game is in the pause menu (Closest Year and Timeline; Blitz and Snippet songs are short and have no pause). Skip swaps the song without using up a round.', 'At the end, Play again keeps everyone in.'],
+      text: ['Pause stops the music and timer in every game, and End game is in the pause menu. Skip swaps the song without using up a round.', 'At the end, Play again keeps everyone in.'],
     },
   ];
 }

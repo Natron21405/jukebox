@@ -1,14 +1,14 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, blitzBoard, blitzClock, blitzGameStats, blitzLive, finalStandings, formatSeconds, nameTarget, normalizeSettings,
-  ordinal, type BlitzReveal, type BlitzRevealRow, type GameSong,
+  CONFIG, NAME_TARGET_LABELS, blitzBoard, blitzClock, blitzGameStats, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings,
+  ordinal, speedPaused, type BlitzReveal, type BlitzRevealRow, type GameSong,
 } from '../logic';
 import { BlitzGame, finalShownOn, gamePhase, standing, winnerOf, type BlitzNextRound } from '../game';
 import { startServerClock, type HostState, type PlayerRow, type PublicRoomState, type ServerClock } from '../net';
 import { h, show, withTimeout } from './dom';
 import { countdownWave, hostStage, icon, paintCountdownWave } from './kit';
 import {
-  audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, overView, playerChip, revealTier, revealTop, revealView,
-  roomTag, stageNotice, stageTop, DECIDED_BY, type RevealEntry,
+  audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, overView, pauseButton, pausedOverlay, playerChip, revealTier, revealTop,
+  revealView, roomTag, stageNotice, stageTop, DECIDED_BY, type RevealEntry,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
@@ -20,7 +20,8 @@ import { playSegmentWith } from './clipSegment';
  * Blitz on the host screen: "Song 3 of 15 · Get ready" with a 3-second countdown while the clip loads everywhere, then
  * the clip plays from 1.5 s and a big points number slides from 1,000 to 500; each player's name lights up with their
  * time as they get it. No answers show until the reveal, which keeps Count it / Reject per guess. All state lives in
- * the room (game/blitz.ts), so a refresh carries on. No Pause in v1.
+ * the room (game/blitz.ts), so a refresh carries on. Pause (top right, like the other games) freezes the song, the points
+ * and the time left everywhere; its card has Resume and End game.
  */
 export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame {
   const { session, player } = deps;
@@ -39,7 +40,9 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   let guessKey = '';
   let notice = '';
   let exhausted: { resetWouldHelp: boolean } | null = null;
+  /** The clip the host is playing: `round|resume count` (a resume after Pause starts it again from where it stopped). */
   let playingRound = '';
+  let ending = false;
   let needTap = false;
   let clipFailed = false;
   let tick: ReturnType<typeof setInterval> | undefined;
@@ -94,7 +97,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const gk = s.guesses.map((g) => `${g.id}${g.verdict ?? '-'}`).join(',');
     if (gk !== guessKey) { guessKey = gk; void check(); paintLive(); }
     const live = blitzLive(s.round?.live);
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${live?.startAt ?? ''}|${s.players.map((p) => `${p.id}${p.score}${p.connected ? 1 : 0}`).join(',')}|${JSON.stringify(s.room.settings.tutorial ?? null)}|${finalShownOn(s.room.settings)}`;
+    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${live?.startAt ?? ''}|${speedPaused(s.round)}|${s.players.map((p) => `${p.id}${p.score}${p.connected ? 1 : 0}`).join(',')}|${JSON.stringify(s.room.settings.tutorial ?? null)}|${finalShownOn(s.room.settings)}`;
     if (key === lastKey) return;
     lastKey = key;
     void ensureGame().then(async () => { await reload(); startTick(); void check(); void repair(); })
@@ -185,6 +188,20 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     if (r.status === 'exhausted') exhausted = { resetWouldHelp: r.resetWouldHelp };
   });
   const skip = () => guarded(async () => { await game?.skipRound(); });
+  const pause = (on: boolean) => guarded(async () => { await game?.setPaused(on); });
+  // End game (from the paused card): close the room for everyone. Phones show "The host ended the game".
+  async function endGame() {
+    if (busy || ending) return;
+    ending = true; busy = true; notice = '';
+    try {
+      await withTimeout(session.deleteRoom(true), CONFIG.net.actionTimeoutSeconds * 1000);
+      stopped = true; stopTick(); player.stop();
+      deps.onEnded?.();
+    } catch {
+      notice = 'That did not work. Check the connection and try again.';
+      draw();
+    } finally { busy = false; ending = false; }
+  }
   const endNow = () => guarded(async () => { await game?.endRound(); });
   const override = (guessId: string, v: boolean | null) => guarded(async () => { await game?.setGuessOverride(guessId, v); });
   const resetPlayed = () => guarded(async () => { await session.resetPlayed(); });
@@ -214,15 +231,18 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     needTap = false;
     const offset = clock ? clock.offset() : 0;
     const roundId = r.id;
+    const key = playingRound;
+    // Asked late (a reload or a resume mid-song), the segment starts further in and still stops at the song's end.
     playSegmentWith(player, {
-      url, offsetSeconds: CONFIG.blitz.clipStartSeconds, startAt: now ? Date.now() : live.startAt - offset, lengthMs: live.endsAt - Math.max(live.startAt, serverNow()),
+      url, offsetSeconds: CONFIG.blitz.clipStartSeconds, startAt: now ? Date.now() : live.startAt - offset,
+      lengthMs: now ? live.endsAt - Math.max(live.startAt, serverNow()) : live.endsAt - live.startAt,
     }).then((startedLocal) => {
-      if (stopped || playingRound !== roundId) return;
+      if (stopped || playingRound !== key) return;
       clipFailed = false;
       if (needTap) { needTap = false; draw(); }
       void game?.restamp(roundId, startedLocal + offset);
     }).catch((e: unknown) => {
-      if (playingRound !== roundId) return;
+      if (playingRound !== key) return;
       // Browsers block sound until the page has been tapped once. Offer a button rather than failing.
       if (e instanceof DOMException && e.name === 'NotAllowedError') needTap = true; else if (!(e instanceof DOMException && e.name === 'AbortError')) clipFailed = true;
       draw();
@@ -256,7 +276,15 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     }, ...alerts());
   }
 
+  /** The paused card's line: where the song stopped. */
+  function pausedText(s: HostState) {
+    const c = blitzClock(blitzLive(s.round?.live), serverNow());
+    const at = c.phase === 'playing' ? ` at ${Math.ceil(c.msLeft / 1000)} sec` : '';
+    return `Music, points and timer are stopped${at}. Answers already in are kept.`;
+  }
+
   function listeningScreen(s: HostState) {
+    const paused = speedPaused(s.round);
     bigEl = h('div', { class: 'countdown-num bz-big', 'data-countdown': '', 'aria-live': 'off' });
     subEl = h('p', { class: 'bz-sub', 'data-points-label': '' });
     waveEl = countdownWave();
@@ -265,19 +293,22 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const what = NAME_TARGET_LABELS[nameTarget(s.room.settings)];
     return hostStage({ class: 'listening blitz', 'data-stage': 'listening' },
       stageTop(songTag(s), `${MODE_NAME[mode]} · name the ${what.toLowerCase()}`, h('div', { class: 'tools' },
+        pauseButton(() => void pause(true), busy || paused),
         h('button', { class: 'hbtn quiet', 'data-action': 'skip', onclick: () => void skip() }, icon('skip', 24), 'Skip'),
         roomTag(deps.code))),
       h('div', { class: 'timer-block bz-block', role: 'timer' },
         bigEl, subEl,
         trouble
           ? h('div', { class: 'clip-trouble' },
-            needTap && h('button', { class: 'hbtn primary', 'data-action': 'play', onclick: () => { playingRound = s.round!.id; playClip(true); } }, icon('play', 26), 'Tap to play the song'),
+            needTap && h('button', { class: 'hbtn primary', 'data-action': 'play', onclick: () => { playingRound = clipKey(s); playClip(true); } }, icon('play', 26), 'Tap to play the song'),
             clipFailed && h('span', { class: 'msg', role: 'alert', 'data-clip': 'failed' }, 'The clip would not play.'),
             clipFailed && h('button', { class: 'hbtn primary', 'data-action': 'skip-failed', onclick: () => void skip() }, icon('skip', 26), 'Skip this song'))
           : waveEl,
         audioOnPhones(s) && !trouble && h('p', { class: 'on-phones', 'data-audio': 'phones' }, icon('phone', 26), 'Playing on everyone’s phones')),
       h('div', { class: 'roster bz-roster' }, progressEl, h('ul', { class: 'pgrid' })),
-      ...alerts());
+      ...alerts(), paused && pausedOverlay({
+        secondsLeft: null, text: pausedText(s), busy, onResume: () => void pause(false), onEnd: () => void endGame(),
+      }));
   }
 
   function closedScreen(s: HostState) {
@@ -315,8 +346,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
             h('span', { class: 'bz-order' }, ordinal(r.order ?? 0)), ` ${formatSeconds(r.rightMs)}`)
           : h('span', { class: 'c-guess bz-when none' }, '—')],
         artist: answerCell(r),
-        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts}` : '0'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts.toLocaleString('en-US')}` : '0'),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;
@@ -366,14 +397,19 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   }
 
   // ------------------------------------------------------------------ draw
+  /** Which clip should sound: the round, and how often it was resumed (a re-stamp keeps the count, so it plays on). */
+  const clipKey = (s: HostState) => `${s.round?.id ?? ''}|${liveSeg(s.round?.live)}`;
+
   function draw() {
     if (stopped || !hs || hs.room.mode !== mode) return;
     bigEl = null; subEl = null; waveEl = null; progressEl = null;
     const phase = gamePhase(hs);
     const live = blitzLive(hs.round?.live);
-    // Sound on Phones: the host screen plays nothing (each phone plays its own clip).
-    const hostSound = phase === 'listening' && !audioOnPhones(hs) && !!live && serverNow() < live.endsAt;
-    if (!hostSound && playingRound && !(phase === 'listening' && hs.round?.id === playingRound && !audioOnPhones(hs))) {
+    const paused = speedPaused(hs.round);
+    const key = clipKey(hs);
+    // Sound on Phones: the host screen plays nothing (each phone plays its own clip). Pause stops it; Resume plays on.
+    const hostSound = phase === 'listening' && !audioOnPhones(hs) && !!live && !paused && serverNow() < live.endsAt;
+    if (playingRound && !(phase === 'listening' && !audioOnPhones(hs) && !paused && playingRound === key)) {
       player.stop(); playingRound = ''; needTap = false; clipFailed = false;
     }
     if (phase !== 'listening') { needTap = false; clipFailed = false; }
@@ -387,7 +423,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     }
     keepScroll(root, () => show(root, node));
     paintLive();
-    if (hostSound && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipFailed = false; playClip(); }
+    if (hostSound && hs.round && playingRound !== key) { playingRound = key; clipFailed = false; playClip(); }
   }
 
   return {

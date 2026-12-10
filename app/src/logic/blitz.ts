@@ -2,7 +2,7 @@ import { CONFIG } from './config';
 import type { Outcome } from './endgame';
 import { rankBoard } from './leaderboard';
 import type { NameTarget } from './lobby';
-import { blitzPoints } from './speed';
+import { blitzPoints, liveNow, livePausedAt, liveSeg, type LivePause } from './speed';
 
 /**
  * Blitz rules, pure (no network, no DOM): the round's live timing, when a song is over, the reveal and its scores, the
@@ -17,23 +17,31 @@ import { blitzPoints } from './speed';
  * (re-stamped with the real start if the host's audio began late); answers are timed from it and the points slide from
  * maxPoints to minPoints until `endsAt`. `stage` is always 0 in Blitz (the server's submit_guess reads it).
  */
-export interface BlitzLive { startAt: number; endsAt: number; stage: 0 }
+export interface BlitzLive extends LivePause { startAt: number; endsAt: number; stage: 0 }
 
-export function makeBlitzLive(startAt: number, seconds: number): BlitzLive {
-  return { startAt: Math.round(startAt), endsAt: Math.round(startAt + seconds * 1000), stage: 0 };
+/** `seg` carries the resume count across a re-stamp (see LivePause). */
+export function makeBlitzLive(startAt: number, seconds: number, seg = 0): BlitzLive {
+  const live: BlitzLive = { startAt: Math.round(startAt), endsAt: Math.round(startAt + seconds * 1000), stage: 0 };
+  if (seg) live.seg = seg;
+  return live;
 }
 
 /** Read a round's live JSON; null when it is missing or not Blitz timing. */
 export function blitzLive(raw: unknown): BlitzLive | null {
   const r = raw as { startAt?: unknown; endsAt?: unknown } | null | undefined;
   if (!r || typeof r.startAt !== 'number' || typeof r.endsAt !== 'number' || !Number.isFinite(r.startAt) || !Number.isFinite(r.endsAt)) return null;
-  return { startAt: r.startAt, endsAt: r.endsAt, stage: 0 };
+  const live: BlitzLive = { startAt: r.startAt, endsAt: r.endsAt, stage: 0 };
+  const paused = livePausedAt(raw);
+  if (paused !== null) live.pausedAt = paused;
+  if (liveSeg(raw)) live.seg = liveSeg(raw);
+  return live;
 }
 
-/** Where a song is, at server time `now`: the "Get ready" countdown, playing, or out of time. */
+/** Where a song is, at server time `now`: the "Get ready" countdown, playing, or out of time. Paused: frozen where it stopped. */
 export type BlitzClock = { phase: 'ready'; msToStart: number } | { phase: 'playing'; elapsedMs: number; msLeft: number } | { phase: 'over' };
-export function blitzClock(live: BlitzLive | null, now: number): BlitzClock {
+export function blitzClock(live: BlitzLive | null, at: number): BlitzClock {
   if (!live) return { phase: 'ready', msToStart: CONFIG.blitz.countdownMs };
+  const now = liveNow(live, at);
   if (now < live.startAt) return { phase: 'ready', msToStart: live.startAt - now };
   if (now < live.endsAt) return { phase: 'playing', elapsedMs: now - live.startAt, msLeft: live.endsAt - now };
   return { phase: 'over' };
@@ -201,6 +209,15 @@ export function guessBoxStatus(mine: readonly MyGuess[], now: number, wrongSeenA
     if (now < until) return { kind: 'locked', until, triesLeft: left };
   }
   return { kind: 'ready', triesLeft: left };
+}
+
+/**
+ * When a phone saw a wrong verdict, for the wait after it: now if it is fresh, else (found after a refresh) shortly
+ * after the guess was sent, so a refresh does not restart the wait. Server-clock ms.
+ */
+export function wrongSeenAt(createdAt: string, now: number): number {
+  const sent = Date.parse(createdAt);
+  return Number.isFinite(sent) ? Math.min(now, sent + CONFIG.blitz.verdictSeenWithinMs) : now;
 }
 
 /** End-of-game numbers from the stored reveals: songs played, and per player the songs named and the fastest answer. */

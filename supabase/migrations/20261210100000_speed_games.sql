@@ -90,6 +90,10 @@ begin
   select * into v_round from public.rounds where id = p_round and room_id = v_player.room_id for update;
   if not found then return jsonb_build_object('ok', false, 'reason', 'no-round'); end if;
   if v_round.status <> 'open' then return jsonb_build_object('ok', false, 'reason', 'round-closed'); end if;
+  -- The host has paused the song (the round row, or pausedAt in its live timing): no guesses until it resumes.
+  if v_round.paused_remaining_ms is not null or (v_round.live ? 'pausedAt') then
+    return jsonb_build_object('ok', false, 'reason', 'paused');
+  end if;
 
   if exists (select 1 from public.guesses where round_id = p_round and player_id = v_player.id and verdict = 'right') then
     return jsonb_build_object('ok', false, 'reason', 'already-right');
@@ -113,6 +117,13 @@ begin
     if v_last is not null and clock_timestamp() - v_last < make_interval(secs => coalesce(p_lockout_ms, 3000) / 1000.0) then
       return jsonb_build_object('ok', false, 'reason', 'locked-out');
     end if;
+  end if;
+
+  -- No guessing blind: no answer before the song or clip has started (300 ms = CONFIG.guessing.earlyStartSlackMs).
+  -- A pass scores nothing, so it may come early.
+  if not coalesce(p_pass, false) and (nullif(v_round.live ->> 'startAt', '') is null
+     or v_now < nullif(v_round.live ->> 'startAt', '')::numeric::bigint - 300) then
+    return jsonb_build_object('ok', false, 'reason', 'not-started');
   end if;
 
   if not coalesce(p_pass, false) then

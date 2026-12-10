@@ -1,6 +1,6 @@
 import {
   CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, clipName, finalStandings, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings,
-  ordinal, placeChange, rankOf, snippetBoxStatus, snippetClock, snippetLive, tiebreakRows,
+  ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, wrongSeenAt, liveSeg, snippetClock, snippetLive, tiebreakRows,
   type GuessBoxStatus, type NameTarget, type SnippetBoxStatus, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type Suggester,
 } from '../logic';
 import { finalShownOn, suddenDeathContenders, winnerOf, type AnyReveal } from '../game';
@@ -46,6 +46,8 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   let sendError = '';
   let errorStage = -1;
   let audioKey = '';
+  /** Sudden death with the sound on the phones: when this phone's own audio really started (local ms), as in Blitz. */
+  let audioStarted: { key: string; at: number } | null = null;
   let finalSeen = '';
   let finalWaitFor = '';
   let finalWaitOver = false;
@@ -94,7 +96,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     ensureSuggester();
     const r = currentRound();
     if (r) {
-      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, serverNow());
+      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, wrongSeenAt(g.created_at, serverNow()));
       sent = sent.filter((g) => g.round_id === r.id);
     }
     syncAudio();
@@ -103,7 +105,9 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
 
   function reset() {
     drawn = ''; sent = []; clearTicker(); box?.destroy(); box = null;
-    deps.sound?.stopSegment(); audioKey = '';
+    // The phone's sound is shared by every game's screens: stop only a clip this game started (another game may be playing).
+    if (audioKey) deps.sound?.stopSegment();
+    audioKey = ''; audioStarted = null;
   }
 
   /** Sound on the phones: play this clip (or the sudden-death song) from 1.5 s at its start, for its length. */
@@ -111,20 +115,34 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     const s = pub;
     const r = currentRound();
     let plan: { key: string; startAt: number; endAt: number; offset: number } | null = null;
-    if (s && r && r.status === 'open' && r.clip_url && audioOutput(s.room.settings) === 'phones') {
+    // Paused: stop. Resume moves the timing on, so the key changes and the clip starts again (from where it stopped, or
+    // in Snippet from the clip's start).
+    if (s && r && r.status === 'open' && r.clip_url && audioOutput(s.room.settings) === 'phones' && !speedPaused(r)) {
       if (sudden(r)) {
         const live = blitzLive(r.live);
-        if (live) plan = { key: `${r.id}|sd|${live.startAt}`, startAt: live.startAt, endAt: live.endsAt, offset: CONFIG.blitz.clipStartSeconds };
+        if (live) plan = { key: `${r.id}|sd|${live.startAt}|${liveSeg(live)}`, startAt: live.startAt, endAt: live.endsAt, offset: CONFIG.snippet.suddenDeathClipStartSeconds };
       } else {
         const live = snippetLive(r.live);
-        if (live) plan = { key: `${r.id}|${live.stage}|${live.startAt}`, startAt: live.startAt, endAt: live.clipEndsAt, offset: CONFIG.snippet.clipStartSeconds };
+        if (live) plan = { key: `${r.id}|${live.stage}|${live.startAt}|${liveSeg(live)}`, startAt: live.startAt, endAt: live.clipEndsAt, offset: CONFIG.snippet.clipStartSeconds };
       }
     }
     if (!plan || serverNow() >= plan.endAt) { if (audioKey) { deps.sound?.stopSegment(); audioKey = ''; } return; }
     if (plan.key === audioKey) return;
     audioKey = plan.key;
     const offset = clock ? clock.offset() : 0;
-    deps.sound?.segment({ url: r!.clip_url!, offsetSeconds: plan.offset, startAt: plan.startAt - offset, lengthMs: plan.endAt - plan.startAt });
+    const key = plan.key;
+    deps.sound?.segment({ url: r!.clip_url!, offsetSeconds: plan.offset, startAt: plan.startAt - offset, lengthMs: plan.endAt - plan.startAt },
+      (at) => { audioStarted = { key, at }; });
+  }
+
+  /**
+   * Sudden death: this phone's answer time. With the sound on the phones, from when its own audio started (like Blitz:
+   * a phone whose clip buffered late is not punished for it); otherwise from the song's start on the server clock.
+   */
+  function suddenElapsedMs(r: RoundRow): number {
+    const live = blitzLive(r.live);
+    if (live && audioStarted && audioStarted.key === `${r.id}|sd|${live.startAt}|${liveSeg(live)}`) return Math.max(0, Math.round(Date.now() - audioStarted.at));
+    return live ? Math.max(0, Math.round(serverNow() - live.startAt)) : 0;
   }
 
   // ------------------------------------------------------------------ sending
@@ -139,7 +157,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     let res;
     try {
       res = await phone.guess(r.id, sd
-        ? { text, elapsedMs: live ? Math.max(0, Math.round(serverNow() - live.startAt)) : 0, stage: 0, maxTries: CONFIG.blitz.maxTries, lockoutMs: CONFIG.blitz.lockoutMs, perStage: false }
+        ? { text, elapsedMs: suddenElapsedMs(r), stage: 0, maxTries: CONFIG.blitz.maxTries, lockoutMs: CONFIG.blitz.lockoutMs, perStage: false }
         : {
           text: pass ? '' : text, pass, elapsedMs: pass || !live ? null : Math.max(0, Math.round(serverNow() - live.startAt)), stage,
           maxTries: CONFIG.snippet.clipSeconds.length, lockoutMs: 0, perStage: true,
@@ -153,12 +171,14 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     else if (res.reason === 'round-closed' || res.reason === 'no-round') sendError = 'Too late: the song is over.';
     else if (res.reason === 'wrong-stage') sendError = 'Too late for that clip. Try this one.';
     else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
+    else if (res.reason === 'paused') sendError = 'Paused: send it again when the song carries on.';
+    else if (res.reason === 'not-started') sendError = 'Wait for the song to start, then send it.';
     draw();
     paintPlay();
   }
 
   // ------------------------------------------------------------------ pieces
-  const chip = () => youChip(seat.name, `${me()?.score ?? 0} pts`, { 'data-score': String(me()?.score ?? 0) });
+  const chip = () => youChip(seat.name, `${(me()?.score ?? 0).toLocaleString('en-US')} pts`, { 'data-score': String(me()?.score ?? 0) });
   const songLabel = (done: boolean) => {
     if (sudden(currentRound()) || (contenders().length > 0 && pub?.room.status === 'playing')) return 'SUDDEN DEATH';
     const total = settings().snippetSongs;
@@ -184,7 +204,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       label: NAME_TARGET_LABELS[target()], placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
-      submitLabel: lockLabel, extra,
+      submitLabel: lockLabel, extra, keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     timerFill = h('span', {});
@@ -239,18 +259,18 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       li.classList.toggle('done', n < stage);
     }
     const total = live ? live.endsAt - live.startAt : 1;
+    const paused = paintPaused(r);
     if (c.phase === 'ready') {
       timerNum.textContent = String(Math.max(1, Math.ceil(c.msToStart / 1000)));
       timerFill!.style.width = '100%';
-      subLine!.dataset.on = '';
-      subLine!.replaceChildren(icon('clock', 18), stage === 0 ? 'Get ready' : `Next clip: ${secs} seconds`);
+      if (!paused) { subLine!.dataset.on = ''; subLine!.replaceChildren(icon('clock', 18), stage === 0 ? 'Get ready' : `Next clip: ${secs} seconds`); }
       pointsLine!.textContent = stage === 0 ? `Starts in ${Math.max(1, Math.ceil(c.msToStart / 1000))}` : `${secs}-second clip next · ${pts} points`;
     } else if (c.phase === 'clip' || c.phase === 'window') {
-      const left = live!.endsAt - serverNow();
+      const left = live!.endsAt - Math.min(serverNow(), live!.pausedAt ?? Infinity);
       timerNum.textContent = String(Math.ceil(left / 1000));
       timerFill!.style.width = `${Math.min(100, (left / total) * 100).toFixed(1)}%`;
       const on = c.phase === 'clip' ? 'clip' : 'window';
-      if (subLine!.dataset.on !== on) {
+      if (!paused && subLine!.dataset.on !== on) {
         subLine!.dataset.on = on;
         subLine!.replaceChildren(...(on === 'clip' ? [wave('small'), `${secs}-second clip playing`] : [icon('clock', 18), 'Answer now']));
       }
@@ -264,6 +284,11 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     const setPass = (on: boolean) => { if (passBtn) passBtn.disabled = !on; };
     if (sending) { box.setDisabled(true, 'Sending…'); box.setStatus('Checking…', 'muted'); setPass(false); return; }
     if (st.kind === 'checking') { box.setDisabled(true, 'Checking…'); box.setStatus('Checking…', 'muted'); setPass(false); return; }
+    if (paused && st.kind === 'ready') {
+      box.setDisabled(true, 'Paused'); setPass(false);
+      box.setStatus(c.phase === 'clip' ? 'The host paused the game. This clip plays again when it carries on.' : 'The host paused the game.', 'muted');
+      return;
+    }
     if (st.kind === 'done') {
       box.setDisabled(true, last ? 'Done' : 'Wait');
       setPass(false);
@@ -288,17 +313,18 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function paintSudden(r: RoundRow) {
     const live = blitzLive(r.live);
     const c = blitzClock(live, serverNow());
-    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.blitz.seconds;
+    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.snippet.suddenDeathSeconds;
+    const paused = paintPaused(r);
     if (c.phase === 'ready') {
       const n = Math.max(1, Math.ceil(c.msToStart / 1000));
       timerNum!.textContent = String(n);
       timerFill!.style.width = '100%';
-      subLine!.replaceChildren(icon('clock', 18), 'Get ready');
+      if (!paused) subLine!.replaceChildren(icon('clock', 18), 'Get ready');
       pointsLine!.textContent = `Starts in ${n}`;
     } else if (c.phase === 'playing') {
       timerNum!.textContent = String(Math.ceil(c.msLeft / 1000));
       timerFill!.style.width = `${Math.min(100, (c.msLeft / (seconds * 1000)) * 100).toFixed(1)}%`;
-      if (!subLine!.dataset.on) { subLine!.dataset.on = '1'; subLine!.replaceChildren(wave('small'), 'Song is playing'); }
+      if (!paused && !subLine!.dataset.on) { subLine!.dataset.on = '1'; subLine!.replaceChildren(wave('small'), 'Song is playing'); }
       pointsLine!.textContent = 'First to name it wins';
     } else {
       timerNum!.textContent = '0';
@@ -307,6 +333,11 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     const st = sdStatus(r);
     const b = box!;
     if (sending) { b.setDisabled(true, 'Sending…'); b.setStatus('Checking…', 'muted'); return; }
+    if (paused && st.kind !== 'checking') {
+      if (b.el.dataset.lockUntil) { delete b.el.dataset.lockUntil; b.setDisabled(false); } // its countdown restarts on resume
+      b.setDisabled(true, 'Paused'); b.setStatus('The host paused the game. Your time is frozen too.', 'muted');
+      return;
+    }
     if (st.kind === 'checking') { b.setDisabled(true, 'Checking…'); b.setStatus('Checking…', 'muted'); return; }
     if (st.kind === 'locked') {
       if (b.el.dataset.lockUntil !== String(st.until)) {
@@ -325,6 +356,18 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     else b.setStatus('');
   }
 
+  /** Paused by the host: the timer box, bar and status line say so (like the other games). Returns whether it is paused. */
+  function paintPaused(r: RoundRow): boolean {
+    const paused = speedPaused(r);
+    timerNum?.parentElement?.classList.toggle('paused', paused);
+    timerFill?.parentElement?.classList.toggle('paused', paused);
+    if (paused) {
+      if (subLine!.dataset.on !== 'paused') { subLine!.dataset.on = 'paused'; subLine!.replaceChildren(icon('pause', 18), 'Paused'); }
+      subLine!.setAttribute('data-paused', '');
+    } else if (subLine!.dataset.on === 'paused') { subLine!.dataset.on = ''; subLine!.removeAttribute('data-paused'); }
+    return paused;
+  }
+  const waitLine = (text: string) => (speedPaused(currentRound()) ? 'Paused by the host' : text);
   const gotCount = () => h('p', { class: 'ph-hint center', 'data-got-count': '' });
   function paintGotCount() {
     const el = root.querySelector('[data-got-count]');
@@ -338,7 +381,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function gotScreen(st: Extract<SnippetBoxStatus, { kind: 'got' }>) {
     return phoneScreen('got', {
       attrs: { 'data-got': String(st.points), 'data-clip': String(st.stage) },
-      head: [top(), stateRow('Got it!', 'Watch the rest of the song')],
+      head: [top(), stateRow('Got it!', waitLine('Watch the rest of the song'))],
       body: [heroMessage(icon('correct', 88, 'r-correct'), `Got it on the ${clipName(st.stage).replace('-', '\u2011')}!`, `${st.points.toLocaleString('en-US')} points`), gotCount()],
       foot: footNote('The answer shows on the host’s screen when the song ends'),
     });
@@ -347,7 +390,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function sdGotScreen(st: Extract<GuessBoxStatus, { kind: 'right' }>) {
     return phoneScreen('got', {
       attrs: { 'data-got': 'sudden', 'data-sudden': '' },
-      head: [top(), stateRow('Got it!', 'Wait for the song to end')],
+      head: [top(), stateRow('Got it!', waitLine('Wait for the song to end'))],
       body: [heroMessage(icon('correct', 88, 'r-correct'), 'Got it!', st.elapsedMs !== null ? `You named it in ${formatSeconds(st.elapsedMs)}.` : ''), gotCount()],
       foot: footNote('Who was first shows on the host’s screen when the song ends'),
     });
@@ -356,7 +399,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function outScreen() {
     return phoneScreen('out', {
       attrs: { 'data-out': '' },
-      head: [top(), stateRow('Out of tries', 'Wait for the song to end')],
+      head: [top(), stateRow('Out of tries', waitLine('Wait for the song to end'))],
       body: [heroMessage(icon('miss', 88, 'r-miss'), 'Not this time', 'You used both tries. The answer shows when the song ends.'), gotCount()],
       foot: footNote('The answer shows on the host’s screen when the song ends'),
     });
@@ -392,7 +435,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     }
     return phoneScreen('watching', {
       attrs: { 'data-sudden-intro': 'watch' },
-      head: [top()],
+      head: [top(), speedPaused(currentRound()) ? stateRow('Paused', 'The host paused the game') : null],
       body: [heroMessage(wave('phone'), names.length === 2 ? `${names[0]} vs ${names[1]}` : 'Sudden death',
         `${names.length > 2 ? `${nameList(names)} are` : 'They’re'} tied for 1st. The song just plays and the first to name it wins. Sit back and watch the host’s screen.`)],
       foot: footNote('Final standings come after the tiebreaker'),
@@ -582,17 +625,18 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     }
     if (r.status === 'closed') return { stage: 'counting', key: `counting|${r.id}` };
     if (sudden(r)) {
-      if (!amContender()) return { stage: 'watching', key: `watching|${r.id}|${score}` };
+      const p = speedPaused(r);
+      if (!amContender()) return { stage: 'watching', key: `watching|${r.id}|${score}|${p}` };
       const st = sdStatus(r);
-      if (st.kind === 'right') return { stage: 'sd-got', key: `sd-got|${r.id}` };
-      if (st.kind === 'out') return { stage: 'out', key: `out|${r.id}` };
+      if (st.kind === 'right') return { stage: 'sd-got', key: `sd-got|${r.id}|${p}` };
+      if (st.kind === 'out') return { stage: 'out', key: `out|${r.id}|${p}` };
       if (blitzClock(blitzLive(r.live), serverNow()).phase === 'over') return { stage: 'counting', key: `counting|${r.id}` };
       return { stage: 'play', key: `sd-play|${r.id}|${score}` };
     }
     const live = snippetLive(r.live);
     const c = snippetClock(live, serverNow());
     const st = snipStatus(r, c.stage);
-    if (st.kind === 'got') return { stage: 'got', key: `got|${r.id}|${st.points}` };
+    if (st.kind === 'got') return { stage: 'got', key: `got|${r.id}|${st.points}|${speedPaused(r)}` };
     if (c.phase === 'over' && c.stage >= CONFIG.snippet.clipSeconds.length - 1) return { stage: 'counting', key: `counting|${r.id}` };
     return { stage: 'play', key: `play|${r.id}|${score}` };
   }

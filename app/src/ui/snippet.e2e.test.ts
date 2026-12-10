@@ -146,7 +146,8 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     expect(hostRoot.textContent).toContain('The song just plays. First to name the song title wins.');
     expect(hostRoot.textContent).not.toMatch(/blitz/i);
 
-    // The tiebreak song: only Ana and Ben answer; Ben first, Ana after a wrong try.
+    // The tiebreak song: only Ana and Ben answer. Ana misses first, then Ben names it: with two tied that settles it,
+    // so the song ends at once (Ana can only be 2nd).
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=listening][data-sudden]') !== null, 'sudden-death song on the host');
     await until(() => q(ana, '[data-snippet][data-sudden]') !== null && q(ben, '[data-snippet][data-sudden]') !== null, 'tied players answer');
@@ -156,14 +157,10 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     await until(() => !q<HTMLInputElement>(ben, '[data-role=guess]')!.readOnly, 'sudden-death box open');
     type(ana, 'Not This');
     submit(ana);
+    await until(() => /Not it/.test(q(ana, '[data-guess-status]')?.textContent ?? ''), 'Ana: Not it');
+    expect(q(hostRoot, '[data-stage=listening]')).not.toBeNull(); // nobody has it yet: the song goes on
     type(ben, sd.title);
     submit(ben);
-    await until(() => q(ben, '[data-stage=got]') !== null, 'Ben got it');
-    expect(q(hostRoot, '[data-stage=listening]')).not.toBeNull(); // Ana can still finish it
-    await until(() => /Not it/.test(q(ana, '[data-guess-status]')?.textContent ?? ''), 'Ana: Not it');
-    await until(() => !(q(ana, '.guess-box')?.classList.contains('locked') ?? true), 'Ana lockout over');
-    type(ana, sd.title);
-    submit(ana);
     await until(() => q(hostRoot, '[data-stage=reveal][data-sudden]') !== null, 'sudden-death reveal');
     expect(q(hostRoot, '[data-action=next]')!.textContent).toContain('Final results');
     q(hostRoot, '[data-action=next]')!.click();

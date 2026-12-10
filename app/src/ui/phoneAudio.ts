@@ -124,9 +124,10 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
   doc.body.append(btn);
 
   const paint = () => {
-    btn.hidden = stopped || !(((blocked || failed) && want()) || (segBlocked && !!seg));
-    btn.classList.toggle('mid', segBlocked && !!seg); // the speed games' answer box sits at the top: keep clear of it
-    btn.replaceChildren(icon('speaker', 22), failed ? 'Song won’t play · tap to retry' : 'Tap to hear the song');
+    const segTrouble = (segBlocked || segFailed) && !!seg;
+    btn.hidden = stopped || !(((blocked || failed) && want()) || segTrouble);
+    btn.classList.toggle('mid', segTrouble); // the speed games' answer box sits at the top: keep clear of it
+    btn.replaceChildren(icon('speaker', 22), failed || (segFailed && !!seg) ? 'Song won’t play · tap to retry' : 'Tap to hear the song');
   };
 
   const onPhones = () => !!state && audioOutput(state.room.settings) === 'phones';
@@ -140,16 +141,18 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
   // Speed games: one segment at a time, asked for by the game's screen.
   let seg: { req: SegmentRequest; onStarted?: (t: number) => void } | null = null;
   let segBlocked = false;
+  let segFailed = false; // the clip would not load or play (a tap retries, further in)
   function startSegment() {
     if (stopped || !seg) return;
     const mine = seg;
-    segBlocked = false; paint();
+    segBlocked = false; segFailed = false; paint();
     playSegmentWith(get(), mine.req).then((t) => {
       if (seg !== mine) return;
       unlocked = true; mine.onStarted?.(t); paint();
     }).catch((e: unknown) => {
       if (seg !== mine) return;
       if (e instanceof DOMException && e.name === 'NotAllowedError') { segBlocked = true; paint(); }
+      else if (!(e instanceof DOMException && e.name === 'AbortError')) { segFailed = true; paint(); }
     });
   }
 
@@ -194,13 +197,17 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
   // Any tap counts: start a blocked clip at once, or (in a Phones room) unlock sound for the songs to come.
   const onTap = () => {
     if (stopped) return;
-    if (segBlocked && seg) { startSegment(); return; }
+    if ((segBlocked || segFailed) && seg) { startSegment(); return; }
     if ((blocked || failed) && want()) { start(); return; }
     if (!unlocked && onPhones() && !playing) { unlocked = true; void get().unlock(); }
   };
   doc.addEventListener('click', onTap, true);
   doc.addEventListener('touchend', onTap, true);
-  get().onError(() => { if (!stopped && want()) { failed = true; playing = false; paint(); } });
+  get().onError(() => {
+    if (stopped) return;
+    if (seg) { segFailed = true; paint(); return; } // speed games: offer a retry, like the other games
+    if (want()) { failed = true; playing = false; paint(); }
+  });
 
   return {
     update(s) { state = s; sync(); },
@@ -211,7 +218,7 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
     },
     stopSegment() {
       if (!seg && !segBlocked) return;
-      seg = null; segBlocked = false;
+      seg = null; segBlocked = false; segFailed = false;
       get().stop();
       paint();
     },

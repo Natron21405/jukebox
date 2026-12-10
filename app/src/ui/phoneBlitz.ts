@@ -1,6 +1,6 @@
 import {
   CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
-  placeChange, rankOf, finalStandings, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
+  placeChange, rankOf, finalStandings, speedPaused, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
 } from '../logic';
 import { finalShownOn, winnerOf } from '../game';
 import { startServerClock, type GuessRow, type PublicRoomState, type RoundRow, type ServerClock } from '../net';
@@ -90,7 +90,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     ensureSuggester();
     const r = currentRound();
     if (r) {
-      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, serverNow());
+      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, wrongSeenAt(g.created_at, serverNow()));
       sent = sent.filter((g) => g.round_id === r.id);
     }
     syncAudio();
@@ -99,7 +99,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
 
   function reset() {
     drawn = ''; sent = []; clearTicker(); box?.destroy(); box = null;
-    deps.sound?.stopSegment(); audioKey = ''; audioStarted = null;
+    // The phone's sound is shared by every game's screens: stop only a clip this game started (another game may be playing).
+    if (audioKey) deps.sound?.stopSegment();
+    audioKey = ''; audioStarted = null;
   }
 
   /** Sound on the phones: play this song's clip from 1.5 s at the song's start; stop when the song is over. */
@@ -107,7 +109,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const s = pub;
     const r = currentRound();
     const live = blitzLive(r?.live);
-    const want = !!s && !!r && !!live && audioOutput(s.room.settings) === 'phones' && r.status === 'open' && !!r.clip_url && serverNow() < live.endsAt;
+    // Paused: stop; on Resume the timing has moved on, so the key changes and the clip starts again from where it stopped.
+    const want = !!s && !!r && !!live && audioOutput(s.room.settings) === 'phones' && r.status === 'open' && !!r.clip_url && !speedPaused(r)
+      && serverNow() < live.endsAt;
     if (!want) { if (audioKey) { deps.sound?.stopSegment(); audioKey = ''; } return; }
     const key = `${r!.id}|${live!.startAt}`;
     if (key === audioKey) return;
@@ -144,12 +148,14 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     else if (res.ok) sent.push(res.guess);
     else if (res.reason === 'round-closed' || res.reason === 'no-round') sendError = 'Too late: the song is over.';
     else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
+    else if (res.reason === 'paused') sendError = 'Paused: send it again when the song carries on.';
+    else if (res.reason === 'not-started') sendError = 'Wait for the song to start, then send it.';
     draw();
     paintPlay();
   }
 
   // ------------------------------------------------------------------ pieces
-  const chip = () => youChip(seat.name, `${me()?.score ?? 0} pts`, { 'data-score': String(me()?.score ?? 0) });
+  const chip = () => youChip(seat.name, `${(me()?.score ?? 0).toLocaleString('en-US')} pts`, { 'data-score': String(me()?.score ?? 0) });
   const songLabel = (done: boolean) => {
     const total = settings().blitzSongs;
     return `SONG ${Math.min(Math.max(1, played() + (done ? 0 : 1)), total)} / ${total}`;
@@ -170,6 +176,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       label, placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
+      keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     const timerBox = h('div', { class: 'timer-box', role: 'timer' }, timerNum, h('span', { class: 'u' }, 'sec'));
@@ -194,16 +201,23 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const live = blitzLive(r.live);
     const c = blitzClock(live, serverNow());
     const seconds = live ? (live.endsAt - live.startAt) / 1000 : settings().blitzSeconds;
+    const paused = speedPaused(r);
+    timerNum.parentElement?.classList.toggle('paused', paused);
+    timerFill!.parentElement?.classList.toggle('paused', paused);
+    if (paused) {
+      if (subLine!.dataset.on !== 'paused') { subLine!.dataset.on = 'paused'; subLine!.replaceChildren(icon('pause', 18), 'Paused'); }
+      subLine!.setAttribute('data-paused', '');
+    } else if (subLine!.dataset.on === 'paused') { subLine!.dataset.on = ''; subLine!.removeAttribute('data-paused'); }
     if (c.phase === 'ready') {
       const n = Math.max(1, Math.ceil(c.msToStart / 1000));
       timerNum.textContent = String(n);
       timerFill!.style.width = '100%';
-      subLine!.replaceChildren(icon('clock', 18), 'Get ready');
+      if (!paused) subLine!.replaceChildren(icon('clock', 18), 'Get ready');
       pointsLine!.textContent = `Starts in ${n}`;
     } else if (c.phase === 'playing') {
       timerNum.textContent = String(Math.ceil(c.msLeft / 1000));
       timerFill!.style.width = `${Math.min(100, (c.msLeft / (seconds * 1000)) * 100).toFixed(1)}%`;
-      if (!subLine!.dataset.on) { subLine!.dataset.on = '1'; subLine!.replaceChildren(wave('small'), 'Song is playing'); }
+      if (!paused && !subLine!.dataset.on) { subLine!.dataset.on = '1'; subLine!.replaceChildren(wave('small'), 'Song is playing'); }
       const now = Math.round(CONFIG.blitz.maxPoints - (CONFIG.blitz.maxPoints - CONFIG.blitz.minPoints) * Math.min(1, c.elapsedMs / (seconds * 1000)));
       pointsLine!.textContent = `Up to ${now} points`;
     } else {
@@ -213,6 +227,12 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
 
     const st = status(r);
     if (sending) { box.setDisabled(true, 'Sending…'); box.setStatus('Checking…', 'muted'); return; }
+    if (paused && st.kind !== 'checking') {
+      // Typing goes on (the box keeps what is typed); sending waits for the host to resume.
+      if (box.el.dataset.lockUntil) { delete box.el.dataset.lockUntil; box.setDisabled(false); } // its countdown restarts on resume
+      box.setDisabled(true, 'Paused'); box.setStatus('The host paused the game. Your time is frozen too.', 'muted');
+      return;
+    }
     if (st.kind === 'checking') { box.setDisabled(true, 'Checking…'); box.setStatus('Checking…', 'muted'); return; }
     if (st.kind === 'locked') {
       if (box.el.dataset.lockUntil !== String(st.until)) {
@@ -234,12 +254,13 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   function gotScreen(st: Extract<GuessBoxStatus, { kind: 'right' }>) {
     return phoneScreen('got', {
       attrs: { 'data-got': String(st.points) },
-      head: [top(), stateRow('Got it!', 'Wait for the song to end')],
+      head: [top(), stateRow('Got it!', waitLine())],
       body: [heroMessage(icon('correct', 88, 'r-correct'), `Got it! ${st.points} points`,
         st.elapsedMs !== null ? `You named it in ${formatSeconds(st.elapsedMs)}.` : ''), gotCount()],
       foot: footNote('The answer shows on the host’s screen when the song ends'),
     });
   }
+  const waitLine = () => (speedPaused(currentRound()) ? 'Paused by the host' : 'Wait for the song to end');
   const gotCount = () => h('p', { class: 'ph-hint center', 'data-got-count': '' });
   function paintGotCount() {
     const el = root.querySelector('[data-got-count]');
@@ -253,7 +274,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   function outScreen() {
     return phoneScreen('out', {
       attrs: { 'data-out': '' },
-      head: [top(), stateRow('Out of tries', 'Wait for the song to end')],
+      head: [top(), stateRow('Out of tries', waitLine())],
       body: [heroMessage(icon('miss', 88, 'r-miss'), 'Not this time', `You used both tries. The answer shows when the song ends.`), gotCount()],
       foot: footNote('The answer shows on the host’s screen when the song ends'),
     });
@@ -350,8 +371,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const myScore = me()?.score ?? 0;
     const won = !!winner && winner.id === seat.playerId;
     const gap = winner ? winner.score - myScore : 0;
-    const line = won ? `${myScore} points · You won!` : !winner ? `${myScore} points`
-      : gap > 0 ? `${myScore} points · ${gap} behind ${winner.name}` : `${myScore} points · ${winner.name} was faster`;
+    const pts = `${myScore.toLocaleString('en-US')} points`;
+    const line = won ? `${pts} · You won!` : !winner ? pts
+      : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}` : `${pts} · ${winner.name} was faster`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
     if (phone.rounds) {
@@ -368,7 +390,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
         return h('div', { class: `ph-top5-row${you ? ' you' : ''}`, 'data-player': r.name },
           h('span', { class: `rk${r.rank === 1 ? ' first' : ''}` }, String(r.rank)),
           h('span', { class: 'nm' }, you ? `${r.name} (you)` : r.name),
-          h('span', { class: 'pt' }, String(r.total)));
+          h('span', { class: 'pt' }, r.total.toLocaleString('en-US')));
       }));
     return phoneScreen('over', {
       attrs: winner ? { 'data-winner': winner.name } : {},
@@ -405,8 +427,8 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     }
     if (r.status === 'closed') return { stage: 'counting', key: `counting|${r.id}` };
     const st = status(r);
-    if (st.kind === 'right') return { stage: 'got', key: `got|${r.id}|${st.points}` };
-    if (st.kind === 'out') return { stage: 'out', key: `out|${r.id}` };
+    if (st.kind === 'right') return { stage: 'got', key: `got|${r.id}|${st.points}|${speedPaused(r)}` };
+    if (st.kind === 'out') return { stage: 'out', key: `out|${r.id}|${speedPaused(r)}` };
     if (blitzClock(blitzLive(r.live), serverNow()).phase === 'over') return { stage: 'counting', key: `counting|${r.id}` };
     return { stage: 'play', key: `play|${r.id}|${score}` };
   }

@@ -1,7 +1,8 @@
 import {
-  CONFIG, applyBlitzOverride, applySnippetOverride, audioOutput, blitzLive, blitzPoints, blitzRoundDone, buildBlitzRows, buildSnippetRows,
+  CONFIG, applyBlitzOverride, applySnippetOverride, audioOutput, blitzLive, blitzPoints, buildBlitzRows, buildSnippetRows,
   chooseNextSong, isGuessRight, makeBlitzLive, makeSnippetLive, nameTarget, normalizeSettings, resolveSnippetSudden, snippetLive,
-  snippetMaxSeconds, snippetOutcome, snippetPoints, snippetStep, songChoices, withDistance,
+  snippetMaxSeconds, snippetOutcome, snippetPoints, snippetStep, songChoices, withDistance, suddenSettled, speedPaused, pauseLive, resumeLive,
+  resumeSnippetLive, liveSeg,
   type GameSong, type LobbySettings, type Outcome, type Rng, type SnippetReveal, type SnippetSuddenReveal,
 } from '../logic';
 import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
@@ -40,8 +41,8 @@ export type SnippetNextRound =
 export type AnyReveal = SnippetReveal | SnippetSuddenReveal;
 
 const roundsPlayedOf = (settings: Record<string, unknown>) => (typeof settings.roundsPlayed === 'number' ? settings.roundsPlayed : 0);
-/** Seconds a sudden-death song runs for (Blitz's default; Snippet has no per-song timer). */
-export const suddenSeconds = () => CONFIG.blitz.seconds;
+/** Seconds a sudden-death song runs for: the whole preview, then time to answer (CONFIG.snippet.suddenDeathSeconds). */
+export const suddenSeconds = () => CONFIG.snippet.suddenDeathSeconds;
 
 export class SnippetGame {
   private readonly songs: Map<string, GameSong>;
@@ -114,18 +115,45 @@ export class SnippetGame {
     return this.serial(async () => {
       const s = await this.d.session.state();
       const r = s.round;
-      if (!r || r.id !== roundId || r.status !== 'open') return false;
+      if (!r || r.id !== roundId || r.status !== 'open' || speedPaused(r)) return false;
       if (r.kind === 'sudden_death') {
         const live = blitzLive(r.live);
         if (!live || Math.abs(startedAt - live.startAt) < 150) return false;
         if ((await this.d.session.guesses(roundId)).length > 0) return false;
-        await this.d.session.setLive(roundId, { ...makeBlitzLive(startedAt, (live.endsAt - live.startAt) / 1000) });
+        await this.d.session.setLive(roundId, { ...makeBlitzLive(startedAt, (live.endsAt - live.startAt) / 1000, liveSeg(live)) });
         return true;
       }
       const live = snippetLive(r.live);
       if (!live || live.stage !== stage || Math.abs(startedAt - live.startAt) < 150) return false;
       if ((await this.d.session.guesses(roundId)).some((g) => g.stage === stage)) return false;
-      await this.d.session.setLive(roundId, { ...makeSnippetLive(stage, startedAt) });
+      await this.d.session.setLive(roundId, { ...makeSnippetLive(stage, startedAt, liveSeg(live)) });
+      return true;
+    });
+  }
+
+  /**
+   * Pause (true) or resume (false) the open song. Pause stamps `pausedAt` on the live timing (every screen's clock stops
+   * there and the server takes no guesses), then pauses the round row as in the other games. Resume un-pauses the row,
+   * then moves the live timing on by the length of the pause (a clip cut off mid-way plays again from its start).
+   */
+  setPaused(paused: boolean): Promise<boolean> {
+    return this.serial(async () => {
+      const s = await this.d.session.state();
+      const r = s.round;
+      if (gamePhase(s) !== 'listening' || !r) return false;
+      const live = (r.kind === 'sudden_death' ? blitzLive(r.live) : snippetLive(r.live));
+      if (paused) {
+        if (speedPaused(r) && live?.pausedAt != null) return false;
+        if (live && live.pausedAt == null) await this.d.session.setLive(r.id, { ...pauseLive(live, this.d.now()) });
+        if (r.paused_remaining_ms == null) await this.d.session.pauseRound(r.id, true);
+        return true;
+      }
+      if (!speedPaused(r)) return false;
+      if (r.paused_remaining_ms != null) await this.d.session.pauseRound(r.id, false);
+      if (live && live.pausedAt != null) {
+        const next = r.kind === 'sudden_death' ? resumeLive(live, this.d.now()) : resumeSnippetLive(snippetLive(r.live)!, this.d.now());
+        await this.d.session.setLive(r.id, { ...next });
+      }
       return true;
     });
   }
@@ -180,10 +208,12 @@ export class SnippetGame {
     }
     const guesses = await checkNewGuesses(this.d.session, r.id, this.judge(s));
     onState?.(s, guesses);
+    if (speedPaused(r)) return null; // nothing moves on while the host has paused
     const expected = this.expectedIds(s);
     if (sudden) {
       const live = blitzLive(r.live)!;
-      const done = blitzRoundDone(expected, guesses.map((g) => ({ playerId: g.player_id, verdict: g.verdict })), CONFIG.blitz.maxTries);
+      // Ends as soon as the places are settled (e.g. 3 tied and 2 have it: the third is 3rd), or when time is up.
+      const done = suddenSettled(expected, guesses.map((g) => ({ playerId: g.player_id, verdict: g.verdict })), CONFIG.blitz.maxTries);
       if (!done && this.d.now() < live.endsAt + CONFIG.host.closeGraceMs) return null;
       return this.endRound();
     }
@@ -200,7 +230,7 @@ export class SnippetGame {
     return this.serial(async () => {
       const s = await this.d.session.state();
       const live = snippetLive(s.round?.live);
-      if (!s.round || s.round.id !== roundId || s.round.status !== 'open' || !live || live.stage !== from) return false;
+      if (!s.round || s.round.id !== roundId || s.round.status !== 'open' || !live || live.stage !== from || speedPaused(s.round)) return false;
       await this.d.session.setLive(roundId, { ...makeSnippetLive(from + 1, this.d.now() + CONFIG.snippet.nextClipMs) });
       return true;
     });

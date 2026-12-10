@@ -91,7 +91,7 @@ export function pauseButton(onPause: () => void, busy: boolean): HTMLElement {
 const END_ARM_MS = 4000;
 let endArmedAt = 0;
 
-export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; onResume: () => void; onEnd: () => void }): HTMLElement {
+export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; onResume: () => void; onEnd: () => void; text?: string }): HTMLElement {
   const resume = h('button', { class: 'hbtn primary big', 'data-action': 'resume', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: () => { endArmedAt = 0; o.onResume(); } },
     icon('play', 26), 'Resume');
   // The first tap arms it for 4 s. The arm time lives outside this element, because the host screen redraws the overlay
@@ -121,7 +121,7 @@ export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; on
     h('div', { class: 'paused-card' },
       icon('pausedDisc', 72),
       h('div', { class: 'paused-title' }, 'Paused'),
-      h('p', { class: 'paused-text' }, `Music and timer are stopped${at}. Answers already locked in are kept.`),
+      h('p', { class: 'paused-text' }, o.text ?? `Music and timer are stopped${at}. Answers already locked in are kept.`),
       h('div', { class: 'paused-actions' }, end, resume)));
 }
 

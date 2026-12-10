@@ -1,6 +1,6 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, blitzClock, blitzLive, finalStandings, formatSeconds, nameTarget, normalizeSettings, ordinal,
-  snippetBoard, snippetClock, snippetGameStats, snippetLive, suddenDeathBoard, tiebreakRows,
+  CONFIG, NAME_TARGET_LABELS, blitzClock, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings, ordinal,
+  speedPaused, snippetBoard, snippetClock, snippetGameStats, snippetLive, suddenDeathBoard, tiebreakRows,
   type GameSong, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type SnippetSuddenRow,
 } from '../logic';
 import { SnippetGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type AnyReveal, type SnippetNextRound } from '../game';
@@ -8,8 +8,8 @@ import { startServerClock, type HostState, type PublicRoomState, type ServerCloc
 import { h, show, withTimeout } from './dom';
 import { countdownWave, hostStage, icon, paintCountdownWave } from './kit';
 import {
-  audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, nameList, overView, playerChip, revealTier, revealTop, revealView,
-  roomTag, stageNotice, stageTop, suddenDeathView, DECIDED_BY, type RevealEntry,
+  audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, nameList, overView, pauseButton, pausedOverlay, playerChip, revealTier,
+  revealTop, revealView, roomTag, stageNotice, stageTop, suddenDeathView, DECIDED_BY, type RevealEntry,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
@@ -25,7 +25,8 @@ import { playSegmentWith } from './clipSegment';
  *
  * A tie for 1st plays sudden death: an explainer ("The song just plays. First to name it wins."), then one song on
  * Blitz rules among the tied players (the order they name it in settles their places). All state lives in the room
- * (game/snippet.ts), so a refresh carries on. No Pause in v1.
+ * (game/snippet.ts), so a refresh carries on. Pause (top right, like the other games) freezes the clip and the answer
+ * window everywhere; its card has Resume and End game. A clip cut off by Pause plays again from its start on Resume.
  */
 export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGame {
   const { session, player } = deps;
@@ -46,6 +47,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   let exhausted: { resetWouldHelp: boolean } | null = null;
   /** The clip the host is playing: `round|stage` (sound on the host screen). */
   let playingKey = '';
+  let ending = false;
   let needTap = false;
   let clipFailed = false;
   let tick: ReturnType<typeof setInterval> | undefined;
@@ -103,7 +105,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const gk = s.guesses.map((g) => `${g.id}${g.verdict ?? '-'}`).join(',');
     if (gk !== guessKey) { guessKey = gk; void check(); paintLive(); }
     const live = s.round?.live as { startAt?: number; stage?: number } | null | undefined;
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${live?.stage ?? ''}|${live?.startAt ?? ''}|${s.players.map((p) => `${p.id}${p.score}${p.connected ? 1 : 0}`).join(',')}|${JSON.stringify(s.room.settings.tutorial ?? null)}|${JSON.stringify(s.room.settings.suddenDeath ?? null)}|${String(s.room.settings.roundsPlayed ?? 0)}|${finalShownOn(s.room.settings)}`;
+    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${live?.stage ?? ''}|${live?.startAt ?? ''}|${speedPaused(s.round)}|${s.players.map((p) => `${p.id}${p.score}${p.connected ? 1 : 0}`).join(',')}|${JSON.stringify(s.room.settings.tutorial ?? null)}|${JSON.stringify(s.room.settings.suddenDeath ?? null)}|${String(s.room.settings.roundsPlayed ?? 0)}|${finalShownOn(s.room.settings)}`;
     if (key === lastKey) return;
     lastKey = key;
     void ensureGame().then(async () => { await reload(); startTick(); void check(); void repair(); })
@@ -180,7 +182,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   function paintSudden() {
     const live = blitzLive(freshLive());
     const c = blitzClock(live, serverNow());
-    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.blitz.seconds;
+    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.snippet.suddenDeathSeconds;
     if (c.phase === 'ready') {
       bigEl!.textContent = String(Math.max(1, Math.ceil(c.msToStart / 1000)));
       bigEl!.dataset.phase = 'ready';
@@ -243,6 +245,20 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     suddenIntro = '';
   });
   const skip = () => guarded(async () => { await game?.skipRound(); });
+  const pause = (on: boolean) => guarded(async () => { await game?.setPaused(on); });
+  // End game (from the paused card): close the room for everyone. Phones show "The host ended the game".
+  async function endGame() {
+    if (busy || ending) return;
+    ending = true; busy = true; notice = '';
+    try {
+      await withTimeout(session.deleteRoom(true), CONFIG.net.actionTimeoutSeconds * 1000);
+      stopped = true; stopTick(); player.stop();
+      deps.onEnded?.();
+    } catch {
+      notice = 'That did not work. Check the connection and try again.';
+      draw();
+    } finally { busy = false; ending = false; }
+  }
   const endNow = () => guarded(async () => { await game?.endRound(); });
   const override = (guessId: string, v: boolean | null) => guarded(async () => { await game?.setGuessOverride(guessId, v); });
   const resetPlayed = () => guarded(async () => { await session.resetPlayed(); });
@@ -268,10 +284,10 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     if (!r) return null;
     if (r.kind === 'sudden_death') {
       const live = blitzLive(freshLive());
-      return live ? { key: `${r.id}|sd`, stage: 0, startAt: live.startAt, endAt: live.endsAt } : null;
+      return live ? { key: `${r.id}|sd|${liveSeg(live)}`, stage: 0, startAt: live.startAt, endAt: live.endsAt } : null;
     }
     const live = snippetLive(freshLive());
-    return live ? { key: `${r.id}|${live.stage}`, stage: live.stage, startAt: live.startAt, endAt: live.clipEndsAt } : null;
+    return live ? { key: `${r.id}|${live.stage}|${liveSeg(live)}`, stage: live.stage, startAt: live.startAt, endAt: live.clipEndsAt } : null;
   }
 
   function playClip(now = false) {
@@ -285,7 +301,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const key = plan.key;
     const startAt = now ? Date.now() : plan.startAt - offset;
     playSegmentWith(player, {
-      url, offsetSeconds: r.kind === 'sudden_death' ? CONFIG.blitz.clipStartSeconds : CONFIG.snippet.clipStartSeconds,
+      url, offsetSeconds: r.kind === 'sudden_death' ? CONFIG.snippet.suddenDeathClipStartSeconds : CONFIG.snippet.clipStartSeconds,
       startAt, lengthMs: plan.endAt - Math.max(plan.startAt, now ? serverNow() : plan.startAt),
     }).then((startedLocal) => {
       if (stopped || playingKey !== key) return;
@@ -317,7 +333,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const contenders = suddenDeathContenders(s.room.settings);
     if (contenders.length > 0) {
       const tied = s.players.filter((p) => contenders.includes(p.id));
-      const more = tied.length > 2 ? '\nThe others keep going: the order you get it in decides the next places.' : '\nThe other one can still finish it for 2nd.';
+      const more = tied.length > 2 ? '\nThe others keep going: the order you get it in decides the next places.' : '';
       return suddenDeathView({
         auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
         mode, code: deps.code, busy, onNext: () => void next(),
@@ -347,7 +363,20 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
         h('span', { class: 'sn-pts' }, (CONFIG.snippet.points[i] ?? 0).toLocaleString('en-US')))));
   }
 
+  /** The paused card's line. */
+  function pausedText(s: HostState) {
+    if (s.round?.kind === 'sudden_death') {
+      const c = blitzClock(blitzLive(s.round.live), serverNow());
+      return `Music and timer are stopped${c.phase === 'playing' ? ` at ${Math.ceil(c.msLeft / 1000)} sec` : ''}. Answers already in are kept.`;
+    }
+    const c = snippetClock(snippetLive(s.round?.live), serverNow());
+    return c.phase === 'clip'
+      ? 'Music and timer are stopped. This clip plays again from its start when you resume. Answers already in are kept.'
+      : `Music and timer are stopped${c.phase === 'window' ? ` at ${Math.ceil(c.msLeft / 1000)} sec` : ''}. Answers already in are kept.`;
+  }
+
   function listeningScreen(s: HostState) {
+    const paused = speedPaused(s.round);
     const sudden = s.round?.kind === 'sudden_death';
     bigEl = h('div', { class: 'countdown-num bz-big sn-big', 'data-countdown': '', 'aria-live': 'off' });
     subEl = h('p', { class: 'bz-sub', 'data-points-label': '' });
@@ -358,6 +387,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const rest = sudden ? `${MODE_NAME[mode]} · first to name the ${what(s)} wins` : `${MODE_NAME[mode]} · name the ${what(s)}`;
     return hostStage({ class: `listening blitz snippet${sudden ? ' sn-sudden' : ''}`, 'data-stage': 'listening', ...(sudden ? { 'data-sudden': '' } : {}) },
       stageTop(songTag(s), rest, h('div', { class: 'tools' },
+        pauseButton(() => void pause(true), busy || paused),
         h('button', { class: 'hbtn quiet', 'data-action': 'skip', onclick: () => void skip() }, icon('skip', 24), 'Skip'),
         roomTag(deps.code)), sudden),
       h('div', { class: 'timer-block bz-block sn-block', role: 'timer' },
@@ -370,7 +400,9 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
           : waveEl,
         audioOnPhones(s) && !trouble && h('p', { class: 'on-phones', 'data-audio': 'phones' }, icon('phone', 26), 'Playing on everyone’s phones')),
       h('div', { class: 'roster bz-roster sn-roster' }, progressEl, h('ul', { class: 'pgrid' })),
-      ...alerts());
+      ...alerts(), paused && pausedOverlay({
+        secondsLeft: null, text: pausedText(s), busy, onResume: () => void pause(false), onEnd: () => void endGame(),
+      }));
   }
 
   function closedScreen(s: HostState) {
@@ -405,8 +437,8 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
           ? h('span', { class: 'c-guess bz-when sn-clip', 'data-clip': String(r.stage) }, `${CONFIG.snippet.clipSeconds[r.stage]}s clip`)
           : h('span', { class: 'c-guess bz-when none', 'data-clip': '' }, r && r.guesses.length === 0 && r.passes.length > 0 ? 'Passed' : '—')],
         artist: answerCell(r?.guesses ?? [], (i) => ({ 'data-stage': String(r!.guesses[i].stage) })),
-        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts}` : '0'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts.toLocaleString('en-US')}` : '0'),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;
@@ -441,7 +473,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
           : h('span', { class: 'c-guess bz-when none' }, '—')],
         artist: answerCell(r?.guesses ?? [], (i) => ({ 'data-try': String(r!.guesses[i].tryNo) })),
         round: h('span', { class: 'c-num c-round zero' }, '—'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;
@@ -496,8 +528,9 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     if (stopped || !hs || hs.room.mode !== mode) return;
     bigEl = null; subEl = null; waveEl = null; progressEl = null; stripEl = null;
     const phase = gamePhase(hs);
-    const plan = phase === 'listening' ? clipPlan() : null;
-    // Sound on Phones: the host screen plays nothing (each phone plays its own clip).
+    const paused = speedPaused(hs.round);
+    const plan = phase === 'listening' && !paused ? clipPlan() : null;
+    // Sound on Phones: the host screen plays nothing (each phone plays its own clip). Pause stops it.
     const hostSound = !!plan && !audioOnPhones(hs) && serverNow() < plan.endAt;
     if (playingKey && !(phase === 'listening' && !audioOnPhones(hs) && plan && (plan.key === playingKey || hostSound))) {
       player.stop(); playingKey = ''; needTap = false; clipFailed = false;

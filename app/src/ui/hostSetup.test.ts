@@ -42,6 +42,9 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
       expect(c.querySelectorAll('.game-fact').length).toBe(2);
     }
     expect(q(root, '[data-action=use-game]')!.textContent).toBe('Next');
+    expect(root.textContent).toContain('Pick a game to carry on.'); // nothing preselected
+    key('ArrowDown'); // the first arrow lands on Closest Year
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
     expect(root.textContent).toContain('You can change this later from the lobby.');
     key('ArrowDown'); // to Blitz, under Closest Year
     expect(q(root, '[data-mode=blitz]')!.getAttribute('aria-checked')).toBe('true');
@@ -146,9 +149,9 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
     expect(q(again, '[data-audio=phones]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(again, '[data-summary]')!.textContent).toContain('25 s per song');
 
-    // A fresh Choose a game still starts on Closest Year, and brings back the shared sound choice.
+    // A fresh Choose a game preselects nothing, and brings back the shared sound choice.
     const fresh = await open(kv);
-    expect(q(fresh, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
+    expect(fresh.querySelectorAll('.game-card[aria-checked=true]').length).toBe(0);
     chooseGame(fresh);
     expect(q(fresh, '[data-audio=phones]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(fresh, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds));

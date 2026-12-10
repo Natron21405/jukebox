@@ -34,7 +34,7 @@ async function open(p: Phone, f: FakeMatchServer, code: string) {
   p.stop = () => page.stop();
 }
 
-const myScore = (p: Phone) => Number(/(\d+) pts/.exec(q(p.root, '.ph-head')!.textContent ?? '')![1]);
+const myScore = (p: Phone) => Number(/(\d+) pts?\b/.exec(q(p.root, '.ph-head')!.textContent ?? '')![1]);
 
 /** Play the open set: tap a gap (first or last), Lock in, check the result, Next. Returns the starting pair seen. */
 async function playSet(p: Phone, pick: 'first' | 'last', others: string[] = []) {

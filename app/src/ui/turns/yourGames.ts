@@ -23,7 +23,7 @@ export function yourGames(kv: KV, api: MatchApi | undefined, max = 4): HTMLEleme
     const line = v ? listLine(v) : { text: `Game ${formatMatchCode(m.code)}`, tone: 'wait' as const };
     return h('a', { class: `yg-row ${line.tone}`, href: `#/m/${m.code}`, 'data-match': m.code, 'data-tone': line.tone },
       icon(modeInfo(m.game).icon, 28),
-      h('span', {}, h('span', { class: 'yg-title' }, title), h('span', { class: 'yg-line' }, ` ${line.text}`)),
+      h('span', {}, h('span', { class: 'yg-title' }, title), h('span', { class: 'yg-line' }, line.text)),
       icon('chevronRight', 22, 'chev'));
   };
   const paint = (views: Map<string, MatchView>) => {

@@ -57,7 +57,7 @@
 .yg-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--inset); color: var(--text); text-decoration: none; }
 .yg-row svg { color: var(--accent); }
 .yg-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.yg-line { font-size: 15px; color: var(--muted); }
+.yg-line { display: block; font-size: 15px; color: var(--muted); }
 .yg-row.go .yg-line { color: var(--accent); font-weight: 700; }
 .yg-row .chev { color: var(--muted); }
 .yg { grid-column: 1 / -1; }
@@ -73,3 +73,18 @@
   .home-wrap .home-turns p { font-size: 16px; line-height: 22px; }
   .home-wrap .home-turns .hbtn { height: 60px; font-size: 20px; }
 }
+/* The Apple credit sits under the song card on phones (on the host screen it is pinned to the corner). */
+.ph-body .apple-credit { position: static; display: block; margin: -4px 0 0; text-align: right; font-size: 13px; }
+/* Buttons with an icon: icon and label on one line. */
+.ph-foot .pbtn:has(> svg) { display: flex; align-items: center; justify-content: center; gap: 10px; }
+/* Home with Your games on the fixed 1440 x 810 stage: drop the big mark and tighten, and show at most 2 games there. */
+.home-stage:has([data-your-games]) { gap: 18px; }
+.home-stage:has([data-your-games]) .home-brand > .logo-mark { display: none; }
+.home-stage:has([data-your-games]) .home-turns .yg-row:nth-of-type(n+3) { display: none; }
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
+  .home-wrap .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: block; }
+  .home-wrap .home-stage:has([data-your-games]) .home-turns .yg-row:nth-of-type(n+3) { display: grid; }
+}
+/* The home page stacks on a phone (style.css "Home on a phone"), so it never needs the "Turn your phone sideways" cover. */
+.home-wrap .rotate-hint { display: none !important; }
+.home-stage { gap: 20px; }

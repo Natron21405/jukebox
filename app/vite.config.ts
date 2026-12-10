@@ -47,7 +47,8 @@ function devMatchServer(): Plugin {
         req.on('end', () => {
           void (async () => {
             if (!server) {
-              const raw = JSON.parse(readFileSync(fileURLToPath(new URL('./public/songs.json', import.meta.url)), 'utf8'));
+              // DEV_MATCH_FAKE=1: made-up songs with a short silent clip (screenshots without spoilers).
+              const raw = process.env.DEV_MATCH_FAKE ? fakeSongs() : JSON.parse(readFileSync(fileURLToPath(new URL('./public/songs.json', import.meta.url)), 'utf8'));
               server = fakeMatchServer({ songs: Array.isArray(raw) ? raw : raw.songs, now: Date.now(), rng: Math.random });
             }
             const msg = JSON.parse(body || '{}');
@@ -61,6 +62,22 @@ function devMatchServer(): Plugin {
       });
     },
   };
+}
+
+/** Made-up songs for screenshots: invented names, and a 2-second silent WAV as the clip. */
+function fakeSongs() {
+  const n = 16000;
+  const b = Buffer.alloc(44 + n);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40);
+  b.fill(128, 44);
+  const clip = `data:audio/wav;base64,${b.toString('base64')}`;
+  const words = ['Velvet', 'Harbor', 'Neon', 'Paper', 'Silver', 'Midnight', 'Copper', 'Lantern', 'Static', 'Golden'];
+  const things = ['Skyline', 'Rain', 'Avenue', 'Motel', 'Signal', 'Garden', 'Engine', 'Postcard', 'Echo', 'Satellite'];
+  return Array.from({ length: 120 }, (_, i) => ({
+    id: `dev-${i}`, title: `${words[i % 10]} ${things[Math.floor(i / 10) % 10]}`, artists: [`The ${things[i % 10]}s`], featuredArtists: [],
+    year: 1955 + ((i * 7) % 68), previewUrl: clip, genres: ['pop'], pop: (i % 10) / 10,
+  }));
 }
 
 // Served from https://<user>.github.io/jukebox/ on GitHub Pages.

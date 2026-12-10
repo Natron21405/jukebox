@@ -97,7 +97,7 @@ export function songLabel(v: MatchView, index: number): string {
 /** The top row on a song screen: my chip with my score, and the set/song label. */
 export function songTop(v: MatchView, index: number, extraPoints = 0): HTMLElement {
   const me = v.players.find((p) => p.me);
-  return topRow(youChip(me?.name ?? '', `${(me?.score ?? 0) + extraPoints} pts`), songLabel(v, index));
+  return topRow(youChip(me?.name ?? '', `${(me?.score ?? 0) + extraPoints} ${(me?.score ?? 0) + extraPoints === 1 ? "pt" : "pts"}`), songLabel(v, index));
 }
 
 /**

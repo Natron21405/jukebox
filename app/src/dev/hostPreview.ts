@@ -1,5 +1,5 @@
 import type { GameSong } from '../logic';
-import { createFakeBackend, memoryKV } from '../net';
+import { browserKV, createFakeBackend } from '../net';
 import { mountHost } from '../ui/host';
 import type { ClipPlayer } from '../ui/hostGame';
 
@@ -38,8 +38,9 @@ export async function mountHostPreview(root: HTMLElement, count: number) {
   // Keep the fake database clock on real time, so Pause holds the real time left and Resume carries on from there.
   let last = Date.now();
   const clock = setInterval(() => { const n = Date.now(); backend.advance(n - last); last = n; }, 200);
-  const app = await mountHost(root, { backend, kv: memoryKV(), pageUrl: () => location.href, loadPool: async () => POOL, player: silent });
-  // The setup screen comes first: the bots join once Host game has made the room.
+  // The setup pages remember choices in this browser like the real page (#/dev-host/N?again opens Host again).
+  const app = await mountHost(root, { backend, kv: browserKV(), pageUrl: () => location.href, loadPool: async () => POOL, player: silent, start: location.hash.includes('again') ? 'again' : 'pick' });
+  // The setup pages come first: the bots join once Host game has made the room.
   let code = '';
   while (!code) {
     code = document.querySelector('[data-room-code]')?.getAttribute('data-room-code') ?? '';

@@ -48,8 +48,21 @@ export const seatStore = (kv: KV) => ({
 });
 
 /**
- * The host page keeps nothing: a game lives in the open tab, like Jackbox and Kahoot. Earlier versions saved the
- * host's room credentials here, which brought old games back by surprise, so those leftovers are wiped.
+ * The setup this browser last hosted (see logic/setup.ts: each game's own length and pacing, the shared sound and song
+ * mix, and which game was last). Only choices are kept, never a room: a game still lives only in its open tab.
+ */
+export const SETUP_KEY = 'jukebox.setup';
+export const setupStore = (kv: KV) => ({
+  /** The remembered setup as loose JSON (logic/setup.ts checks every field), or null. */
+  load: (): unknown => {
+    try { const raw = kv.getItem(SETUP_KEY); return raw ? JSON.parse(raw) as unknown : null; } catch { return null; }
+  },
+  save: (v: unknown) => { try { kv.setItem(SETUP_KEY, JSON.stringify(v)); } catch { /* storage full or blocked: just not remembered */ } },
+});
+
+/**
+ * The host page keeps no room: a game lives in the open tab. Earlier versions saved the host's room credentials here,
+ * which brought old games back by surprise, so those leftovers are wiped.
  */
 export function clearOldHostStorage(kv: KV): void {
   for (const k of OLD_HOST_KEYS) { try { kv.removeItem(k); } catch { /* storage unavailable */ } }

@@ -1,21 +1,30 @@
+import { hostAgainLabel } from '../logic';
+import { memoryKV, setupStore, type KV } from '../net';
 import { h, show } from './dom';
 import { hostStage, icon, logoMark } from './kit';
-import { HOST_HASH, HOW_HASH, JOIN_HASH } from './route';
+import { HOST_AGAIN_HASH, HOST_HASH, HOW_HASH, JOIN_HASH } from './route';
 
 export interface HomeApp { stop(): Promise<void> }
 
-/** The front page (mockup E-HostHome): logo and tagline, then two equal cards, Host a game and Join a game. No state. */
-export function mountHome(root: HTMLElement): HomeApp {
-  const card = (title: string, text: string, link: HTMLElement) =>
-    h('section', { class: 'home-card', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), link);
+/**
+ * The front page: logo and tagline, then two equal cards, Host a game and Join a game. Host a game's main button opens
+ * Choose a game; once a game has been hosted in this browser, a quieter "Host again" above it opens that game's Setup
+ * page as it was last set up (`kv` holds that memory, see logic/setup.ts).
+ */
+export function mountHome(root: HTMLElement, kv: KV = memoryKV()): HomeApp {
+  const last = hostAgainLabel(setupStore(kv).load());
+  const card = (title: string, text: string, ...links: Array<HTMLElement | null>) =>
+    h('section', { class: 'home-card', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), ...links);
   show(root, h('div', { class: 'home-wrap' }, hostStage({ class: 'home-stage', 'data-page': 'home' },
     h('div', { class: 'home-brand' },
       logoMark(160),
       h('h1', { class: 'home-title' }, 'Jukebox'),
-      h('p', { class: 'home-tag' }, 'Hear the song. Guess the year. Name the artist.')),
+      h('p', { class: 'home-tag' }, 'Music guessing games for everyone in the room.')),
     h('div', { class: 'home-cards' },
-      card('Host a game', 'Open this on the screen everyone can see. Pick the game, then everyone joins on their phone.',
-        h('a', { class: 'hbtn primary', href: HOST_HASH, 'data-action': 'go-host' }, icon('play', 30), 'Create a room')),
+      card('Host a game', 'Pick a game and start a room on this screen. Everyone joins on their phone.',
+        last && h('a', { class: 'home-again', href: HOST_AGAIN_HASH, 'data-action': 'host-again', 'data-mode': last.mode },
+          icon('again', 26), h('b', {}, 'Host again'), h('span', { class: 'home-again-sub' }, `· ${last.text}`), icon('chevronRight', 24, 'chev')),
+        h('a', { class: 'hbtn primary', href: HOST_HASH, 'data-action': 'go-host' }, icon('play', 30), 'Choose a game')),
       card('Join a game', 'Someone else is hosting. Enter their room code and your name, then answer from this device.',
         h('a', { class: 'hbtn raised', href: JOIN_HASH, 'data-action': 'go-join' }, icon('enter', 30), 'Join a game'))),
     h('p', { class: 'home-foot' },

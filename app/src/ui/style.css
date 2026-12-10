@@ -1217,3 +1217,79 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .bz-roster .pchip.bz-out .ic { color: var(--faint); }
 /* Blitz result: in a naming game the title is the answer, so it (and what you typed) wraps instead of being cut. */
 .ph.bz-result .ph-song-title, .ph.bz-result .ph-song-artist, .ph.bz-result .ph-rrow-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------------ Home: Host again (above Choose a game) */
+.home-card { width: 520px; }
+.home-again {
+  margin-top: auto; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 18px; border-radius: 12px;
+  background: var(--inset); color: var(--text); font-size: 20px; text-decoration: none; white-space: nowrap; min-width: 0;
+}
+.home-again b { font-weight: 700; }
+.home-again-sub { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.home-again .chev { margin-left: auto; color: var(--muted); flex: none; }
+.home-again:hover .chev, .home-again:hover .home-again-sub { color: var(--text); }
+.home-again:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.home-again + .hbtn { margin-top: 0; }
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
+  .home-wrap .home-again { margin-top: 8px; height: 52px; font-size: 16px; }
+  .home-wrap .home-again + .hbtn { margin-top: 0; }
+}
+
+/* ------------------------------------------------------------------ Setup pages: breadcrumb, Choose a game, game header */
+.stage-top .tag.crumbs .crumb { color: var(--muted); }
+.pick-body { flex: 1; min-height: 0; margin-top: 20px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pick-title { margin: 0; font-size: 42px; line-height: 48px; font-weight: 700; }
+.games { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; gap: 18px; }
+.game-card {
+  position: relative; min-width: 0; padding: 18px 26px; border: 2px solid var(--line); border-radius: 20px; background: transparent;
+  color: var(--muted); font: inherit; text-align: left; cursor: pointer;
+  display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 22px; row-gap: 4px;
+}
+.game-card:hover { border-color: var(--muted); }
+.game-card.on { background: var(--surface); border-color: var(--accent); color: var(--text); }
+.game-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.gi { flex: none; display: grid; place-items: center; border-radius: 16px; background: var(--inset); color: var(--accent); }
+.game-card .gi { grid-row: 1 / 4; width: 72px; height: 72px; border-radius: 20px; }
+.game-card.on .gi { background: var(--you); }
+.game-name { grid-column: 2; font-size: 36px; line-height: 44px; font-weight: 700; color: var(--text); padding-right: 48px; }
+.game-blurb { grid-column: 2; font-size: 24px; line-height: 31px; }
+.game-facts { grid-column: 2; align-self: end; margin-top: 8px; display: flex; flex-wrap: wrap; gap: 10px; }
+.game-fact { font-size: 20px; line-height: 28px; font-weight: 700; padding: 2px 12px; border-radius: 10px; background: var(--inset); color: var(--muted); }
+.game-tick { position: absolute; top: 18px; right: 20px; }
+.setup .stage-foot .right .hbtn { height: 80px; font-size: 34px; padding: 0 44px; gap: 14px; border-radius: 14px; }
+.setup .stage-foot .right .hbtn.raised { padding: 0 36px; }
+
+/* The game's Setup page: a header naming the game, then one or two choice rows, then length + More options. */
+.ghead { flex: none; display: flex; align-items: center; gap: 22px; padding: 12px 22px; border-radius: 16px; background: var(--surface-2); }
+.ghead .gi { width: 56px; height: 56px; background: var(--you); }
+.ghead-text { flex: 1; min-width: 0; }
+.ghead-name { font-size: 32px; line-height: 38px; font-weight: 700; }
+.ghead-blurb { font-size: 24px; line-height: 30px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup .hbtn.chg { flex: none; height: 52px; font-size: 24px; padding: 0 22px 0 16px; gap: 8px; background: var(--raised); border-radius: var(--r-control); }
+.setup .setup-body { gap: 26px; }
+.setup .setup-body.two-rows { gap: 20px; }
+.setup .choice { flex-direction: row; align-items: center; gap: 22px; padding: 20px 28px; }
+.setup .choice .gi { width: 72px; height: 72px; }
+.setup .choice.on .gi { background: var(--you); }
+.setup .choice:not(.on) .gi { color: var(--muted); }
+.choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.setup .choice-title { color: var(--text); }
+.setup .choice:not(.on) .choice-title { color: var(--muted); }
+.choice-tick { flex: none; align-self: flex-start; }
+.setup .two-rows .choice { padding: 14px 22px; gap: 20px; }
+.setup .two-rows .choice .gi { width: 60px; height: 60px; border-radius: 14px; }
+.setup .two-rows .choice-title { font-size: 32px; line-height: 38px; }
+.setup .two-rows .choice-note { font-size: 24px; line-height: 30px; }
+.setup .two-rows .setup-strip { height: 112px; }
+.setup .stage-foot .setup-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* More options, Snippet: the clip lengths in place of a timer, read-only. */
+.clip-tile .setting { justify-content: space-between; min-height: 56px; }
+.clip-tile .setting-label { color: var(--muted) !important; }
+.fixed-tag { font-size: 18px; line-height: 24px; font-weight: 700; letter-spacing: 1px; padding: 2px 10px; border-radius: 10px; background: var(--inset); color: var(--muted); }
+.clip-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: end; }
+.clip-step { display: flex; flex-direction: column; gap: 4px; }
+.clip-bar { height: 10px; border-radius: 5px; background: var(--inset); overflow: hidden; }
+.clip-bar i { display: block; height: 100%; border-radius: 5px; background: var(--faint); }
+.clip-s { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.clip-p { font-size: 20px; line-height: 24px; color: var(--muted); font-variant-numeric: tabular-nums; }

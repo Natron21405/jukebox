@@ -61,12 +61,11 @@ describe('Blitz end to end (host + 3 phones, fake network, fake audio)', () => {
       tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
     });
     apps.push(host);
-    hostFromSetup(hostRoot);
+    hostFromSetup(hostRoot, { mode: 'blitz', blitzSongs: 5, blitzSeconds: 20, nameTarget: 'title' });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
     const creds = backend.hostCredsFor(code);
-    // The setup screen is another agent's work in progress: switch the room to Blitz directly.
-    await backend.hostUpdateRoom(creds.roomId, creds.hostToken, { mode: 'blitz', settings: { blitzSongs: 5, blitzSeconds: 20, nameTarget: 'title' } });
+    expect(q(hostRoot, '[data-facts]')!.textContent).toBe('· Song title · 5 songs · 20 s per song');
 
     const phones: HTMLElement[] = [];
     for (const name of ['Ana', 'Ben', 'Cy']) {

@@ -1,7 +1,7 @@
 import { cleanRoomCode } from '../logic';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'host';
-export type Route = { page: 'home' } | { page: 'host' } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab };
+export type Route = { page: 'home' } | { page: 'host'; again?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab };
 
 function safeDecode(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
@@ -10,7 +10,8 @@ function safeDecode(s: string): string {
 /**
  * Hash routing, because the site is static files on GitHub Pages (no server rewrites):
  *   (empty), #/   the home page: what the game is, and a choice between hosting and joining
- *   #/host         the host page (the shared screen everyone watches): every visit starts a brand new game; nothing is remembered
+ *   #/host         the host page (the shared screen everyone watches): every visit starts a brand new game at Choose a game
+ *   #/host/again   the same, opening on the Setup page of the game last hosted in this browser (Host again on the home page)
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
  *   #/how[/closest-year|timeline|blitz|host]  How to play: the rules of each game and how to host
@@ -18,7 +19,7 @@ function safeDecode(s: string): string {
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  if (parts[0] === 'host') return { page: 'host' };
+  if (parts[0] === 'host') return parts[1] === 'again' ? { page: 'host', again: true } : { page: 'host' };
   if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'host' ? parts[1] : 'closest-year' };
   if (parts[0] === 'join') return { page: 'phone', code: parts[1] ? cleanRoomCode(safeDecode(parts[1])) : '' };
   return { page: 'home' };
@@ -41,5 +42,6 @@ export function joinAddressText(pageUrl: string): string {
 /** Hash links for moving between the pages. */
 export const HOME_HASH = '#/';
 export const HOST_HASH = '#/host';
+export const HOST_AGAIN_HASH = '#/host/again';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';

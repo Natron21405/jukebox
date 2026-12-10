@@ -42,9 +42,9 @@ async function route() {
   }
   const r = parseRoute(location.hash);
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
-  current = r.page === 'home' ? mountHome(root)
+  current = r.page === 'home' ? mountHome(root, kv)
     : r.page === 'how' ? mountHow(root, r.tab)
-    : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href })
+    : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick' })
     : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
   window.scrollTo(0, 0);
 }

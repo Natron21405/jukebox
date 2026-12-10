@@ -22,3 +22,4 @@ export * from './titleMatcher';
 export * from './suggest';
 export * from './speed';
 export * from './blitz';
+export * from './setup';

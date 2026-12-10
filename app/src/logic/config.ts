@@ -55,6 +55,8 @@ export const CONFIG = {
      * measured on arrival (network delay), otherwise it uses the arrival time.
      */
     maxReportedEarlyMs: 3000,
+    /** Guesses sent before the song (or clip) starts are refused; this much slack covers phone clocks a little ahead. */
+    earlyStartSlackMs: 300,
   },
 
   /** Clock sync: phones and host ask the server for the time this many times and keep the fastest round trip. */

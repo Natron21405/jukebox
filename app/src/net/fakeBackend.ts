@@ -267,6 +267,8 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
         const last = mine[mine.length - 1];
         if (last && clock - Date.parse(last.created_at) < g.lockoutMs) return { ok: false, reason: 'locked-out' };
       }
+      // No guessing blind: no answer before the song or clip has started (Nathan, 2026-12-10). A pass scores nothing, so it may come early.
+      if (!g.pass && (typeof live.startAt !== 'number' || clock < live.startAt - CONFIG.guessing.earlyStartSlackMs)) return { ok: false, reason: 'not-started' };
       const startAt = typeof live.startAt === 'number' ? live.startAt : null;
       let elapsed: number | null = null;
       if (!g.pass) {

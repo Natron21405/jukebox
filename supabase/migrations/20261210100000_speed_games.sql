@@ -119,6 +119,13 @@ begin
     end if;
   end if;
 
+  -- No guessing blind: no answer before the song or clip has started (300 ms = CONFIG.guessing.earlyStartSlackMs).
+  -- A pass scores nothing, so it may come early.
+  if not coalesce(p_pass, false) and (nullif(v_round.live ->> 'startAt', '') is null
+     or v_now < nullif(v_round.live ->> 'startAt', '')::numeric::bigint - 300) then
+    return jsonb_build_object('ok', false, 'reason', 'not-started');
+  end if;
+
   if not coalesce(p_pass, false) then
     v_start := nullif(v_round.live ->> 'startAt', '')::numeric::bigint;
     if v_start is null then

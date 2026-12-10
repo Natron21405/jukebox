@@ -149,6 +149,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     else if (res.reason === 'round-closed' || res.reason === 'no-round') sendError = 'Too late: the song is over.';
     else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
     else if (res.reason === 'paused') sendError = 'Paused: send it again when the song carries on.';
+    else if (res.reason === 'not-started') sendError = 'Wait for the song to start, then send it.';
     draw();
     paintPlay();
   }

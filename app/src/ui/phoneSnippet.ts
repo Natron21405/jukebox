@@ -172,6 +172,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     else if (res.reason === 'wrong-stage') sendError = 'Too late for that clip. Try this one.';
     else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
     else if (res.reason === 'paused') sendError = 'Paused: send it again when the song carries on.';
+    else if (res.reason === 'not-started') sendError = 'Wait for the song to start, then send it.';
     draw();
     paintPlay();
   }

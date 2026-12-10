@@ -1,6 +1,7 @@
 import type { GameMode } from '../../logic';
 import { closestYearScreens } from './closestYear';
 import type { TurnGameScreens } from './kit';
+import { timelineScreens } from './timeline';
 
 /**
  * The phone half of turn-based play per game (logic/match/games.ts holds the rules half). The start page offers a game
@@ -8,4 +9,5 @@ import type { TurnGameScreens } from './kit';
  */
 export const TURN_SCREENS: Partial<Record<GameMode, TurnGameScreens>> = {
   closest_year: closestYearScreens,
+  timeline: timelineScreens,
 };

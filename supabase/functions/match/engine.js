@@ -425,9 +425,79 @@ var closestYearTurns = {
   publicInfo: (d) => ({ off: offOf(d) })
 };
 
+// app/src/logic/rng.ts
+function randomIndex(rng, length) {
+  return Math.min(length - 1, Math.floor(rng() * length));
+}
+
+// app/src/logic/timeline.ts
+function pairKey(a, b) {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+function drawStartingCards(rng, usedPairs = /* @__PURE__ */ new Set()) {
+  const { startYearMin: lo, startYearMax: hi } = CONFIG.timeline;
+  const all = [];
+  for (let a2 = lo; a2 <= hi; a2++) for (let b2 = a2 + 1; b2 <= hi; b2++) all.push([a2, b2]);
+  const free = all.filter(([a2, b2]) => !usedPairs.has(pairKey(a2, b2)));
+  const pool = free.length > 0 ? free : all;
+  const [a, b] = pool[randomIndex(rng, pool.length)];
+  return [
+    { year: a, starter: true },
+    { year: b, starter: true }
+  ];
+}
+function isPlacementCorrect(timeline, slot, year) {
+  if (slot == null || !Number.isInteger(slot) || slot < 0 || slot > timeline.length) return false;
+  const prev = slot > 0 ? timeline[slot - 1] : null;
+  const next = slot < timeline.length ? timeline[slot] : null;
+  if (prev && year < prev.year) return false;
+  if (next && year > next.year) return false;
+  return true;
+}
+function applyPlacement(timeline, slot, song) {
+  if (!isPlacementCorrect(timeline, slot, song.year)) return { correct: false, timeline: [...timeline] };
+  const next = [...timeline];
+  next.splice(slot, 0, { year: song.year, songId: song.id });
+  return { correct: true, timeline: next };
+}
+
+// app/src/logic/match/timeline.ts
+var isCard = (c) => isObj(c) && typeof c.year === "number" && Number.isFinite(c.year);
+var cardsIn = (v) => Array.isArray(v) ? v.filter(isCard).map((c) => ({ ...c })) : [];
+var timelineOf = (d) => isObj(d) ? cardsIn(d.timeline) : [];
+var noAnswer = (timeline) => ({
+  r: { slot: null, correct: false, before: null, after: null, cards: timeline.length },
+  points: 0,
+  final: true
+});
+var timelineTurns = {
+  game: "timeline",
+  limitMs: (s) => s.roundSeconds * 1e3,
+  initShared: (rng) => drawStartingCards(rng),
+  initPlayer: (shared) => ({ timeline: cardsIn(shared) }),
+  answer({ input, song, data }) {
+    const timeline = timelineOf(data);
+    const slot = isObj(input) ? input.slot : null;
+    if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot > timeline.length) return noAnswer(timeline);
+    const placed = applyPlacement(timeline, slot, { id: song.id, year: song.year });
+    const r = {
+      slot,
+      correct: placed.correct,
+      before: slot > 0 ? timeline[slot - 1].year : null,
+      after: slot < timeline.length ? timeline[slot].year : null,
+      cards: placed.timeline.length
+    };
+    return { r, points: placed.correct ? 1 : 0, final: true, data: { timeline: placed.timeline } };
+  },
+  timeout: ({ data }) => noAnswer(timelineOf(data)),
+  tiebreak: () => 0,
+  publicInfo: (d) => ({ cards: timelineOf(d).length })
+};
+
 // app/src/logic/match/games.ts
 var TURN_RULES = {
-  closest_year: closestYearTurns
+  closest_year: closestYearTurns,
+  timeline: timelineTurns
 };
 function turnRules(game) {
   const r = TURN_RULES[game];
@@ -442,11 +512,6 @@ var decadeOf = (year) => Math.floor(year / 10) * 10;
 
 // app/src/logic/names.ts
 var nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
-
-// app/src/logic/rng.ts
-function randomIndex(rng, length) {
-  return Math.min(length - 1, Math.floor(rng() * length));
-}
 
 // app/src/logic/songMix.ts
 var GENRES = [

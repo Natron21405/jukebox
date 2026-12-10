@@ -3,4 +3,5 @@ export * from './rules';
 export * from './games';
 export * from './engine';
 export * from './closestYear';
+export * from './timeline';
 export * from './share';

@@ -1,6 +1,7 @@
 import type { GameMode } from '../lobby';
 import { closestYearTurns } from './closestYear';
 import type { TurnRules } from './rules';
+import { timelineTurns } from './timeline';
 
 /**
  * Which games can be played in turns, and their rules. A game missing here is not offered on the start page.
@@ -8,6 +9,7 @@ import type { TurnRules } from './rules';
  */
 export const TURN_RULES: Partial<Record<GameMode, TurnRules>> = {
   closest_year: closestYearTurns,
+  timeline: timelineTurns,
 };
 
 export function turnRules(game: GameMode): TurnRules {

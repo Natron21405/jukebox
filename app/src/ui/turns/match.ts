@@ -153,13 +153,13 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       ? (v.kind === 'duel' ? 'This duel is full' : 'This game has moved on')
       : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a game`;
     const text = over ? 'Here is how it ended.' : !v.canJoin
-      ? (v.kind === 'duel' ? 'Two people are already playing it. Ask for your own link, or start a duel of your own.' : 'Set 2 has started, so nobody new can join. Start your own game instead.')
+      ? (v.kind === 'duel' ? 'Two people are already playing it. You can follow the scores here, or start a duel of your own.' : 'Set 2 has started, so nobody new can join. You can follow the scores here, or start your own game.')
       : `${matchFacts(v)}. Play your turn now, then send it back. You have ${CONFIG.turns.turnHours} hours for each set.`;
     show(phoneScreen('claim', {
       head: [topRow(brandMark(), v.kind === 'duel' ? 'DUEL' : 'GROUP')],
       body: [
         heroMessage(icon(v.kind === 'duel' ? 'bolt' : 'note', 48, 'ic-accent'), title, text),
-        v.players.length ? scoreCard(v, over ? 'Final' : 'Players') : null,
+        v.players.length ? scoreCard(v, over ? 'Final scores' : v.canJoin ? 'Players' : 'Scores') : null,
         !over && v.canJoin ? form : null,
       ],
       foot: !over && v.canJoin ? [btn] : [startOwn()],
@@ -374,7 +374,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   function scoreCard(v: MatchView, label: string) {
     const rows = standings(v).map((p) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
       h('span', { class: 'tb-name' }, p.name, v.winners.includes(p.id) ? h('span', { class: 'tb-crown' }, ' · winner') : null),
-      h('span', { class: 'tb-sub' }, p.outAt !== null ? `out at set ${p.outAt}` : progress(v, p.done)),
+      h('span', { class: 'tb-sub' }, p.outAt !== null ? `Left · missed set ${p.outAt}` : progress(v, p.done)),
       h('span', { class: 'tb-pts' }, String(p.score))));
     return card(label, null, ...rows);
   }
@@ -390,7 +390,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       const pts = songs.reduce((a, s) => a + (s.results[p.id]?.points ?? 0), 0);
       return h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
         h('span', { class: 'tb-name' }, p.name),
-        h('span', { class: 'tb-sub' }, p.outAt !== null ? 'out' : done ? `+${pts} this set` : 'not played it yet'),
+        h('span', { class: 'tb-sub' }, p.outAt !== null ? 'Left' : done ? `+${pts} this set` : 'not played it yet'),
         h('span', { class: 'tb-pts' }, String(p.score)));
     });
     return card(`Set ${set}`, 'total', ...rows);

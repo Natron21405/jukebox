@@ -211,6 +211,15 @@ export function guessBoxStatus(mine: readonly MyGuess[], now: number, wrongSeenA
   return { kind: 'ready', triesLeft: left };
 }
 
+/**
+ * When a phone saw a wrong verdict, for the wait after it: now if it is fresh, else (found after a refresh) shortly
+ * after the guess was sent, so a refresh does not restart the wait. Server-clock ms.
+ */
+export function wrongSeenAt(createdAt: string, now: number): number {
+  const sent = Date.parse(createdAt);
+  return Number.isFinite(sent) ? Math.min(now, sent + CONFIG.blitz.verdictSeenWithinMs) : now;
+}
+
 /** End-of-game numbers from the stored reveals: songs played, and per player the songs named and the fastest answer. */
 export function blitzGameStats(reveals: readonly unknown[]): { songs: number; players: Map<string, { named: number; fastestMs: number | null }> } {
   const rv = reveals.filter((r): r is BlitzReveal => (r as BlitzReveal | null)?.mode === 'blitz');

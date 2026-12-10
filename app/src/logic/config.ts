@@ -73,6 +73,11 @@ export const CONFIG = {
     /** Tries per song, and the wait after a wrong one. */
     maxTries: 2,
     lockoutMs: 3000,
+    /**
+     * A wrong answer's wait runs from when the phone first saw the verdict. A phone that loads (a refresh) and finds a
+     * verdict older than this counts the wait from the guess's time plus this much instead, so a refresh never restarts it.
+     */
+    verdictSeenWithinMs: 1000,
     /** Where in Apple's 30-second preview the clip starts. */
     clipStartSeconds: 1.5,
   },

@@ -120,6 +120,15 @@ describe('the phone answer box', () => {
     expect(guessBoxStatus([mine(1, 'wrong', 1_000), mine(2, 'wrong', 6_000)], t0 + 6_100)).toEqual({ kind: 'out' });
     expect(guessBoxStatus([mine(1, 'wrong', 1_000), mine(2, 'right', 6_000, 820)], t0 + 6_100)).toEqual({ kind: 'right', points: 820, elapsedMs: 6_000 });
   });
+  it('a verdict found after a refresh keeps the wait it had; a fresh one gets the full wait', async () => {
+    const { wrongSeenAt } = await import('.');
+    const slack = CONFIG.blitz.verdictSeenWithinMs;
+    expect(wrongSeenAt(iso(1_000), t0 + 1_300)).toBe(t0 + 1_300); // seen at once: from now
+    expect(wrongSeenAt(iso(1_000), t0 + 2_600)).toBe(t0 + 1_000 + slack); // a refresh 1.6 s later: not from scratch
+    expect(guessBoxStatus([mine(1, 'wrong', 1_000)], t0 + 2_600, wrongSeenAt(iso(1_000), t0 + 2_600)))
+      .toMatchObject({ kind: 'locked', until: t0 + 1_000 + slack + CONFIG.blitz.lockoutMs });
+    expect(wrongSeenAt('not a time', t0 + 5)).toBe(t0 + 5);
+  });
 });
 
 describe('Blitz game stats', () => {

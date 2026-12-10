@@ -183,4 +183,52 @@ describe('Blitz over the fake net', () => {
     expect((await r.fake.getGuesses(next.roundId)).find((g) => g.id === a.guess.id)?.points).toBe(blitzPoints(5_000, 20));
     expect(await r.game.restamp(next.roundId, live.startAt + 5_000)).toBe(false); // answered already: no re-stamp
   });
+
+  it('Count it / Reject after the last song re-scores and changes the winner (and the tiebreak time)', async () => {
+    const r = await rig({ blitzSongs: 5 });
+    await r.game.begin();
+    await r.host.updateRoom({ settings: { roundsPlayed: 4 } });
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('no round');
+    const song = await songOf(r);
+    const [ana, bo, cy] = r.phones;
+    r.tick(CONFIG.blitz.countdownMs + 2_000);
+    const a = await guess(ana, next.roundId, song.title, 2_000);
+    r.tick(3_000);
+    await guess(bo, next.roundId, song.title, 5_000);
+    await guess(cy, next.roundId, 'Not Even Close', 5_000);
+    await r.game.check();
+    r.tick(CONFIG.blitz.lockoutMs + 100);
+    await guess(cy, next.roundId, 'Still Not', 9_000);
+    const rv = await r.game.check();
+    expect(rv?.outcome).toEqual({ status: 'winner', winnerId: ana.seat.playerId, decidedBy: 'score' });
+    if (!a.ok) throw new Error('no guess');
+    // Reject Ana's answer: Bo wins, Ana's points and time come off.
+    const rejected = await r.game.setGuessOverride(a.guess.id, false);
+    expect(rejected?.outcome).toEqual({ status: 'winner', winnerId: bo.seat.playerId, decidedBy: 'score' });
+    let s = await r.host.state();
+    expect(winnerOf(s.room.settings)?.winnerId).toBe(bo.seat.playerId);
+    expect(s.room.status).toBe('over');
+    expect(s.players.find((p) => p.id === ana.seat.playerId)).toMatchObject({ score: 0, artist_hits: 0 });
+    // Undo: back to the checker, Ana wins again.
+    await r.game.setGuessOverride(a.guess.id, null);
+    s = await r.host.state();
+    expect(winnerOf(s.room.settings)?.winnerId).toBe(ana.seat.playerId);
+    expect(s.players.find((p) => p.id === ana.seat.playerId)).toMatchObject({ score: blitzPoints(2_000, 20), artist_hits: 2_000 });
+  });
+
+  it('never repeats a song across two games in the same room', async () => {
+    const r = await rig({ blitzSongs: 8 });
+    const ids: string[] = [];
+    for (let g = 0; g < 2; g++) {
+      await r.game.playAgain();
+      for (let n = 0; n < 8; n++) {
+        const next = await r.game.nextRound();
+        if (next.status !== 'started') throw new Error(`no round: ${next.status}`);
+        ids.push(next.songId);
+        await r.game.skipRound();
+      }
+    }
+    expect(new Set(ids).size).toBe(16);
+  });
 });

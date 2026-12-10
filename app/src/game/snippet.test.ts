@@ -240,4 +240,61 @@ describe('Snippet over the fake net', () => {
     await fresh.check();
     expect((await liveOf(r)).stage).toBe(1);
   });
+
+  it('Count it / Reject after the last song can settle a tie for 1st (no sudden death then)', async () => {
+    const r = await rig({ snippetSongs: 5 });
+    await r.game.begin();
+    await r.host.updateRoom({ settings: { roundsPlayed: 4 } });
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('no round');
+    const song = await songOf(r);
+    const [ana, bo, cy] = r.phones;
+    r.tick(CONFIG.snippet.countdownMs + 1500);
+    const a = await guess(ana, next.roundId, song.title, 0);
+    await guess(bo, next.roundId, song.title, 0);
+    await pass(cy, next.roundId, 0);
+    await r.game.check(); // clip 2 for Cy
+    r.tick(CONFIG.snippet.nextClipMs + 500);
+    await pass(cy, next.roundId, 1);
+    await r.game.check();
+    r.tick(CONFIG.snippet.nextClipMs + 500);
+    await pass(cy, next.roundId, 2);
+    await r.game.check();
+    r.tick(CONFIG.snippet.nextClipMs + 500);
+    await pass(cy, next.roundId, 3);
+    const rv = await r.game.check();
+    expect(rv?.outcome).toMatchObject({ status: 'suddenDeath' });
+    expect(suddenDeathContenders((await r.host.state()).room.settings).sort()).toEqual([ana.seat.playerId, bo.seat.playerId].sort());
+    if (!a.ok) throw new Error('no guess');
+    // Reject Ana's answer: Bo is alone in 1st, the game is over without sudden death.
+    const fixed = await r.game.setGuessOverride(a.guess.id, false);
+    expect(fixed?.outcome).toEqual({ status: 'winner', winnerId: bo.seat.playerId, decidedBy: 'score' });
+    const s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    expect(suddenDeathContenders(s.room.settings)).toEqual([]);
+    // Undo: tied again, sudden death is back on.
+    await r.game.setGuessOverride(a.guess.id, null);
+    const s2 = await r.host.state();
+    expect(s2.room.status).toBe('playing');
+    expect(suddenDeathContenders(s2.room.settings)).toHaveLength(2);
+  });
+
+  it('never repeats a song across two games, sudden-death songs included', async () => {
+    const r = await rig({ snippetSongs: 6 });
+    const ids: string[] = [];
+    for (let g = 0; g < 2; g++) {
+      await r.game.playAgain();
+      for (let n = 0; n < 6; n++) {
+        const next = await r.game.nextRound();
+        if (next.status !== 'started') throw new Error(`no round: ${next.status}`);
+        ids.push(next.songId);
+        await r.game.skipRound();
+      }
+    }
+    await r.host.updateRoom({ settings: { roundsPlayed: 6, suddenDeath: [r.phones[0].seat.playerId, r.phones[1].seat.playerId] } });
+    const sd = await r.game.nextRound();
+    if (sd.status !== 'started' || sd.kind !== 'sudden_death') throw new Error('no sudden-death round');
+    ids.push(sd.songId);
+    expect(new Set(ids).size).toBe(13);
+  });
 });

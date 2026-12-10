@@ -1,6 +1,6 @@
 import {
   CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, clipName, finalStandings, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings,
-  ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, liveSeg, snippetClock, snippetLive, tiebreakRows,
+  ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, wrongSeenAt, liveSeg, snippetClock, snippetLive, tiebreakRows,
   type GuessBoxStatus, type NameTarget, type SnippetBoxStatus, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type Suggester,
 } from '../logic';
 import { finalShownOn, suddenDeathContenders, winnerOf, type AnyReveal } from '../game';
@@ -46,6 +46,8 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   let sendError = '';
   let errorStage = -1;
   let audioKey = '';
+  /** Sudden death with the sound on the phones: when this phone's own audio really started (local ms), as in Blitz. */
+  let audioStarted: { key: string; at: number } | null = null;
   let finalSeen = '';
   let finalWaitFor = '';
   let finalWaitOver = false;
@@ -94,7 +96,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     ensureSuggester();
     const r = currentRound();
     if (r) {
-      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, serverNow());
+      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, wrongSeenAt(g.created_at, serverNow()));
       sent = sent.filter((g) => g.round_id === r.id);
     }
     syncAudio();
@@ -105,7 +107,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     drawn = ''; sent = []; clearTicker(); box?.destroy(); box = null;
     // The phone's sound is shared by every game's screens: stop only a clip this game started (another game may be playing).
     if (audioKey) deps.sound?.stopSegment();
-    audioKey = '';
+    audioKey = ''; audioStarted = null;
   }
 
   /** Sound on the phones: play this clip (or the sudden-death song) from 1.5 s at its start, for its length. */
@@ -128,7 +130,19 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     if (plan.key === audioKey) return;
     audioKey = plan.key;
     const offset = clock ? clock.offset() : 0;
-    deps.sound?.segment({ url: r!.clip_url!, offsetSeconds: plan.offset, startAt: plan.startAt - offset, lengthMs: plan.endAt - plan.startAt });
+    const key = plan.key;
+    deps.sound?.segment({ url: r!.clip_url!, offsetSeconds: plan.offset, startAt: plan.startAt - offset, lengthMs: plan.endAt - plan.startAt },
+      (at) => { audioStarted = { key, at }; });
+  }
+
+  /**
+   * Sudden death: this phone's answer time. With the sound on the phones, from when its own audio started (like Blitz:
+   * a phone whose clip buffered late is not punished for it); otherwise from the song's start on the server clock.
+   */
+  function suddenElapsedMs(r: RoundRow): number {
+    const live = blitzLive(r.live);
+    if (live && audioStarted && audioStarted.key === `${r.id}|sd|${live.startAt}|${liveSeg(live)}`) return Math.max(0, Math.round(Date.now() - audioStarted.at));
+    return live ? Math.max(0, Math.round(serverNow() - live.startAt)) : 0;
   }
 
   // ------------------------------------------------------------------ sending
@@ -143,7 +157,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     let res;
     try {
       res = await phone.guess(r.id, sd
-        ? { text, elapsedMs: live ? Math.max(0, Math.round(serverNow() - live.startAt)) : 0, stage: 0, maxTries: CONFIG.blitz.maxTries, lockoutMs: CONFIG.blitz.lockoutMs, perStage: false }
+        ? { text, elapsedMs: suddenElapsedMs(r), stage: 0, maxTries: CONFIG.blitz.maxTries, lockoutMs: CONFIG.blitz.lockoutMs, perStage: false }
         : {
           text: pass ? '' : text, pass, elapsedMs: pass || !live ? null : Math.max(0, Math.round(serverNow() - live.startAt)), stage,
           maxTries: CONFIG.snippet.clipSeconds.length, lockoutMs: 0, perStage: true,
@@ -189,7 +203,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       label: NAME_TARGET_LABELS[target()], placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
-      submitLabel: lockLabel, extra,
+      submitLabel: lockLabel, extra, keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     timerFill = h('span', {});

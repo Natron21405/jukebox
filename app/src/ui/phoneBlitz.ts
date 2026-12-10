@@ -1,6 +1,6 @@
 import {
   CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
-  placeChange, rankOf, finalStandings, speedPaused, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
+  placeChange, rankOf, finalStandings, speedPaused, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
 } from '../logic';
 import { finalShownOn, winnerOf } from '../game';
 import { startServerClock, type GuessRow, type PublicRoomState, type RoundRow, type ServerClock } from '../net';
@@ -90,7 +90,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     ensureSuggester();
     const r = currentRound();
     if (r) {
-      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, serverNow());
+      for (const g of myGuesses(r)) if (g.verdict === 'wrong' && !wrongSeen.has(g.id)) wrongSeen.set(g.id, wrongSeenAt(g.created_at, serverNow()));
       sent = sent.filter((g) => g.round_id === r.id);
     }
     syncAudio();
@@ -175,6 +175,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       label, placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
+      keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     const timerBox = h('div', { class: 'timer-box', role: 'timer' }, timerNum, h('span', { class: 'u' }, 'sec'));

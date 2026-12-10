@@ -191,11 +191,14 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(made).toBe(0);
     expect(app.hosting()).toBe(false);
     expect(q(root, 'a[data-action=home]')!.getAttribute('href')).toBe('#/');
-    // Choose a game: four cards in the registry's order, Closest Year chosen.
+    // Choose a game: four cards in the registry's order, none chosen yet (Nathan: the host must pick one).
     expect(q(root, '[data-view=pick]')).not.toBeNull();
     expect([...root.querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'))).toEqual(['closest_year', 'timeline', 'blitz', 'snippet']);
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelectorAll('.game-card[aria-checked=true]').length).toBe(0);
+    expect(q<HTMLButtonElement>(root, '[data-action=use-game]')!.disabled).toBe(true);
     expect(q(root, '[data-action=pick-back]')).toBeNull(); // nothing to go back to
+    q(root, '[data-mode=closest_year]')!.click();
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
     q(root, '[data-action=use-game]')!.click();
     // Defaults: Closest Year, 40 s, 15 rounds, every decade, sound on the host screen.
     // The Setup page: the game's header, sound and length; everything else is summed up on the More options card.
@@ -331,7 +334,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const root = newRoot();
     track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true'); // the default, shown first
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('false'); // nothing preselected; shown first
     expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');
     q(root, '[data-mode=timeline]')!.click();
     q(root, '[data-action=use-game]')!.click();

@@ -22,8 +22,8 @@ export interface SetupState {
   /** Editing the open room's settings (from the lobby): the pages say so and the last button saves. */
   editing: boolean;
   page: SetupPage;
-  /** The highlighted card on Choose a game (becomes the game on Next). */
-  picked: GameMode;
+  /** The highlighted card on Choose a game (becomes the game on Next). Null on a fresh visit: nothing is preselected. */
+  picked: GameMode | null;
   /** Choose a game was opened from the Setup page (Change game), so it offers Back. */
   pickBack: boolean;
   /** The songs carry genre and popularity data (the choices show only then). */
@@ -67,7 +67,7 @@ function crumbTop(parts: string[], tools: Child): HTMLElement {
 
 export function setupView(st: SetupState, act: SetupActions): HTMLElement {
   const d = st.draft;
-  const m = modeInfo(st.page === 'pick' ? st.picked : d.mode);
+  const m = modeInfo(st.page === 'pick' ? st.picked ?? d.mode : d.mode);
   const root = st.editing ? 'CHANGE SETTINGS' : 'HOST A GAME';
   const homeLink = h('a', { class: 'hbtn quiet', href: HOME_HASH, 'data-action': 'home' }, icon('home', 24), 'Home');
   const guideBtn = h('button', { class: 'hbtn quiet', 'data-action': 'host-guide', onclick: () => act.guide(true) }, icon('help', 24), 'Hosting instructions');
@@ -81,8 +81,9 @@ export function setupView(st: SetupState, act: SetupActions): HTMLElement {
   if (st.page === 'pick') {
     top = crumbTop([root, 'CHOOSE A GAME'], tools);
     body = pickBody(st, act);
-    note = st.editing ? 'Players stay in the room while you change games.' : 'You can change this later from the lobby.';
-    const go = h('button', { class: 'hbtn primary', 'data-action': 'use-game', 'aria-keyshortcuts': 'Space', onclick: act.usePicked },
+    note = st.editing ? 'Players stay in the room while you change games.'
+      : st.picked ? 'You can change this later from the lobby.' : 'Pick a game to carry on.';
+    const go = h('button', { class: 'hbtn primary', 'data-action': 'use-game', 'aria-keyshortcuts': 'Space', onclick: act.usePicked, disabled: !st.picked },
       ...(st.editing ? [icon('tick', 30), 'Use this game'] : ['Next', icon('chevronRight', 30)]));
     buttons = st.pickBack || st.editing
       ? [h('button', { class: 'hbtn raised', 'data-action': 'pick-back', onclick: act.backFromPick }, icon('chevronLeft', 30), 'Back'), go]
@@ -101,7 +102,7 @@ export function setupView(st: SetupState, act: SetupActions): HTMLElement {
   const main = buttons[buttons.length - 1];
   bindSpace(() => (st.hostGuide ? null : main));
 
-  return hostStage({ class: `setup setup-${st.page}${st.page === 'more' ? ' more-view' : ''}`, 'data-page': 'host', 'data-stage': 'setup', 'data-view': st.page, 'data-game': st.page === 'pick' ? st.picked : d.mode },
+  return hostStage({ class: `setup setup-${st.page}${st.page === 'more' ? ' more-view' : ''}`, 'data-page': 'host', 'data-stage': 'setup', 'data-view': st.page, 'data-game': st.page === 'pick' ? st.picked ?? '' : d.mode },
     top,
     body,
     h('div', { class: 'stage-foot' },
@@ -115,11 +116,11 @@ function pickBody(st: SetupState, act: SetupActions): HTMLElement {
   return h('div', { class: 'pick-body' },
     h('h2', { class: 'pick-title' }, 'Which game?'),
     h('div', { class: 'games', role: 'radiogroup', 'aria-label': 'Game' },
-      ...MODES.map((g) => {
+      ...MODES.map((g, i) => {
         const on = g.id === st.picked;
         return h('button', {
           class: `game-card${on ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(on), 'data-mode': g.id,
-          tabindex: on ? '0' : '-1', onclick: () => act.pick(g.id),
+          tabindex: on || (!st.picked && i === 0) ? '0' : '-1', onclick: () => act.pick(g.id),
         },
           gameIcon(g, 48),
           h('span', { class: 'game-name' }, g.name),
@@ -130,8 +131,9 @@ function pickBody(st: SetupState, act: SetupActions): HTMLElement {
 }
 
 /** Arrow keys on Choose a game: move the highlight around the 2 x 2 grid. Returns the new mode, or null. */
-export function pickByArrow(current: GameMode, key: string): GameMode | null {
+export function pickByArrow(current: GameMode | null, key: string): GameMode | null {
   const cols = 2;
+  if (current === null) return key.startsWith('Arrow') ? MODES[0].id : null;
   const i = MODES.findIndex((g) => g.id === current);
   const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols };
   if (!(key in step)) return null;

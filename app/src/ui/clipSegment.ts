@@ -42,8 +42,12 @@ export function playSegmentOn(a: HTMLAudioElement, req: SegmentRequest, now: () 
   let onPlaying: (() => void) | null = null;
   const cleanup = () => { clearTimeout(startTimer); clearTimeout(stopTimer); if (onPlaying) a.removeEventListener('playing', onPlaying); onPlaying = null; };
 
+  // Asked late (a resume after Pause, a reload mid-song): the media fragment starts it further in already, which iPhones
+  // honour more reliably than a seek. go() still seeks if it got later than that while loading.
+  const lateAtLoad = Math.max(0, now() - req.startAt);
+  const fragAt = req.offsetSeconds + (lateAtLoad > 300 ? lateAtLoad / 1000 : 0);
   a.preload = 'auto';
-  a.src = segmentUrl(req.url, req.offsetSeconds);
+  a.src = segmentUrl(req.url, fragAt);
   a.load();
 
   const started = new Promise<number>((resolve, reject) => {
@@ -59,9 +63,9 @@ export function playSegmentOn(a: HTMLAudioElement, req: SegmentRequest, now: () 
     a.addEventListener('playing', onPlaying);
     const go = () => {
       if (cancelled) return;
-      const late = now() - req.startAt;
-      // Asked late: jump ahead so this device lines up with the rest (the fragment only covers the offset itself).
-      if (late > 300) { try { a.currentTime = req.offsetSeconds + late / 1000; } catch { /* not seekable yet: start at the offset */ } }
+      const at = req.offsetSeconds + (now() - req.startAt) / 1000;
+      // Later than the fragment by more than a little: jump ahead so this device lines up with the rest.
+      if (at - fragAt > 0.3) { try { a.currentTime = at; } catch { /* not seekable yet: start at the fragment */ } }
       a.play().catch((e: unknown) => { if (!cancelled) { cleanup(); reject(e); } });
     };
     startTimer = setTimeout(go, Math.max(0, req.startAt - now()));

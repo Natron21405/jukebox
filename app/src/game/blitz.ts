@@ -1,6 +1,6 @@
 import {
   CONFIG, applyBlitzOverride, audioOutput, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, buildBlitzRows, chooseNextSong, isGuessRight,
-  makeBlitzLive, nameTarget, normalizeSettings, songChoices,
+  makeBlitzLive, nameTarget, normalizeSettings, songChoices, speedPaused, pauseLive, resumeLive, liveSeg,
   type BlitzReveal, type BlitzStanding, type GameSong, type LobbySettings, type Outcome, type Rng,
 } from '../logic';
 import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
@@ -105,10 +105,36 @@ export class BlitzGame {
       const s = await this.d.session.state();
       const r = s.round;
       const live = blitzLive(r?.live);
-      if (!r || r.id !== roundId || r.status !== 'open' || !live) return false;
+      if (!r || r.id !== roundId || r.status !== 'open' || !live || speedPaused(r)) return false;
       if (Math.abs(startedAt - live.startAt) < 150) return false;
       if ((await this.d.session.guesses(roundId)).length > 0) return false;
-      await this.d.session.setLive(roundId, { ...makeBlitzLive(startedAt, (live.endsAt - live.startAt) / 1000) });
+      await this.d.session.setLive(roundId, { ...makeBlitzLive(startedAt, (live.endsAt - live.startAt) / 1000, liveSeg(live)) });
+      return true;
+    });
+  }
+
+  /**
+   * Pause (true) or resume (false) the open song. Pause stamps `pausedAt` on the live timing (every screen's clock, the
+   * points on offer and the time left stop there, and the server takes no guesses), then pauses the round row as in the
+   * other games. Resume un-pauses the row, then moves the live timing on by the length of the pause, so points and
+   * answer times carry on from where they stopped. Either half on its own (a host refresh between the two writes) still
+   * reads as paused, and the next Pause or Resume finishes it.
+   */
+  setPaused(paused: boolean): Promise<boolean> {
+    return this.serial(async () => {
+      const s = await this.d.session.state();
+      const r = s.round;
+      if (gamePhase(s) !== 'listening' || !r) return false;
+      const live = blitzLive(r.live);
+      if (paused) {
+        if (speedPaused(r) && live?.pausedAt != null) return false;
+        if (live && live.pausedAt == null) await this.d.session.setLive(r.id, { ...pauseLive(live, this.d.now()) });
+        if (r.paused_remaining_ms == null) await this.d.session.pauseRound(r.id, true);
+        return true;
+      }
+      if (!speedPaused(r)) return false;
+      if (r.paused_remaining_ms != null) await this.d.session.pauseRound(r.id, false);
+      if (live && live.pausedAt != null) await this.d.session.setLive(r.id, { ...resumeLive(live, this.d.now()) });
       return true;
     });
   }
@@ -159,6 +185,7 @@ export class BlitzGame {
     }
     const guesses = await checkNewGuesses(this.d.session, s.round.id, this.judge(s));
     onState?.(s, guesses);
+    if (speedPaused(s.round)) return null; // nothing ends while the host has paused
     const live = blitzLive(s.round.live)!;
     const done = blitzRoundDone(this.expected(s), guesses.map((g) => ({ playerId: g.player_id, verdict: g.verdict })), CONFIG.blitz.maxTries);
     if (!done && this.d.now() < live.endsAt + CONFIG.host.closeGraceMs) return null;

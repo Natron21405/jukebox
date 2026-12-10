@@ -153,4 +153,34 @@ describe('Blitz over the fake net', () => {
     expect(live?.startAt).toBe(r.now() + CONFIG.blitz.countdownMs);
     expect(round.id).toBe((await r.host.state()).round!.id);
   });
+  it('Pause freezes the song: no guesses, no time out; Resume carries on and answer times leave the pause out', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const next = await r.game.nextRound();
+    if (next.status !== 'started') throw new Error('no round');
+    const song = await songOf(r);
+    r.tick(CONFIG.blitz.countdownMs + 4_000); // 4 s into the song
+    expect(await r.game.setPaused(true)).toBe(true);
+    expect(await r.game.setPaused(true)).toBe(false); // already paused
+    let s = await r.host.state();
+    expect(s.round!.paused_remaining_ms).not.toBeNull();
+    expect(blitzLive(s.round!.live)!.pausedAt).toBe(r.now());
+    const refused = await guess(r.phones[0], next.roundId, song.title, 4_000);
+    expect(!refused.ok && refused.reason).toBe('paused');
+    r.tick(5 * 60_000); // a long pause: the song must not time out
+    expect(await r.game.check()).toBeNull();
+    expect(gamePhase(await r.host.state())).toBe('listening');
+    expect(await r.game.setPaused(false)).toBe(true);
+    s = await r.host.state();
+    const live = blitzLive(s.round!.live)!;
+    expect(live.pausedAt).toBeUndefined();
+    expect(r.now() - live.startAt).toBe(4_000); // carries on from 4 s
+    r.tick(1_000);
+    const a = await guess(r.phones[0], next.roundId, song.title, 5_000);
+    if (!a.ok) throw new Error(a.reason);
+    expect(a.guess.elapsed_ms).toBe(5_000);
+    await r.game.check();
+    expect((await r.fake.getGuesses(next.roundId)).find((g) => g.id === a.guess.id)?.points).toBe(blitzPoints(5_000, 20));
+    expect(await r.game.restamp(next.roundId, live.startAt + 5_000)).toBe(false); // answered already: no re-stamp
+  });
 });

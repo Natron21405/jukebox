@@ -93,6 +93,13 @@ export const CONFIG = {
     nextClipMs: 1500,
     /** After a window's time is up, wait this long for answers already on their way before the next clip starts. */
     stageGraceMs: 600,
+    /**
+     * Sudden death (a tie for 1st): one song on the Blitz rules. It runs this long: the whole preview plays (from
+     * suddenDeathClipStartSeconds to its end, about 28 s), then the rest is time to answer. Points slide from
+     * CONFIG.blitz.maxPoints to minPoints over it (shown, never added to the totals). It ends early once the places are settled.
+     */
+    suddenDeathSeconds: 40,
+    suddenDeathClipStartSeconds: 1.5,
   },
 
   /** Year picker on the phone (Closest Year). */

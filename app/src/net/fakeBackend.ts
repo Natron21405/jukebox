@@ -255,6 +255,8 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       if (mine.some((x) => x.verdict === 'right')) return { ok: false, reason: 'already-right' };
       if (mine.some((x) => x.verdict === null)) return { ok: false, reason: 'pending' };
       const live = r.row.live ?? {};
+      // The host has paused the song (round row or live timing): no guesses until it resumes.
+      if (r.row.paused_remaining_ms != null || typeof live.pausedAt === 'number') return { ok: false, reason: 'paused' };
       const liveStage = typeof live.stage === 'number' ? live.stage : 0;
       const stage = Math.max(0, Math.floor(g.stage ?? 0));
       if (g.perStage) {

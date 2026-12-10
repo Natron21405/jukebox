@@ -95,7 +95,7 @@ export interface GuessInput {
 }
 
 export type GuessFailReason =
-  | 'no-seat' | 'no-round' | 'round-closed' | 'already-right' | 'pending' | 'no-tries' | 'locked-out' | 'wrong-stage' | 'stage-done';
+  | 'no-seat' | 'no-round' | 'round-closed' | 'already-right' | 'pending' | 'no-tries' | 'locked-out' | 'wrong-stage' | 'stage-done' | 'paused';
 export type GuessRaw = { ok: true; guess: GuessRow } | { ok: false; reason: GuessFailReason };
 
 export interface LockRow {

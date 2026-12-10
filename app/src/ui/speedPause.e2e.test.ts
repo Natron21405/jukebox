@@ -5,6 +5,7 @@ import { createFakeBackend, memoryKV, type FakeBackend } from '../net';
 import { mountHost } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone } from './phone';
+import type { PhoneClipPlayer } from './phoneAudio';
 import { hostFromSetup } from './testHost';
 import { loadSuggesters, resetSuggesters } from './names';
 
@@ -48,7 +49,18 @@ describe('Pause and End game in Blitz and Snippet (host + 2 phones, fake network
     resetSuggesters();
   });
 
-  async function setup(mode: 'blitz' | 'snippet') {
+  /** A phone clip player that logs each segment (offset, how late it was asked for) and each stop. */
+  function phonePlayer() {
+    const log: string[] = [];
+    const p: PhoneClipPlayer = {
+      play: async () => undefined, pause: () => { log.push('pause'); }, resume: async () => undefined, stop: () => { log.push('stop'); },
+      unlock: async () => undefined, beep: async () => undefined, onError: () => undefined,
+      playSegment: async (req) => { log.push(`seg ${req.offsetSeconds} late=${Date.now() - req.startAt}`); return Math.max(Date.now(), req.startAt); },
+    };
+    return { p, log };
+  }
+
+  async function setup(mode: 'blitz' | 'snippet', audio: 'host' | 'phones' = 'host') {
     const backend: FakeBackend = createFakeBackend(Date.now());
     let last = Date.now();
     ticker = setInterval(() => { const n = Date.now(); backend.advance(n - last); last = n; }, 20); // the database clock follows real time
@@ -60,14 +72,16 @@ describe('Pause and End game in Blitz and Snippet (host + 2 phones, fake network
       tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
       loadPool: async () => POOL, player, rng: () => 0.5, onEnded: () => { ended++; },
     }));
-    hostFromSetup(hostRoot, mode === 'blitz' ? { mode, blitzSongs: 5, blitzSeconds: 20, nameTarget: 'title' } : { mode, snippetSongs: 5, nameTarget: 'title' });
+    hostFromSetup(hostRoot, mode === 'blitz' ? { mode, blitzSongs: 5, blitzSeconds: 20, nameTarget: 'title', audio } : { mode, snippetSongs: 5, nameTarget: 'title', audio });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
     const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
     const creds = backend.hostCredsFor(code);
     const phones: HTMLElement[] = [];
+    const sounds: Array<ReturnType<typeof phonePlayer>> = [];
     for (const name of ['Ana', 'Ben']) {
       const r = root();
-      apps.push(await mountPhone(r, { backend, kv: memoryKV(), initialCode: '' }));
+      const snd = phonePlayer(); sounds.push(snd);
+      apps.push(await mountPhone(r, { backend, kv: memoryKV(), initialCode: '', audio: snd.p }));
       q<HTMLInputElement>(r, '#code')!.value = code;
       q<HTMLInputElement>(r, '#name')!.value = name;
       fire(q(r, 'form')!, 'submit');
@@ -81,7 +95,7 @@ describe('Pause and End game in Blitz and Snippet (host + 2 phones, fake network
     await until(() => q(hostRoot, '[data-stage=listening]') !== null, 'listening');
     await until(() => phones.every((p) => q(p, '[data-stage=answer]') !== null), 'answer screens');
     const live = async () => (await backend.hostGetState(creds.roomId, creds.hostToken)).round!.live;
-    return { backend, log, hostRoot, phones, ended: () => ended, live };
+    return { backend, log, hostRoot, phones, ended: () => ended, live, sounds };
   }
 
   async function pauseResumeEnd(mode: 'blitz' | 'snippet') {
@@ -134,4 +148,26 @@ describe('Pause and End game in Blitz and Snippet (host + 2 phones, fake network
   it('Snippet: the same', async () => {
     await pauseResumeEnd('snippet');
   }, 20_000);
+
+  for (const mode of ['blitz', 'snippet'] as const) {
+    it(`${mode}, Sound on phones: each phone plays the clip (the other games' screens leave it alone), stops on Pause, plays on after Resume`, async () => {
+      const { hostRoot, log, sounds } = await setup(mode, 'phones');
+      await until(() => sounds.every((s) => s.log.some((l) => l.startsWith('seg'))), 'phones start the clip');
+      await sleep(500);
+      for (const s of sounds) expect(s.log.filter((l) => l === 'stop')).toHaveLength(0); // nothing else stopped it
+      expect(log.filter((l) => l.startsWith('play'))).toHaveLength(0); // the host stays silent
+      const before = sounds.map((s) => s.log.length);
+      q(hostRoot, '[data-action=pause]')!.click();
+      await until(() => sounds.every((s, i) => s.log.slice(before[i]).includes('stop')), 'phones stop on Pause');
+      await sleep(400);
+      const paused = sounds.map((s) => s.log.length);
+      q(hostRoot, '[data-action=resume]')!.click();
+      await until(() => sounds.every((s, i) => s.log.slice(paused[i]).some((l) => l.startsWith('seg'))), 'phones play again on Resume');
+      if (mode === 'blitz') {
+        // Blitz carries on from where it stopped: the segment is asked for late by the time already played.
+        const seg = sounds[0].log.slice(paused[0]).find((l) => l.startsWith('seg'))!;
+        expect(Number(/late=(-?\d+)/.exec(seg)![1])).toBeGreaterThan(0);
+      }
+    }, 20_000);
+  }
 });

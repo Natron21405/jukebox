@@ -103,7 +103,9 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
 
   function reset() {
     drawn = ''; sent = []; clearTicker(); box?.destroy(); box = null;
-    deps.sound?.stopSegment(); audioKey = '';
+    // The phone's sound is shared by every game's screens: stop only a clip this game started (another game may be playing).
+    if (audioKey) deps.sound?.stopSegment();
+    audioKey = '';
   }
 
   /** Sound on the phones: play this clip (or the sudden-death song) from 1.5 s at its start, for its length. */

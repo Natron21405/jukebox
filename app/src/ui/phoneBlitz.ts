@@ -99,7 +99,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
 
   function reset() {
     drawn = ''; sent = []; clearTicker(); box?.destroy(); box = null;
-    deps.sound?.stopSegment(); audioKey = ''; audioStarted = null;
+    // The phone's sound is shared by every game's screens: stop only a clip this game started (another game may be playing).
+    if (audioKey) deps.sound?.stopSegment();
+    audioKey = ''; audioStarted = null;
   }
 
   /** Sound on the phones: play this song's clip from 1.5 s at the song's start; stop when the song is over. */

@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIG } from '../../logic/config';
+import type { MatchView } from '../../logic/match';
+import { fakeMatchServer, type MatchApi } from './client';
+import { fakeTurnSongs } from './testSongs';
+
+const HOUR = 3_600_000;
+const ok = <T extends { ok: boolean }>(r: T) => { if (!r.ok) throw new Error(`failed: ${(r as unknown as { reason: string }).reason}`); return r as Extract<T, { ok: true }>; };
+
+async function playSet(api: MatchApi, code: string, token: string, n: number, year = 1990, artist = '') {
+  let last: MatchView | null = null;
+  for (let i = 0; i < n; i++) {
+    const s = ok(await api.start(code, token));
+    const a = ok(await api.answer(code, token, s.song.index, { year, artist }, 5000));
+    expect(a.final).toBe(true);
+    last = a.view;
+  }
+  return last!;
+}
+
+describe('turn-based server: Duel', () => {
+  it('runs a 3 x 5 duel back and forth and picks a winner', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
+    expect(c.code).toHaveLength(CONFIG.turns.codeLength);
+    expect(c.view.total).toBe(15);
+    expect(c.view.me?.canPlay).toBe(true);
+    // Nathan plays set 1, then has to wait.
+    let v = await playSet(f.api, c.code, c.token, 5);
+    expect(v.me?.next).toBe(5);
+    expect(v.me?.canPlay).toBe(false);
+    expect((await f.api.start(c.code, c.token)).ok).toBe(false);
+    // Someone with only the link sees no songs.
+    const peek = ok(await f.api.view(c.code, null));
+    expect(peek.view.me).toBeNull();
+    expect(peek.view.songs).toEqual([]);
+    expect(peek.view.canJoin).toBe(true);
+    // Sam joins (a taken name is refused), plays set 1 and goes on into set 2.
+    expect((await f.api.join({ code: c.code, name: ' nathan ', tokens: [] })).ok).toBe(false);
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    expect(s.kind).toBe('new');
+    f.advance(HOUR);
+    v = await playSet(f.api, c.code, s.token, 5, 1960 + 5, 'The Fake Band 0');
+    expect(v.openSet).toBe(2);
+    expect(v.me?.canPlay).toBe(true);
+    // Sam sees Nathan's answers for set 1 songs, Nathan's results are in each played song.
+    expect(Object.keys(v.songs[0].results).sort()).toEqual(['p1', 'p2']);
+    v = await playSet(f.api, c.code, s.token, 5);
+    expect(v.me?.canPlay).toBe(false);
+    // A third person is turned away.
+    expect(await f.api.join({ code: c.code, name: 'Leo', tokens: [] })).toEqual({ ok: false, reason: 'full' });
+    // Nathan: before he plays set 2 he cannot see Sam's set 2 answers.
+    const nv = ok(await f.api.view(c.code, c.token)).view;
+    expect(nv.songs.length).toBe(5);
+    await playSet(f.api, c.code, c.token, 10);
+    v = await playSet(f.api, c.code, s.token, 5);
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('done');
+    expect(v.winners.length).toBeGreaterThan(0);
+    expect(v.songs.length).toBe(15);
+  });
+
+  it('closes a duel after 24 hours as a win for whoever played', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 2, perSet: 3 }, name: 'Nathan' }));
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3, 1800); // no usable year: 0 points
+    await playSet(f.api, c.code, s.token, 3, 1960);
+    await playSet(f.api, c.code, s.token, 3, 1960); // Sam is through set 2, Nathan never plays it
+    f.advance(CONFIG.turns.turnHours * HOUR + 1);
+    const v = ok(await f.api.view(c.code, c.token)).view;
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('expired');
+    expect(v.winners).toEqual(['p2']);
+  });
+
+  it('ends with no winner when nobody takes the second seat', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
+    await playSet(f.api, c.code, c.token, 5);
+    f.advance(25 * HOUR);
+    const v = ok(await f.api.view(c.code, c.token)).view;
+    expect(v.end).toBe('nobody');
+    expect(v.winners).toEqual([]);
+  });
+
+  it('resumes a started song on the same clock and closes it as no answer once far too late', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
+    const a = ok(await f.api.start(c.code, c.token));
+    f.advance(10_000);
+    const b = ok(await f.api.start(c.code, c.token));
+    expect(b.song.index).toBe(a.song.index);
+    expect(b.song.elapsedMs).toBe(10_000);
+    f.advance(a.song.limitMs + CONFIG.turns.lateGraceMs);
+    const r = ok(await f.api.answer(c.code, c.token, 0, { year: 1960, artist: 'The Fake Band 0' }, 1000));
+    expect(r.final).toBe(true);
+    expect(r.points).toBe(0);
+    // Answering the same song twice is refused.
+    expect((await f.api.answer(c.code, c.token, 0, { year: 1960 }, 1000)).ok).toBe(false);
+  });
+
+  it('rematch keeps both seats and a running series score', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 1, perSet: 3 }, name: 'Nathan' }));
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3, 1800);
+    const v = await playSet(f.api, c.code, s.token, 3, 2000);
+    expect(v.status).toBe('over');
+    expect(v.series).toBeNull();
+    const r1 = ok(await f.api.rematch(c.code, c.token));
+    const r2 = ok(await f.api.rematch(c.code, s.token));
+    expect(r2.code).toBe(r1.code);
+    const used = new Set(f.peek(c.code)!.songs.map((x) => x.id));
+    expect(f.peek(r1.code)!.songs.some((x) => used.has(x.id))).toBe(false);
+    // Sam's phone finds its seat in the rematch with the tokens it already holds.
+    const back = ok(await f.api.join({ code: r1.code, name: 'whatever', tokens: [s.token] }));
+    expect(back.kind).toBe('resumed');
+    expect(back.view.me?.name).toBe('Sam');
+    expect(back.view.series?.played).toBe(1);
+    const sam = back.view.series!.rows.find((x) => x.name === 'Sam')!;
+    expect(sam.wins + back.view.series!.rows.find((x) => x.name === 'Nathan')!.wins).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('turn-based server: Group', () => {
+  it('opens the next set at the deadline, removes who did not play, and ends when fewer than 2 are left', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { sets: 3, perSet: 3 }, name: 'Priya' }));
+    const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    const leo = ok(await f.api.join({ code: c.code, name: 'Leo', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3);
+    await playSet(f.api, c.code, sam.token, 3);
+    // Leo has not played: set 2 is not open yet.
+    expect(ok(await f.api.view(c.code, c.token)).view.openSet).toBe(1);
+    f.advance(24 * HOUR + 1);
+    let v = ok(await f.api.view(c.code, c.token)).view;
+    expect(v.openSet).toBe(2);
+    expect(v.players.find((p) => p.name === 'Leo')!.outAt).toBe(1);
+    expect((await f.api.start(c.code, leo.token)).ok).toBe(false);
+    // Nobody new may join once set 2 is open.
+    expect((await f.api.join({ code: c.code, name: 'Ana', tokens: [] })).ok).toBe(false);
+    // Only Priya plays set 2: at its deadline the match ends with her as the winner.
+    await playSet(f.api, c.code, c.token, 3);
+    f.advance(24 * HOUR + 1);
+    v = ok(await f.api.view(c.code, leo.token)).view;
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('expired');
+    expect(v.winners).toEqual([v.players.find((p) => p.name === 'Priya')!.id]);
+    expect(v.me?.outAt).toBe(1);
+  });
+
+  it('lists matches briefly for Your games, and says which are gone', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: {}, name: 'Priya' }));
+    const l = ok(await f.api.list([{ code: c.code, token: c.token }, { code: 'ABCDEFGH', token: c.token }]));
+    expect(l.views).toHaveLength(1);
+    expect(l.views[0].songs).toEqual([]);
+    expect(l.gone).toEqual(['ABCDEFGH']);
+  });
+
+  it('refuses a game without turn rules and choices that leave too few songs', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs(8) });
+    expect((await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'A' })).ok).toBe(false);
+  });
+});

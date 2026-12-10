@@ -95,6 +95,33 @@ export const CONFIG = {
     stageGraceMs: 600,
   },
 
+  /**
+   * Turn-based play (Duel = 2 players, Group = 2 to maxPlayers): sets of songs played on each person's own time and
+   * passed on by message. A set opens once every player still in has finished the one before.
+   */
+  turns: {
+    sets: { min: 1, max: 5, default: 3 },
+    songsPerSet: { min: 3, max: 10, default: 5 },
+    /** Each set gives the players this long once it opens. Duel: a player who has not played by then loses the match. */
+    turnHours: 24,
+    /** Finished or closed matches (and ones nobody touched) are deleted after this many days without activity. */
+    keepDays: 14,
+    /** The match code: this many characters from the alphabet below (shown as two groups of 4: K7QF-29XB). */
+    codeLength: 8,
+    /** No 0/O, 1/I/L, 5/S, 2/Z: easy to read back. */
+    codeAlphabet: 'ABCDEFGHJKMNPQRTUVWXY346789',
+    /**
+     * The server times each song from when it hands out the clip. It accepts an answer up to this long after the
+     * song's own time is up (the clip has to load first on a slow connection). Later than that, the song is closed as
+     * no answer.
+     */
+    lateGraceMs: 20000,
+    /** Closest Year tie-break (fewer total years off): a song with no usable year counts as this far off. */
+    noAnswerYearsOff: 50,
+    /** A phone keeps at most this many matches in Your games (oldest dropped). */
+    maxRemembered: 30,
+  },
+
   /** Year picker on the phone (Closest Year). */
   yearPicker: {
     /** Press-and-hold on the plus/minus buttons: wait this long, then repeat every holdRepeatMs. */

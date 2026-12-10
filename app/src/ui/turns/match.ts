@@ -1,0 +1,436 @@
+import { CONFIG, MODE_LABELS, suggestName } from '../../logic';
+import {
+  formatMatchCode, matchFacts, matchUrl, nameList, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
+  type MatchView, type PlayedSong,
+} from '../../logic/match';
+import { matchStore, type MatchApi } from '../../net/match/client';
+import type { KV } from '../../net';
+import { h, type Child } from '../dom';
+import { icon, logoMark } from '../kit';
+import { bigButton, brandMark, card, errorLine, footNote, heroMessage, phoneScreen, topRow, youChip } from '../phoneKit';
+import { htmlTurnSound, type TurnSound } from './kit';
+import { TURN_SCREENS } from './screens';
+import { shareLink, type ShareFn } from './share';
+import './turns.css';
+
+/**
+ * The page a match link opens (#/m/K7QF29XB): take a seat, play your turn set by set, Send it on, see the final and
+ * ask for a rematch. Everything comes from one call to the server, which only ever shows this seat what it may see.
+ */
+export interface MatchPageDeps {
+  api: MatchApi;
+  kv: KV;
+  code: string;
+  pageUrl: () => string;
+  /** Move to another page (a hash such as #/m/CODE or #/). */
+  go: (hash: string) => void;
+  sound?: TurnSound;
+  now?: () => number;
+  share?: ShareFn;
+}
+
+export interface MatchPage { stop(): Promise<void> }
+
+export const NAME_KEY = 'jukebox.turnName';
+const WAIT_REFRESH_MS = 30_000;
+
+export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promise<MatchPage> {
+  const { api, kv, code } = deps;
+  const store = matchStore(kv);
+  const sound = deps.sound ?? htmlTurnSound();
+  const now = deps.now ?? Date.now;
+  const share = deps.share ?? shareLink;
+  let stopped = false;
+  let token: string | null = store.get(code)?.token ?? null;
+  let view: MatchView | null = null;
+  let songScreen: { stop(): void } | null = null;
+  let poll: ReturnType<typeof setInterval> | undefined;
+  /** Set results already shown this visit, so coming back to the page goes straight to the turn. */
+  let playing = false;
+
+  const link = () => matchUrl(deps.pageUrl(), code);
+  const remember = (v: MatchView, t: string) => {
+    token = t;
+    store.put({ code, token: t, name: v.me?.name ?? '', game: v.game, kind: v.kind, savedAt: now() });
+  };
+  const clearPoll = () => { clearInterval(poll); poll = undefined; };
+
+  const onVisible = () => { if (document.visibilityState === 'visible' && !playing) void load(); };
+  document.addEventListener('visibilitychange', onVisible);
+
+  // ------------------------------------------------------------------ loading
+  async function load() {
+    if (stopped) return;
+    if (!view) show(loadingScreen());
+    if (token) {
+      const r = await api.view(code, token);
+      if (stopped) return;
+      if (r.ok && r.view.me) { view = r.view; hub(); return; }
+      if (!r.ok && r.reason === 'no-match') { gone(); return; }
+      if (!r.ok) { failed(); return; }
+    }
+    // A phone that has played before may already hold a seat here (a rematch keeps the same seats).
+    const tokens = store.tokens();
+    if (tokens.length) {
+      const r = await api.join({ code, name: '', tokens });
+      if (stopped) return;
+      if (r.ok) { remember(r.view, r.token); view = r.view; hub(); return; }
+      if (r.reason === 'no-match') { gone(); return; }
+    }
+    const r = await api.view(code, null);
+    if (stopped) return;
+    if (!r.ok) { if (r.reason === 'no-match') gone(); else failed(); return; }
+    view = r.view;
+    claim(r.view);
+  }
+
+  function show(el: HTMLElement) { if (!stopped) root.replaceChildren(el); }
+
+  // ------------------------------------------------------------------ simple screens
+  const loadingScreen = () => phoneScreen('loading', { head: [topRow(brandMark(), '')], body: [heroMessage(logoMark(64), 'Opening the game…', '')] });
+
+  function gone() {
+    store.remove(code);
+    show(phoneScreen('gone', {
+      head: [topRow(brandMark(), '')],
+      body: [heroMessage(icon('ended', 56, 'ic-muted'), 'This game is gone', [
+        `No game uses ${formatMatchCode(code)}. Games are cleared ${CONFIG.turns.keepDays} days after the last turn. Ask for a new link, or start your own.`,
+      ])],
+      foot: [homeButton('primary')],
+      attrs: { 'data-turns': 'gone' },
+    }));
+  }
+
+  function failed() {
+    show(phoneScreen('failed', {
+      head: [topRow(brandMark(), '')],
+      body: [heroMessage(icon('alert', 56, 'ic-miss'), 'Could not reach the game', 'Check your connection and try again.')],
+      foot: [bigButton('Try again', { 'data-action': 'retry' }, 'primary', () => void load())],
+      attrs: { 'data-turns': 'failed' },
+    }));
+  }
+
+  const homeButton = (kind: 'primary' | 'secondary' = 'secondary') =>
+    bigButton('Your games', { 'data-action': 'home' }, kind, () => deps.go('#/'));
+
+  // ------------------------------------------------------------------ taking a seat
+  function claim(v: MatchView) {
+    const first = v.players[0];
+    const over = v.status === 'over';
+    const name = h('input', {
+      class: 'ph-input', id: 'turn-name', type: 'text', maxlength: CONFIG.maxNameLength, autocomplete: 'nickname',
+      autocapitalize: 'words', enterkeyhint: 'go', placeholder: 'Your name', 'aria-label': 'Your name', value: kv.getItem(NAME_KEY) ?? '',
+    });
+    const msg = errorLine('', { 'data-message': 'join' });
+    msg.hidden = true;
+    const say = (t: string) => { msg.querySelector('.ph-error-text')!.textContent = t; msg.hidden = !t; };
+    const btn = bigButton(v.kind === 'duel' ? 'Take the challenge' : 'Join the game', { 'data-action': 'join-match', type: 'submit' });
+    const paint = () => { btn.disabled = !name.value.trim(); };
+    name.addEventListener('input', () => { say(''); paint(); });
+    paint();
+    const join = async () => {
+      if (!name.value.trim()) return;
+      btn.disabled = true; btn.textContent = 'Joining…';
+      const r = await api.join({ code, name: name.value, tokens: store.tokens() });
+      if (stopped) return;
+      if (r.ok) {
+        try { kv.setItem(NAME_KEY, name.value.trim()); } catch { /* not remembered */ }
+        remember(r.view, r.token); view = r.view; hub(); return;
+      }
+      btn.textContent = v.kind === 'duel' ? 'Take the challenge' : 'Join the game';
+      paint();
+      if (r.reason === 'taken') say(`${name.value.trim()} is taken here. Try ${suggestName(name.value.trim())}?`);
+      else if (r.reason === 'too-long') say(`Names can be up to ${CONFIG.maxNameLength} letters.`);
+      else if (r.reason === 'full' || r.reason === 'closed' || r.reason === 'over') void load();
+      else say('That did not go through. Check your connection and try again.');
+    };
+    const form = h('form', { class: 'tb-claim', novalidate: true },
+      h('label', { class: 'ph-field-label', for: 'turn-name' }, 'Your name'), name, msg);
+    form.addEventListener('submit', (e) => { e.preventDefault(); void join(); });
+    btn.addEventListener('click', (e) => { e.preventDefault(); void join(); });
+
+    const title = over ? 'This game is over' : !v.canJoin
+      ? (v.kind === 'duel' ? 'This duel is full' : 'This game has moved on')
+      : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a game`;
+    const text = over ? 'Here is how it ended.' : !v.canJoin
+      ? (v.kind === 'duel' ? 'Two people are already playing it. Ask for your own link, or start a duel of your own.' : 'Set 2 has started, so nobody new can join. Start your own game instead.')
+      : `${matchFacts(v)}. Play your turn now, then send it back. You have ${CONFIG.turns.turnHours} hours for each set.`;
+    show(phoneScreen('claim', {
+      head: [topRow(brandMark(), v.kind === 'duel' ? 'DUEL' : 'GROUP')],
+      body: [
+        heroMessage(icon(v.kind === 'duel' ? 'bolt' : 'note', 48, 'ic-accent'), title, text),
+        v.players.length ? scoreCard(v, over ? 'Final' : 'Players') : null,
+        !over && v.canJoin ? form : null,
+      ],
+      foot: !over && v.canJoin ? [btn] : [startOwn()],
+      attrs: { 'data-turns': 'claim' },
+    }));
+    if (!over && v.canJoin && !name.value) name.focus();
+  }
+
+  const startOwn = () => bigButton('Start your own', { 'data-action': 'start-own' }, 'primary', () => deps.go('#/turns'));
+
+  // ------------------------------------------------------------------ the hub
+  function hub() {
+    clearPoll();
+    playing = false;
+    const v = view!;
+    const phase = phaseOf(v);
+    if (phase === 'play') return show(turnScreen(v));
+    if (phase === 'wait') {
+      poll = setInterval(() => { if (!playing) void refreshQuiet(); }, WAIT_REFRESH_MS);
+      return show(waitScreen(v));
+    }
+    if (phase === 'out') return show(outScreen(v));
+    return show(finalScreen(v));
+  }
+
+  async function refreshQuiet() {
+    if (!token) return;
+    const r = await api.view(code, token);
+    if (stopped || playing || !r.ok || !r.view.me) return;
+    const changed = JSON.stringify([r.view.players, r.view.status, r.view.openSet, r.view.rematch]) !== JSON.stringify([view?.players, view?.status, view?.openSet, view?.rematch]);
+    view = r.view;
+    if (changed) hub();
+  }
+
+  const meOf = (v: MatchView) => v.players.find((p) => p.me)!;
+  const chip = (v: MatchView) => youChip(meOf(v).name, `${meOf(v).score} pts`);
+  const setNoOf = (v: MatchView, index: number) => Math.floor(index / v.settings.perSet) + 1;
+
+  function turnScreen(v: MatchView) {
+    const me = v.me!;
+    const set = setNoOf(v, me.next);
+    const mid = me.next % v.settings.perSet !== 0;
+    const left = timeLeftText(v);
+    const secs = v.game === 'blitz' ? v.settings.blitzSeconds : v.game === 'snippet' ? 25 : v.settings.roundSeconds;
+    const label = mid ? `Carry on · song ${(me.next % v.settings.perSet) + 1} of ${v.settings.perSet}` : `Play set ${set}`;
+    const btn = bigButton(label, { 'data-action': 'play-set' }, 'primary', () => {
+      void sound.unlock(); // inside the tap, so the songs may play
+      void playNext();
+    });
+    btn.prepend(icon('play', 26));
+    const lastSet = set - 1;
+    return phoneScreen('turn', {
+      head: [topRow(chip(v), `SET ${set} OF ${v.settings.sets}`)],
+      body: [
+        heroMessage(icon('note', 48, 'ic-accent'), mid ? 'Carry on' : 'Your turn', [
+          `${MODE_LABELS[v.game]} · set ${set} of ${v.settings.sets} · ${v.settings.perSet} songs, about ${turnMinutes(v.settings.perSet, secs)} min`,
+          left ? h('span', { class: 'tb-left' }, ` · ${left}`) : null,
+        ]),
+        lastSet >= 1 ? setTable(v, lastSet) : scoreCard(v, 'Players'),
+        footNote('Turn your sound up or put in headphones.'),
+      ],
+      foot: [btn],
+      attrs: { 'data-turns': 'turn', 'data-set': String(set) },
+    });
+  }
+
+  function waitScreen(v: MatchView) {
+    const others = waitingOn(v).filter((p) => !p.me);
+    const alone = v.players.length < 2;
+    const title = alone ? (v.kind === 'duel' ? 'Send it to a friend' : 'Send it to your friends') : others.length ? `Waiting on ${nameList(others.map((p) => p.name))}` : 'Waiting';
+    const left = timeLeftText(v);
+    const text = alone
+      ? `Your set is in. Send the link: ${v.kind === 'duel' ? 'whoever opens it first' : 'anyone who opens it before set 2'} plays the same songs.`
+      : v.kind === 'duel'
+        ? `${others[0]?.name ?? 'They'} ${left ? `has ${left.replace(' left', '')}` : 'has a day'} to play. If the time runs out, you win.`
+        : `The next set opens once everyone has played, or when the time runs out${left ? ` (${left})` : ''}.`;
+    const last = Math.floor(v.me!.next / v.settings.perSet);
+    return phoneScreen('wait', {
+      head: [topRow(chip(v), `SET ${Math.max(1, last)} OF ${v.settings.sets}`)],
+      body: [
+        heroMessage(icon('waiting', 48, 'ic-accent'), title, text),
+        last >= 1 ? setTable(v, last) : scoreCard(v, 'Players'),
+        codeLine(),
+      ],
+      foot: [sendButton(v, 'primary'), homeButton()],
+      attrs: { 'data-turns': 'wait' },
+    });
+  }
+
+  function outScreen(v: MatchView) {
+    const out = v.me!.outAt!;
+    return phoneScreen('out', {
+      head: [topRow(chip(v), 'OUT')],
+      body: [
+        heroMessage(icon('clock', 48, 'ic-muted'), 'You’re out of this one', `Set ${out} ran out of time before you finished it, so the game went on without you.`),
+        scoreCard(v, 'Scores'),
+      ],
+      foot: [startOwn(), homeButton()],
+      attrs: { 'data-turns': 'out' },
+    });
+  }
+
+  function finalScreen(v: MatchView) {
+    const me = meOf(v);
+    const won = v.winners.includes(me.id);
+    const top = v.players.filter((p) => v.winners.includes(p.id));
+    const title = v.end === 'nobody' ? 'Nobody joined in time'
+      : won ? (v.winners.length > 1 ? 'You tied for first' : 'You win!')
+      : top.length > 1 ? `${nameList(top.map((p) => p.name))} tie` : top.length ? `${top[0].name} wins` : 'Game over';
+    const why = v.end === 'nobody' ? `Nobody took the other seat within ${CONFIG.turns.turnHours} hours.`
+      : v.end === 'expired' ? (v.kind === 'duel'
+        ? `A set ran out of time, so the duel ended there${won ? ' and you win it' : ''}.`
+        : 'Not enough players finished the last set in time, so the game ended there.')
+      : `${matchFacts(v)}.`;
+    const extra = TURN_SCREENS[v.game]?.finalExtra?.(v) ?? null;
+    const rematch = bigButton(v.rematch ? 'Go to the rematch' : 'Rematch', { 'data-action': 'rematch' }, 'primary', () => void doRematch(rematch));
+    return phoneScreen('final', {
+      head: [topRow(chip(v), 'FINAL')],
+      body: [
+        heroMessage(icon(won ? 'tick' : 'ended', 48, won ? 'ic-accent' : 'ic-muted'), title, why),
+        scoreCard(v, 'Final scores'),
+        v.series ? seriesCard(v) : null,
+        extra,
+        songsList(v),
+      ],
+      foot: v.end === 'nobody' ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary')],
+      attrs: { 'data-turns': 'final', 'data-end': v.end ?? '' },
+    });
+  }
+
+  async function doRematch(btn: HTMLButtonElement) {
+    if (!token || !view) return;
+    btn.disabled = true; btn.textContent = 'Setting it up…';
+    const r = await api.rematch(code, token);
+    if (stopped) return;
+    if (!r.ok) { btn.disabled = false; btn.textContent = r.reason === 'few-songs' ? 'Not enough new songs left' : 'Rematch · try again'; return; }
+    store.put({ code: r.code, token, name: view.me?.name ?? '', game: view.game, kind: view.kind, savedAt: now() });
+    deps.go(`#/m/${r.code}`);
+  }
+
+  // ------------------------------------------------------------------ playing
+  async function playNext() {
+    if (!token || !view || stopped) return;
+    playing = true;
+    clearPoll();
+    const r = await api.start(code, token);
+    if (stopped) return;
+    if (!r.ok) { playing = false; await load(); return; }
+    const screens = TURN_SCREENS[view.game];
+    if (!screens) { playing = false; failed(); return; }
+    const s = r.song;
+    const per = view.settings.perSet;
+    const endsSet = (s.index + 1) % per === 0 || s.index + 1 >= view.total;
+    songScreen?.stop();
+    const before = view;
+    songScreen = screens.song({
+      root, view: before, song: s, sound, now,
+      answer: (input, elapsedMs) => api.answer(code, token!, s.index, input, elapsedMs),
+      nextLabel: endsSet ? 'See set results' : 'Next song',
+      next: (after) => {
+        songScreen?.stop(); songScreen = null;
+        view = after;
+        if (endsSet) setDone(after, setNoOf(after, s.index));
+        else if (after.me?.canPlay) void playNext();
+        else hub();
+      },
+    });
+  }
+
+  function setDone(v: MatchView, set: number) {
+    playing = false;
+    sound.stop();
+    const phase = phaseOf(v);
+    const go = phase === 'play'
+      ? bigButton(`Play set ${set + 1}`, { 'data-action': 'play-set' }, 'primary', () => { void sound.unlock(); void playNext(); })
+      : null;
+    if (go) go.prepend(icon('play', 26));
+    const after = phase === 'over' ? bigButton('See the final', { 'data-action': 'see-final' }, 'primary', () => hub()) : null;
+    const others = waitingOn(v).filter((p) => !p.me);
+    const sub = phase === 'play'
+      ? `Set ${set + 1} is new to everyone. Play it now, then send it on.`
+      : phase === 'over' ? 'That was the last set.'
+      : others.length ? `Now send it on. ${nameList(others.map((p) => p.name))} play${others.length === 1 ? 's' : ''} next.` : 'Now send it on.';
+    show(phoneScreen('set-done', {
+      head: [topRow(chip(v), `SET ${set} OF ${v.settings.sets}`)],
+      body: [heroMessage(null, `Set ${set} done`, sub), setTable(v, set)],
+      foot: go ? [go, sendButton(v, 'secondary', 'Send it on first')] : after ? [after] : [sendButton(v, 'primary'), homeButton()],
+      attrs: { 'data-turns': 'set-done', 'data-set': String(set) },
+    }));
+  }
+
+  // ------------------------------------------------------------------ pieces
+  function sendButton(v: MatchView, kind: 'primary' | 'secondary', label = 'Send') {
+    const b = bigButton(label, { 'data-action': 'send' }, kind);
+    b.prepend(icon('link', 24));
+    b.addEventListener('click', () => {
+      void share({ text: sendText(view ?? v), url: link() }).then((how) => {
+        if (stopped) return;
+        if (how === 'copied') { b.textContent = 'Link copied · paste it in your chat'; }
+        else if (how === 'failed') { b.textContent = 'Copy the link below'; root.querySelector('[data-code-line]')?.classList.add('show'); }
+      });
+    });
+    return b;
+  }
+
+  function codeLine() {
+    const input = h('input', { class: 'ph-input tb-link', readonly: true, value: link(), 'aria-label': 'Game link', onfocus: (e: Event) => (e.target as HTMLInputElement).select() });
+    return h('div', { class: 'tb-code', 'data-code-line': '' }, h('span', {}, `Game ${formatMatchCode(code)}`), input);
+  }
+
+  /** Everyone's total, best first; the removed at the bottom. */
+  function scoreCard(v: MatchView, label: string) {
+    const rows = standings(v).map((p) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
+      h('span', { class: 'tb-name' }, p.name, v.winners.includes(p.id) ? h('span', { class: 'tb-crown' }, ' · winner') : null),
+      h('span', { class: 'tb-sub' }, p.outAt !== null ? `out at set ${p.outAt}` : progress(v, p.done)),
+      h('span', { class: 'tb-pts' }, String(p.score))));
+    return card(label, null, ...rows);
+  }
+
+  const progress = (v: MatchView, done: number) =>
+    done >= v.total ? 'all sets played' : done === 0 ? 'not played yet' : `${Math.floor(done / v.settings.perSet)} of ${v.settings.sets} sets`;
+
+  /** One set, everyone's points in it (only from songs this seat has played) and the running totals. */
+  function setTable(v: MatchView, set: number) {
+    const songs = v.songs.filter((s) => s.set === set);
+    const rows = standings(v).map((p) => {
+      const done = songs.length > 0 && songs.every((s) => s.results[p.id]);
+      const pts = songs.reduce((a, s) => a + (s.results[p.id]?.points ?? 0), 0);
+      return h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
+        h('span', { class: 'tb-name' }, p.name),
+        h('span', { class: 'tb-sub' }, p.outAt !== null ? 'out' : done ? `+${pts} this set` : 'not played it yet'),
+        h('span', { class: 'tb-pts' }, String(p.score)));
+    });
+    return card(`Set ${set}`, 'total', ...rows);
+  }
+
+  function seriesCard(v: MatchView) {
+    const s = v.series!;
+    return card(`Series · ${s.played} game${s.played === 1 ? '' : 's'}`, null,
+      ...s.rows.map((r) => h('div', { class: `tb-row${r.playerId === v.me?.id ? ' me' : ''}` }, h('span', { class: 'tb-name' }, r.name), h('span', { class: 'tb-sub' }, ''), h('span', { class: 'tb-pts' }, `${r.wins} win${r.wins === 1 ? '' : 's'}`))));
+  }
+
+  /** The songs of the match, set by set, with each player's points (only songs this seat played). */
+  function songsList(v: MatchView): HTMLElement | null {
+    if (!v.songs.length) return null;
+    const short = TURN_SCREENS[v.game]?.short;
+    const sets: Child[] = [];
+    for (let set = 1; set <= v.settings.sets; set++) {
+      const songs = v.songs.filter((s) => s.set === set);
+      if (!songs.length) continue;
+      sets.push(h('div', { class: 'tb-set-label' }, `Set ${set}`), ...songs.map((s) => songRow(v, s, short)));
+    }
+    return h('details', { class: 'ph-card tb-songs' }, h('summary', { class: 'ph-card-label' }, 'The songs'), ...sets);
+  }
+
+  function songRow(v: MatchView, s: PlayedSong, short?: (r: unknown, points: number) => string) {
+    const who = v.players.filter((p) => s.results[p.id]).map((p) => `${p.name} ${short ? short(s.results[p.id].r, s.results[p.id].points) : `+${s.results[p.id].points}`}`);
+    return h('div', { class: 'tb-song' },
+      h('span', { class: 'tb-song-year' }, String(s.song.year)),
+      h('span', { class: 'tb-song-text' }, h('b', {}, s.song.title), ` · ${s.song.artists.join(', ')}`, h('span', { class: 'tb-song-who' }, who.join(' · '))));
+  }
+
+  await load();
+  return {
+    async stop() {
+      stopped = true;
+      clearPoll();
+      songScreen?.stop();
+      sound.stop();
+      document.removeEventListener('visibilitychange', onVisible);
+    },
+  };
+}
+

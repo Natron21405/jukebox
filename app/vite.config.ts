@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { buildNameIndex } from './src/logic/suggest';
+import { fakeMatchServer } from './src/net/match/client';
 
 /**
  * names.json: the answer suggestions phones show in Blitz and Snippet (every artist and title, no years), built from
@@ -28,12 +29,46 @@ function namesJson(): Plugin {
   };
 }
 
+/**
+ * Dev only: the turn-based server (the same code the Edge Function runs) in memory, at /jukebox/__devmatch, over the
+ * real songs.json. Open the app with ?devmatch to use it. POST {"action":"__advance","ms":...} moves its clock, so
+ * deadlines can be tried without waiting a day. Never part of a build.
+ */
+function devMatchServer(): Plugin {
+  let server: ReturnType<typeof fakeMatchServer> | null = null;
+  return {
+    name: 'jukebox-dev-match',
+    apply: 'serve',
+    configureServer(dev) {
+      dev.middlewares.use((req, res, next) => {
+        if (!req.url || !req.url.split('?')[0].endsWith('/__devmatch') || req.method !== 'POST') return next();
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          void (async () => {
+            if (!server) {
+              const raw = JSON.parse(readFileSync(fileURLToPath(new URL('./public/songs.json', import.meta.url)), 'utf8'));
+              server = fakeMatchServer({ songs: Array.isArray(raw) ? raw : raw.songs, now: Date.now(), rng: Math.random });
+            }
+            const msg = JSON.parse(body || '{}');
+            let out: unknown;
+            if (msg.action === '__advance') { server.advance(Number(msg.ms) || 0); out = { ok: true, now: server.now() }; }
+            else out = await server.send(msg);
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(out));
+          })();
+        });
+      });
+    },
+  };
+}
+
 // Served from https://<user>.github.io/jukebox/ on GitHub Pages.
 // Relative asset paths are not used; the base must match the repo name.
 export default defineConfig({
   base: '/jukebox/',
   envPrefix: 'VITE_', // only VITE_* variables reach the browser
   build: { target: 'es2020' },
-  plugins: [namesJson()],
+  plugins: [namesJson(), devMatchServer()],
   test: { include: ['src/**/*.test.ts'] },
 });

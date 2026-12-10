@@ -9,10 +9,19 @@ import { mountHost } from './ui/host';
 import { mountPhone } from './ui/phone';
 import { parseRoute } from './ui/route';
 import { watchForNewVersion } from './ui/staleApp';
+import { matchApi, supabaseMatchApi, type MatchApi } from './net/match/client';
+import { mountMatch } from './ui/turns/match';
+import { mountStart } from './ui/turns/start';
 
 const root = document.getElementById('app')!;
 const backend = createSupabaseBackend(supabase);
 const kv = browserKV();
+// Turn-based play talks to the Edge Function `match`. Dev only: `?devmatch` uses the dev server's in-memory copy
+// (vite.config.ts), so several browser windows can play one match without touching Supabase.
+const matches: MatchApi = import.meta.env.DEV && new URLSearchParams(location.search).has('devmatch')
+  ? matchApi(async (req) => (await fetch(`${import.meta.env.BASE_URL}__devmatch`, { method: 'POST', body: JSON.stringify(req) })).json())
+  : supabaseMatchApi(supabase);
+const go = (hash: string) => { location.hash = hash; };
 
 let current: { stop(): Promise<void>; hosting?(): boolean } | null = null;
 
@@ -42,8 +51,10 @@ async function route() {
   }
   const r = parseRoute(location.hash);
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
-  current = r.page === 'home' ? mountHome(root, kv)
+  current = r.page === 'home' ? mountHome(root, kv, matches)
     : r.page === 'how' ? mountHow(root, r.tab)
+    : r.page === 'turns' ? mountStart(root, { api: matches, kv, go })
+    : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, pageUrl: () => location.href, go })
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick' })
     : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
   window.scrollTo(0, 0);

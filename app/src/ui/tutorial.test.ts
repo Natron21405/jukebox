@@ -76,7 +76,19 @@ describe('How to play content', () => {
     document.body.append(root);
     mountHow(root, 'timeline');
     expect(root.querySelector('[data-guide=timeline] [data-practice]')).not.toBeNull();
-    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Blitz', 'Hosting']);
+    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Blitz', 'Snippet', 'Hosting']);
+  });
+
+  it('Snippet has its own steps that follow the room (not the hosting steps)', () => {
+    const steps = guideSteps('snippet', guideContext({ snippetSongs: 7, nameTarget: 'title', audio: 'phones' }));
+    const text = steps.flatMap((s) => [s.title, ...s.text]).join(' ');
+    expect(steps[0].title).toBe('A tiny clip');
+    expect(text).toContain('After 7 songs');
+    expect(text).toContain('from your phone');
+    expect(text).toContain('Pass, play more');
+    expect(text).toContain('sudden death');
+    expect(text).not.toMatch(/blitz|hitster|jackbox/i);
+    expect(steps.filter((s) => s.onRules).length).toBe(4);
   });
 
   it('Blitz has its own steps that follow the room (not the hosting steps)', () => {

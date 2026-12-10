@@ -25,13 +25,15 @@ export interface GuideContext {
   blitzSongs: number;
   blitzSeconds: number;
   nameTarget: NameTarget;
+  /** Snippet: songs in the game. */
+  snippetSongs: number;
 }
 
 export function guideContext(settings?: Record<string, unknown> | null): GuideContext {
   const st = normalizeSettings(settings ?? {});
   return {
     rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false, inRoom: !!settings,
-    blitzSongs: st.blitzSongs, blitzSeconds: st.blitzSeconds, nameTarget: nameTarget(settings),
+    blitzSongs: st.blitzSongs, blitzSeconds: st.blitzSeconds, nameTarget: nameTarget(settings), snippetSongs: st.snippetSongs,
   };
 }
 
@@ -134,9 +136,9 @@ function toolsArt(): HTMLElement {
 }
 
 /** Blitz: the answer box with suggestions under it (made-up names only). */
-function guessBoxArt(label: string): HTMLElement {
+function guessBoxArt(label: string, button = 'Submit'): HTMLElement {
   return h('div', { class: 'tut-artist' },
-    h('div', { class: 'tut-artist-head' }, h('span', {}, label), h('span', { class: 'muted' }, 'Submit')),
+    h('div', { class: 'tut-artist-head' }, h('span', {}, label), h('span', { class: 'muted' }, button)),
     h('div', { class: 'tut-input' }, 'Paper Lan'),
     h('div', { class: 'tut-chips' }, h('span', {}, 'Paper Lanterns'), h('span', {}, 'Paper Lantern Parade')));
 }
@@ -159,6 +161,25 @@ function triesArt(): HTMLElement {
   return h('div', { class: 'tut-lock' },
     h('div', { class: 'tut-btn' }, icon('miss', 22, 'r-miss'), `Not it · try again in ${Math.round(CONFIG.blitz.lockoutMs / 1000)}`),
     h('div', { class: 'tut-btn primary' }, icon('correct', 22), 'Got it! 850 points'));
+}
+
+/** Snippet: the clip lengths and their points (from CONFIG, so it never drifts). */
+function snippetPointsArt(): HTMLElement {
+  const max = CONFIG.snippet.points[0] ?? 1;
+  return h('div', { class: 'tut-points', role: 'table', 'aria-label': 'Points by clip length' },
+    ...CONFIG.snippet.clipSeconds.map((secs, i) => {
+      const pts = CONFIG.snippet.points[i] ?? 0;
+      return h('div', { class: 'tut-pt', role: 'row' },
+        h('span', { class: 'l', role: 'cell' }, `${secs}-second clip`),
+        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(pts / max) * 100}%` })),
+        h('span', { class: 'p', role: 'cell' }, pts.toLocaleString('en-US')));
+    }));
+}
+
+function snippetTurnArt(): HTMLElement {
+  return h('div', { class: 'tut-lock' },
+    h('div', { class: 'tut-btn' }, icon('miss', 22, 'r-miss'), 'Not it · try again on the next clip'),
+    h('div', { class: 'tut-btn primary' }, icon('correct', 22), `Got it on the 1-second clip! ${(CONFIG.snippet.points[0] ?? 0).toLocaleString('en-US')} points`));
 }
 
 // ------------------------------------------------------------------ the guides
@@ -216,6 +237,29 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
         title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.blitzSongs} songs. Tied? The faster total time wins.` : 'Tied on points? The faster total time wins.',
         art: () => winArt([ctx.inRoom ? `${ctx.blitzSongs} songs` : 'Most points', 'Tied? Faster total answer time wins.']),
         text: [`${ctx.inRoom ? `After ${ctx.blitzSongs} songs` : 'After the last song'}, the most points wins. Tied on points? Whoever took less time over their right answers wins.`],
+      },
+    ];
+  }
+  if (id === 'snippet') {
+    const what = NAME_TARGET_LABELS[ctx.nameTarget].toLowerCase();
+    const clips = CONFIG.snippet.clipSeconds.map((x) => `${x}`).join(', ');
+    return [
+      {
+        title: 'A tiny clip', onRules: true, short: `A 1-second clip plays. Type the ${what} and Lock in, or Pass to hear more.`, art: () => guessBoxArt(NAME_TARGET_LABELS[ctx.nameTarget], 'Lock in'),
+        text: [`A 1-second clip plays ${sound}. Type the ${what} on your phone (suggestions pop up) and press Lock in, or press Pass, play more.`, `Then the clip plays again, longer each time: ${clips} seconds.`],
+      },
+      {
+        title: 'Shorter clip, more points', onRules: true, short: `${CONFIG.snippet.points.map((p) => p.toLocaleString('en-US')).join(', ')} points: the earlier you get it, the more.`, art: snippetPointsArt,
+        text: [`Get it on the 1-second clip for ${(CONFIG.snippet.points[0] ?? 0).toLocaleString('en-US')} points. Each longer clip is worth less. Everyone who gets it on the same clip scores the same.`],
+      },
+      {
+        title: 'One answer per clip', onRules: true, short: 'Your phone tells you at once. Not it? Try again on the next clip.', art: snippetTurnArt,
+        text: [`You get one answer (or a pass) per clip, and ${CONFIG.snippet.windowSeconds} seconds after each clip to give it. Your phone tells you at once. Got it? Sit back for the rest of the song. Not it? Try again on the next clip. Wrong answers cost nothing.`],
+      },
+      {
+        title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.snippetSongs} songs. A tie for 1st goes to sudden death.` : 'A tie for 1st goes to sudden death.',
+        art: () => winArt([ctx.inRoom ? `${ctx.snippetSongs} songs` : 'Most points', 'Tie for 1st? Sudden death: first to name it wins.']),
+        text: [`${ctx.inRoom ? `After ${ctx.snippetSongs} songs` : 'After the last song'}, the most points wins. A tie for 1st goes to sudden death: the song just plays, and the first of the tied players to name it wins.`],
       },
     ];
   }

@@ -1217,3 +1217,28 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .bz-roster .pchip.bz-out .ic { color: var(--faint); }
 /* Blitz result: in a naming game the title is the answer, so it (and what you typed) wraps instead of being cut. */
 .ph.bz-result .ph-song-title, .ph.bz-result .ph-song-artist, .ph.bz-result .ph-rrow-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+
+/* Snippet on the host screen: the four steps (1s · 3s · 5s · 10s) with their points; the current one lit. */
+.listening.snippet .sn-block { gap: 10px; }
+.sn-strip { list-style: none; margin: 0 0 8px; padding: 0; display: flex; gap: 16px; }
+.sn-step { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 168px; height: 104px; border-radius: var(--r-control);
+  background: var(--surface); color: var(--muted); }
+.sn-step .sn-secs { font-size: 44px; line-height: 52px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sn-step .sn-pts { font-size: var(--h-caption); line-height: 30px; font-variant-numeric: tabular-nums; }
+.sn-step.done { background: transparent; box-shadow: inset 0 0 0 2px var(--surface); color: var(--faint); }
+.sn-step.on { background: var(--accent); color: var(--on-accent); }
+.bz-big.sn-big[data-phase=clip] { color: var(--accent); }
+.bz-big.sn-big[data-phase=window] { color: var(--text); }
+.sn-roster .pchip .sn-when { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sn-roster .pchip [data-answered] { color: var(--muted); }
+.reveal .rows .bz-answers.many { font-size: 18px; line-height: 22px; gap: 2px; }
+.reveal .rows .bz-answers.many .judge-one { height: 24px; font-size: 16px; padding: 0 8px; }
+
+/* Snippet on the phone: the clip steps, and Pass under the box. */
+.sn-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; width: 100%; }
+.sn-steps li { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 6px 0; border-radius: var(--r-chip); background: var(--surface); color: var(--muted);
+  font-size: var(--p-tiny); line-height: 18px; font-variant-numeric: tabular-nums; }
+.sn-steps li b { font-size: 20px; line-height: 26px; }
+.sn-steps li.on { background: var(--accent); color: var(--on-accent); }
+.sn-steps li.done { background: transparent; box-shadow: inset 0 0 0 2px var(--surface); color: var(--faint); }
+.pbtn.sn-pass { height: 52px; }

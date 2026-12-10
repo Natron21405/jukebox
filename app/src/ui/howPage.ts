@@ -11,6 +11,7 @@ const TABS: Array<[HowTab, GuideId, string]> = [
   ['closest-year', 'closest_year', 'Closest Year'],
   ['timeline', 'timeline', 'Timeline'],
   ['blitz', 'blitz', 'Blitz'],
+  ['snippet', 'snippet', 'Snippet'],
   ['host', 'host', 'Hosting'],
 ];
 const INTRO: Record<GuideId, string> = {

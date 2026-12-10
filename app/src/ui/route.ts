@@ -1,6 +1,6 @@
 import { cleanRoomCode } from '../logic';
 
-export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'host';
+export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
 export type Route = { page: 'home' } | { page: 'host' } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab };
 
 function safeDecode(s: string): string {
@@ -13,13 +13,13 @@ function safeDecode(s: string): string {
  *   #/host         the host page (the shared screen everyone watches): every visit starts a brand new game; nothing is remembered
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
- *   #/how[/closest-year|timeline|blitz|host]  How to play: the rules of each game and how to host
+ *   #/how[/closest-year|timeline|blitz|snippet|host]  How to play: the rules of each game and how to host
  *   anything else  the home page
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'host') return { page: 'host' };
-  if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'host' ? parts[1] : 'closest-year' };
+  if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
   if (parts[0] === 'join') return { page: 'phone', code: parts[1] ? cleanRoomCode(safeDecode(parts[1])) : '' };
   return { page: 'home' };
 }

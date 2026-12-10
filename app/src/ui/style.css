@@ -1213,3 +1213,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .reveal .rows .bz-answers.two .judge-one { height: 30px; font-size: 18px; padding: 0 10px; }
 .reveal .rows .bz-answers.two .ic { width: 20px; height: 20px; }
 .reveal .pcard .bz-answers .c-artist { font-size: 30px; }
+.bz-roster .pchip.bz-out { background: transparent; box-shadow: inset 0 0 0 2px var(--surface); }
+.bz-roster .pchip.bz-out .ic { color: var(--faint); }
+/* Blitz result: in a naming game the title is the answer, so it (and what you typed) wraps instead of being cut. */
+.ph.bz-result .ph-song-title, .ph.bz-result .ph-song-artist, .ph.bz-result .ph-rrow-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }

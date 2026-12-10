@@ -33,6 +33,8 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   const serverNow = () => (clock ? clock.now() : (deps.now ?? Date.now)());
   let drawn = '';
   let box: GuessBox | null = null;
+  /** The song the answer box was built for: a rebuild for the same song keeps what was typed. */
+  let boxRound = '';
   let ticker: ReturnType<typeof setInterval> | undefined;
   let suggester: Suggester | null = null;
   let suggesterFor_: NameTarget | null = null;
@@ -141,6 +143,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     if (!res) sendError = 'That did not go through. Check your connection and try again.';
     else if (res.ok) sent.push(res.guess);
     else if (res.reason === 'round-closed' || res.reason === 'no-round') sendError = 'Too late: the song is over.';
+    else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
     draw();
     paintPlay();
   }
@@ -292,6 +295,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     }
     const done = pub!.room.status === 'over';
     return phoneScreen('result', {
+      cls: 'bz-result',
       head: [top(true), stateRow('Song result', 'Everyone’s answers are on the host’s screen')],
       body: [songCard(rv.song), h('section', { class: 'ph-card ph-result', 'aria-label': 'Your result' }, ...lines), standings(row?.points ?? 0, rv)],
       foot: done ? finalFoot(r) : hostReady(),
@@ -418,11 +422,12 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       return;
     }
     // Keep what was typed when the screen is rebuilt for the same song (a score change redraws the header).
-    const keep = stage === 'play' && drawn.startsWith(`play|${currentRound()?.id}|`) ? box?.value() ?? '' : '';
+    const keep = stage === 'play' && box && boxRound === currentRound()?.id ? box.value() : '';
     const hadFocus = !!box && document.activeElement === box.input;
     drawn = key;
     clearTicker();
     if (stage !== 'play') { box?.destroy(); box = null; timerNum = null; }
+    boxRound = stage === 'play' ? currentRound()?.id ?? '' : '';
     const r = currentRound();
     let node: Node;
     if (stage === 'play') node = playScreen();
@@ -448,7 +453,8 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
 
   return {
     onPublic,
-    async refresh() { if (pub) { drawn = ''; draw(); } },
+    // Back from the lock screen or a reconnect: redraw, but never throw away an answer box being typed in.
+    async refresh() { if (pub && !drawn.startsWith('play|')) { drawn = ''; draw(); } else if (pub) draw(); },
     stop() {
       stopped = true; clearTicker(); clearTimeout(finalWaitTimer); box?.destroy();
       clock?.stop(); deps.sound?.stopSegment();

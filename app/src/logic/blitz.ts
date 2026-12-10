@@ -183,7 +183,7 @@ export type GuessBoxStatus =
 /**
  * What the phone's answer box shows, from its own guesses and the server time. After a wrong answer the box waits
  * lockoutMs from when the phone saw the verdict (`wrongSeenAt`, server ms), or from when the guess was sent if that is
- * unknown (after a reload). The server's own wait counts from the guess, so it is never longer than this one.
+ * unknown (after a reload). The server's own wait counts from the guess, which comes first, so it is over by then.
  */
 export function guessBoxStatus(mine: readonly MyGuess[], now: number, wrongSeenAt: number | null = null,
   o: { maxTries: number; lockoutMs: number } = CONFIG.blitz): GuessBoxStatus {
@@ -195,7 +195,9 @@ export function guessBoxStatus(mine: readonly MyGuess[], now: number, wrongSeenA
   if (left === 0) return { kind: 'out' };
   const last = tries[tries.length - 1];
   if (last) {
-    const until = Math.max(Date.parse(last.created_at), wrongSeenAt ?? 0) + o.lockoutMs;
+    // From when it was seen, so the countdown always starts at the full wait (the sent time is on the server's clock,
+    // which can be a hair ahead of this phone's estimate of it).
+    const until = (wrongSeenAt ?? Date.parse(last.created_at)) + o.lockoutMs;
     if (now < until) return { kind: 'locked', until, triesLeft: left };
   }
   return { kind: 'ready', triesLeft: left };

@@ -169,9 +169,13 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const sig = states.map((x) => `${x.p.id}:${x.p.name}:${x.right?.elapsed_ms ?? (x.out ? 'out' : '')}`).join('|');
     if (!grid || grid.getAttribute('data-sig') === sig) return;
     grid.setAttribute('data-sig', sig);
-    grid.replaceChildren(...states.map(({ p, right, out }) => playerChip(p, !!right, true, right
-      ? h('span', { class: 'away-word bz-time', 'data-time': String(right.elapsed_ms ?? '') }, formatSeconds(right.elapsed_ms ?? 0))
-      : out ? h('span', { class: 'away-word', 'data-out': '' }, 'out') : null)));
+    grid.replaceChildren(...states.map(({ p, right, out }) => {
+      const chip = playerChip(p, !!right, true, right
+        ? h('span', { class: 'away-word bz-time', 'data-time': String(right.elapsed_ms ?? '') }, formatSeconds(right.elapsed_ms ?? 0))
+        : out ? h('span', { class: 'away-word', 'data-out': '' }, 'Out') : null);
+      if (out) { chip.classList.add('bz-out'); chip.firstElementChild?.replaceWith(icon('miss', 28)); }
+      return chip;
+    }));
   }
 
   // ------------------------------------------------------------------ actions

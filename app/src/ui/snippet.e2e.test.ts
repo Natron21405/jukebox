@@ -104,7 +104,7 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     type(ana, song.title);
     q(ana, `[data-suggestion="${song.title}"]`)!.click();
     await until(() => q(ana, '[data-stage=got]') !== null, 'Ana got it');
-    expect(q(ana, '[data-stage=got]')!.textContent).toContain('Got it on the 1-second clip!');
+    expect(q(ana, '[data-stage=got]')!.textContent).toMatch(/Got it on the 1.second clip!/);
     expect(q(ana, '[data-stage=got]')!.textContent).toContain('1,000 points');
     type(ben, 'Nothing Like It');
     submit(ben);
@@ -120,7 +120,7 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     await until(() => canSend(ben) && canSend(cy), 'clip 2 open');
     type(ben, song.title.toUpperCase());
     submit(ben);
-    await until(() => q(ben, '[data-stage=got]')?.textContent?.includes('3-second clip') ?? false, 'Ben got it on clip 2');
+    await until(() => /3.second clip/.test(q(ben, '[data-stage=got]')?.textContent ?? ''), 'Ben got it on clip 2');
     type(cy, 'Wrong Again');
     submit(cy);
     await until(() => q(hostRoot, '[data-strip] [data-step="2"].on') !== null, 'clip 3');

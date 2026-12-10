@@ -158,7 +158,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   }
 
   // ------------------------------------------------------------------ pieces
-  const chip = () => youChip(seat.name, `${(me()?.score ?? 0).toLocaleString('en-US')} pts`, { 'data-score': String(me()?.score ?? 0) });
+  const chip = () => youChip(seat.name, `${me()?.score ?? 0} pts`, { 'data-score': String(me()?.score ?? 0) });
   const songLabel = (done: boolean) => {
     if (sudden(currentRound()) || (contenders().length > 0 && pub?.room.status === 'playing')) return 'SUDDEN DEATH';
     const total = settings().snippetSongs;
@@ -218,7 +218,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       attrs: { 'data-snippet': '', 'data-sudden': '' },
       head: [top(), stateRow(word(), subLine, timerBox()), bar(), b.el],
       body: [h('div', { class: 'bz-now' }, wave('phone'), pointsLine,
-        h('p', { class: 'ph-hint center' }, `${others.length ? `Tied with ${nameList(others)}. ` : ''}First to name it wins. ${CONFIG.blitz.maxTries} tries, close spelling is fine.`))],
+        h('p', { class: 'ph-hint center' }, `${others.length ? `Tied with ${nameList(others)}. ` : ''}${CONFIG.blitz.maxTries} tries, close spelling is fine.`))],
     });
   }
 
@@ -339,7 +339,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     return phoneScreen('got', {
       attrs: { 'data-got': String(st.points), 'data-clip': String(st.stage) },
       head: [top(), stateRow('Got it!', 'Watch the rest of the song')],
-      body: [heroMessage(icon('correct', 88, 'r-correct'), `Got it on the ${clipName(st.stage)}!`, `${st.points.toLocaleString('en-US')} points`), gotCount()],
+      body: [heroMessage(icon('correct', 88, 'r-correct'), `Got it on the ${clipName(st.stage).replace('-', '\u2011')}!`, `${st.points.toLocaleString('en-US')} points`), gotCount()],
       foot: footNote('The answer shows on the host’s screen when the song ends'),
     });
   }
@@ -576,7 +576,8 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       return contenders().length > 0 ? { stage: 'sudden-intro', key: `sudden-intro|${contenders().join(',')}|${score}` } : { stage: 'waiting', key: `waiting|${played()}|${score}` };
     }
     if (r.status === 'revealed') {
-      return { stage: 'result', key: `result|${r.id}|${score}|${s.players.length}|${overrides(r.reveal as AnyReveal | null)}` };
+      // The room's outcome (sudden-death list, songs played) is a second write after the reveal: redraw when it lands.
+      return { stage: 'result', key: `result|${r.id}|${score}|${s.players.length}|${overrides(r.reveal as AnyReveal | null)}|${contenders().join(',')}|${played()}` };
     }
     if (r.status === 'closed') return { stage: 'counting', key: `counting|${r.id}` };
     if (sudden(r)) {

@@ -173,7 +173,7 @@ describe('Snippet over the fake net', () => {
     await r.host.updateRoom({ settings: { roundsPlayed: 5, suddenDeath: [r.phones[0].seat.playerId, r.phones[1].seat.playerId] } });
     const sd = await r.game.nextRound();
     if (sd.status !== 'started') throw new Error('no sd round');
-    r.tick(CONFIG.blitz.countdownMs + CONFIG.snippet.suddenDeathSeconds * 1000 + CONFIG.host.closeGraceMs);
+    r.tick(CONFIG.blitz.countdownMs + CONFIG.speedSuddenDeath.seconds * 1000 + CONFIG.host.closeGraceMs);
     const rv = (await r.game.check()) as SnippetSuddenReveal;
     expect(rv.outcome.status).toBe('suddenDeath');
     const s = await r.host.state();
@@ -191,7 +191,7 @@ describe('Snippet over the fake net', () => {
     const sd = await r.game.nextRound();
     if (sd.status !== 'started') throw new Error('no sd round');
     const live = blitzLive((await r.host.state()).round!.live)!;
-    expect(live.endsAt - live.startAt).toBe(CONFIG.snippet.suddenDeathSeconds * 1000);
+    expect(live.endsAt - live.startAt).toBe(CONFIG.speedSuddenDeath.seconds * 1000);
     const song = await songOf(r);
     r.tick(CONFIG.blitz.countdownMs + 2000);
     expect((await blitzGuess(cy, sd.roundId, song.title, 2000)).ok).toBe(true);

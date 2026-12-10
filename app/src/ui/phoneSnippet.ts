@@ -1,5 +1,5 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, clipName, finalStandings, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings,
+  CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, clipName, finalStandings, guessBoxStatus, nameTarget, normalizeSettings,
   ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, wrongSeenAt, liveSeg, snippetClock, snippetLive, tiebreakRows,
   type GuessBoxStatus, type NameTarget, type SnippetBoxStatus, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type Suggester,
 } from '../logic';
@@ -11,6 +11,7 @@ import {
   bigButton, footNote, heroMessage, phoneScreen, placeMove, resultRow, songCard, stateRow, topRow, youChip, youSaid,
 } from './phoneKit';
 import { hostReady } from './phoneShared';
+import { suddenGotScreen, suddenIntroScreen as sharedIntro, suddenNext as sharedNext, suddenPlayHint, suddenResultScreen as sharedResult, type SuddenPhoneCtx } from './phoneSpeedSudden';
 import { createGuessBox, type GuessBox } from './guessBox';
 import { suggesterFor } from './names';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
@@ -120,7 +121,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     if (s && r && r.status === 'open' && r.clip_url && audioOutput(s.room.settings) === 'phones' && !speedPaused(r)) {
       if (sudden(r)) {
         const live = blitzLive(r.live);
-        if (live) plan = { key: `${r.id}|sd|${live.startAt}|${liveSeg(live)}`, startAt: live.startAt, endAt: live.endsAt, offset: CONFIG.snippet.suddenDeathClipStartSeconds };
+        if (live) plan = { key: `${r.id}|sd|${live.startAt}|${liveSeg(live)}`, startAt: live.startAt, endAt: live.endsAt, offset: CONFIG.speedSuddenDeath.clipStartSeconds };
       } else {
         const live = snippetLive(r.live);
         if (live) plan = { key: `${r.id}|${live.stage}|${live.startAt}|${liveSeg(live)}`, startAt: live.startAt, endAt: live.clipEndsAt, offset: CONFIG.snippet.clipStartSeconds };
@@ -186,9 +187,6 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   };
   const top = (done = false) => topRow(chip(), songLabel(done), songLabel(done) === 'SUDDEN DEATH');
   const word = () => (target() === 'artist' ? 'Name the artist' : 'Name the song');
-  const what = () => NAME_TARGET_LABELS[target()].toLowerCase();
-  const nameList = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
-  const contenderNames = (exceptMe: boolean) => (pub?.players ?? []).filter((p) => contenders().includes(p.id) && (!exceptMe || p.id !== seat.playerId)).map((p) => p.name);
 
   // The answer screen's live parts, repainted every tick.
   let timerNum: HTMLElement | null = null;
@@ -232,13 +230,12 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function sdPlayScreen() {
     const b = makeBox('Submit');
     stepsEl = null; passBtn = null;
-    const others = contenderNames(true);
     return phoneScreen('answer', {
       cls: 'bz sn',
       attrs: { 'data-snippet': '', 'data-sudden': '' },
       head: [top(), stateRow(word(), subLine, timerBox()), bar(), b.el],
       body: [h('div', { class: 'bz-now' }, wave('phone'), pointsLine,
-        h('p', { class: 'ph-hint center' }, `${others.length ? `Tied with ${nameList(others)}. ` : ''}${CONFIG.blitz.maxTries} tries, close spelling is fine.`))],
+        h('p', { class: 'ph-hint center' }, suddenPlayHint({ pub: pub!, playerId: seat.playerId })))],
     });
   }
 
@@ -313,7 +310,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function paintSudden(r: RoundRow) {
     const live = blitzLive(r.live);
     const c = blitzClock(live, serverNow());
-    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.snippet.suddenDeathSeconds;
+    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.speedSuddenDeath.seconds;
     const paused = paintPaused(r);
     if (c.phase === 'ready') {
       const n = Math.max(1, Math.ceil(c.msToStart / 1000));
@@ -388,12 +385,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   }
 
   function sdGotScreen(st: Extract<GuessBoxStatus, { kind: 'right' }>) {
-    return phoneScreen('got', {
-      attrs: { 'data-got': 'sudden', 'data-sudden': '' },
-      head: [top(), stateRow('Got it!', waitLine('Wait for the song to end'))],
-      body: [heroMessage(icon('correct', 88, 'r-correct'), 'Got it!', st.elapsedMs !== null ? `You named it in ${formatSeconds(st.elapsedMs)}.` : ''), gotCount()],
-      foot: footNote('Who was first shows on the host’s screen when the song ends'),
-    });
+    return suddenGotScreen(sctx(), st, waitLine('Wait for the song to end'), gotCount());
   }
 
   function outScreen() {
@@ -420,38 +412,12 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     });
   }
 
+  /** The shared sudden-death screens (phoneSpeedSudden.ts) need the room, this player and this game's top row. */
+  const sctx = (): SuddenPhoneCtx => ({ pub: pub!, playerId: seat.playerId, top, finalFoot });
   /** Before (and between) sudden-death songs: the explainer, for the tied players and for everyone else. */
-  function suddenIntroScreen() {
-    const names = contenderNames(false);
-    if (amContender()) {
-      const others = contenderNames(true);
-      return phoneScreen('waiting', {
-        attrs: { 'data-sudden-intro': 'play' },
-        head: [top()],
-        body: [heroMessage(wave('phone'), 'Sudden death!',
-          `You’re tied for 1st${others.length ? ` with ${nameList(others)}` : ''}. The song just plays: first to name the ${what()} wins. ${CONFIG.blitz.maxTries} tries.`)],
-        foot: footNote('Get ready: it starts when the host presses play'),
-      });
-    }
-    return phoneScreen('watching', {
-      attrs: { 'data-sudden-intro': 'watch' },
-      head: [top(), speedPaused(currentRound()) ? stateRow('Paused', 'The host paused the game') : null],
-      body: [heroMessage(wave('phone'), names.length === 2 ? `${names[0]} vs ${names[1]}` : 'Sudden death',
-        `${names.length > 2 ? `${nameList(names)} are` : 'They’re'} tied for 1st. The song just plays and the first to name it wins. Sit back and watch the host’s screen.`)],
-      foot: footNote('Final standings come after the tiebreaker'),
-    });
-  }
-
+  const suddenIntroScreen = () => sharedIntro(sctx(), currentRound());
   /** Under a result when sudden death comes next: what happens, for the tied players and for everyone else. */
-  function suddenNext() {
-    const others = contenderNames(true);
-    const names = contenderNames(false);
-    return h('div', { class: 'ph-note-card', 'data-sudden-note': amContender() ? 'play' : 'watch' },
-      h('b', {}, 'Sudden death next! '),
-      amContender()
-        ? `You’re tied for 1st${others.length ? ` with ${nameList(others)}` : ''}. The song just plays: first to name the ${what()} wins.`
-        : `${nameList(names)} are tied for 1st. The song just plays and the first to name it wins. You watch this one.`);
-  }
+  const suddenNext = () => sharedNext(sctx());
 
   function resultScreen(r: RoundRow) {
     const rv = r.reveal as AnyReveal;
@@ -486,33 +452,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   }
 
   function suddenResultScreen(r: RoundRow, rv: SnippetSuddenReveal) {
-    const row = rv.rows.find((x) => x.playerId === seat.playerId);
-    const lbl = NAME_TARGET_LABELS[rv.target];
-    const lines: HTMLElement[] = [];
-    if (row) {
-      if (row.guesses.length === 0) lines.push(resultRow({ kind: 'none', label: lbl, word: 'No answer', points: '—', attrs: { 'data-mark': 'none' } }));
-      const counted = row.guesses.find((g) => (g.override ?? g.checker) && g.elapsedMs === row.rightMs);
-      for (const g of row.guesses) {
-        const ok = g.override ?? g.checker;
-        lines.push(resultRow({
-          kind: ok ? 'correct' : 'miss', label: youSaid(lbl, g.text), word: ok ? 'Got it' : 'Not it',
-          detail: g === counted ? `${formatSeconds(g.elapsedMs)}${row.order ? ` · ${ordinal(row.order)}` : ''}` : undefined,
-          points: '—', attrs: { 'data-mark': ok ? 'right' : 'wrong' },
-        }));
-      }
-    }
-    const o = rv.outcome;
-    const winner = o.status === 'winner' ? pub!.players.find((p) => p.id === o.winnerId) : null;
-    const line = o.status === 'suddenDeath' ? 'Still tied: one more song.' : winner ? (winner.id === seat.playerId ? 'You won the tiebreaker!' : `${winner.name} won the tiebreaker.`) : '';
-    const done = pub!.room.status === 'over';
-    return phoneScreen('result', {
-      cls: 'bz-result',
-      attrs: { 'data-sudden': '' },
-      head: [top(true), stateRow('Sudden death', line)],
-      body: [songCard(rv.song), ...(lines.length ? [h('section', { class: 'ph-card ph-result', 'aria-label': 'Your result' }, ...lines)] : []),
-        o.status === 'suddenDeath' ? suddenNext() : h('p', { class: 'ph-hint center', 'data-sudden-line': '' }, line)],
-      foot: done ? finalFoot(r) : hostReady(),
-    });
+    return sharedResult(sctx(), r, rv);
   }
 
   function standings(gained: number, rv: SnippetReveal) {

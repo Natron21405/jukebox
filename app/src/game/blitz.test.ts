@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONFIG, blitzLive, blitzPoints, seededRng, type BlitzReveal, type GameSong } from '../logic';
+import { CONFIG, blitzLive, blitzPoints, finalStandings, seededRng, tiebreakRows, type BlitzReveal, type BlitzSuddenReveal, type GameSong } from '../logic';
 import {
   HostSession, createFakeBackend, createHostRoom, joinGame, memoryKV, startPhoneSession,
   type FakeBackend, type GuessRaw, type PhoneSession,
 } from '../net';
 import { BlitzGame } from './blitz';
-import { gamePhase, winnerOf } from './closestYear';
+import { gamePhase, suddenDeathContenders, winnerOf } from './closestYear';
 
 // Made-up songs only.
 const POOL: GameSong[] = Array.from({ length: 20 }, (_, n) => ({
@@ -230,5 +230,80 @@ describe('Blitz over the fake net', () => {
       }
     }
     expect(new Set(ids).size).toBe(16);
+  });
+});
+
+describe('Blitz sudden death over the fake net', () => {
+  it('a full 0-0 tie after the last song plays a sudden-death song among the tied; its points never count', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const [ana, bo, cy] = r.phones;
+    await r.host.updateRoom({ settings: { roundsPlayed: 4 } }); // jump to the last song
+    const last = await r.game.nextRound();
+    if (last.status !== 'started') throw new Error('no round');
+    r.tick(CONFIG.blitz.countdownMs + 20_000 + CONFIG.host.closeGraceMs);
+    const rv = (await r.game.check()) as BlitzReveal;
+    // Nobody named it: everyone is level on points (0) and time (0), so all three play sudden death (no alphabetical winner).
+    expect(rv.outcome).toEqual({ status: 'suddenDeath', contenders: expect.arrayContaining([ana.seat.playerId, bo.seat.playerId, cy.seat.playerId]) });
+    let s = await r.host.state();
+    expect(s.room.status).toBe('playing');
+    expect(winnerOf(s.room.settings)).toBeNull();
+    expect(suddenDeathContenders(s.room.settings)).toHaveLength(3);
+
+    const sd = await r.game.nextRound();
+    if (sd.status !== 'started') throw new Error('no sudden-death round');
+    expect(sd.kind).toBe('sudden_death');
+    s = await r.host.state();
+    const live = blitzLive(s.round!.live)!;
+    expect(live.endsAt - live.startAt).toBe(CONFIG.speedSuddenDeath.seconds * 1000);
+    const song = await songOf(r);
+    r.tick(CONFIG.blitz.countdownMs + 2_000);
+    expect((await guess(bo, sd.roundId, song.title, 2_000)).ok).toBe(true);
+    expect(await r.game.check()).toBeNull(); // Ana and Cy still race for 2nd
+    r.tick(1_000);
+    expect((await guess(cy, sd.roundId, song.title, 3_000)).ok).toBe(true);
+    // Bo 1st, Cy 2nd: Ana can only be 3rd, so the song ends at once.
+    const sdr = (await r.game.check()) as BlitzSuddenReveal;
+    expect(sdr.kind).toBe('sudden_death');
+    expect(sdr.outcome).toEqual({ status: 'winner', winnerId: bo.seat.playerId, decidedBy: 'suddenDeath' });
+    s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: bo.seat.playerId, decidedBy: 'suddenDeath' });
+    expect(s.players.map((p) => [p.score, p.artist_hits])).toEqual([[0, 0], [0, 0], [0, 0]]); // sudden-death points never count
+    const order = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), bo.seat.playerId, tiebreakRows(s.round));
+    expect(order.map((x) => [x.id, x.rank])).toEqual([[bo.seat.playerId, 1], [cy.seat.playerId, 2], [ana.seat.playerId, 3]]);
+  });
+
+  it('only the tied players answer; nobody gets it: another sudden-death song; Count it can settle it', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const [ana, bo, cy] = r.phones;
+    await r.host.updateRoom({ settings: { roundsPlayed: 5, suddenDeath: [ana.seat.playerId, bo.seat.playerId] } });
+    const sd = await r.game.nextRound();
+    if (sd.status !== 'started') throw new Error('no sudden-death round');
+    expect(r.game.expectedIds(await r.host.state())).toEqual([ana.seat.playerId, bo.seat.playerId]);
+    r.tick(CONFIG.blitz.countdownMs + 1_000);
+    await guess(cy, sd.roundId, (await songOf(r)).title, 1_000); // not in it: never counts
+    await guess(ana, sd.roundId, 'Wrong Thing', 1_000);
+    r.tick(CONFIG.speedSuddenDeath.seconds * 1000 + CONFIG.host.closeGraceMs);
+    const rv = (await r.game.check()) as BlitzSuddenReveal;
+    expect(rv.outcome).toEqual({ status: 'suddenDeath', contenders: [ana.seat.playerId, bo.seat.playerId] });
+    expect(rv.rows.map((x) => x.playerId)).toEqual([ana.seat.playerId, bo.seat.playerId]);
+    let s = await r.host.state();
+    expect(s.room.status).toBe('playing');
+    expect(suddenDeathContenders(s.room.settings)).toHaveLength(2);
+    // The host counts Ana's answer after all: she wins the tiebreak.
+    const anaGuess = rv.rows[0].guesses[0];
+    const fixed = (await r.game.setGuessOverride(anaGuess.id, true)) as BlitzSuddenReveal;
+    expect(fixed.outcome).toEqual({ status: 'winner', winnerId: ana.seat.playerId, decidedBy: 'suddenDeath' });
+    s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    expect(s.players.every((p) => p.score === 0)).toBe(true);
+    // Undo: still tied, so another sudden-death song comes.
+    await r.game.setGuessOverride(anaGuess.id, null);
+    s = await r.host.state();
+    expect(s.room.status).toBe('playing');
+    expect((await r.game.nextRound()).status).toBe('started');
+    expect((await r.host.state()).round!.kind).toBe('sudden_death');
   });
 });

@@ -3,10 +3,12 @@ import type { Outcome } from './endgame';
 import { rankBoard } from './leaderboard';
 import type { NameTarget } from './lobby';
 import { blitzPoints, liveNow, livePausedAt, liveSeg, type LivePause } from './speed';
+import type { SpeedSuddenRow } from './speedSudden';
 
 /**
  * Blitz rules, pure (no network, no DOM): the round's live timing, when a song is over, the reveal and its scores, the
- * host's Count it / Reject, the end of the game (ties go to the lower total answer time) and what a phone may do next.
+ * host's Count it / Reject, the end of the game (ties go to the lower total answer time; a full tie for 1st plays sudden
+ * death, see speedSudden.ts) and what a phone may do next.
  * Points per right answer come from blitzPoints (speed.ts).
  */
 
@@ -167,13 +169,31 @@ export interface BlitzStanding { id: string; name: string; score: number; timeMs
 export const blitzBoard = (players: readonly BlitzStanding[]) =>
   rankBoard('blitz', players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.timeMs })));
 
-/** After a song: carry on, or (after the last one) the winner. No sudden death: a tie on points goes to the lower total time. */
+/**
+ * After a song: carry on, or (after the last one) the winner. A tie on points goes to the lower total time; players
+ * level on both for 1st play sudden death (logic/speedSudden.ts). Lower full ties just share a place.
+ */
 export function blitzOutcome(roundsPlayed: number, roundsTotal: number, players: readonly BlitzStanding[]): Outcome {
   if (roundsPlayed < roundsTotal || players.length === 0) return { status: 'continue' };
   const board = blitzBoard(players);
   const top = board[0];
+  const tied = board.filter((r) => r.rank === 1);
+  if (tied.length > 1) return { status: 'suddenDeath', contenders: tied.map((r) => r.id) };
   const level = board.filter((r) => r.total === top.total);
   return { status: 'winner', winnerId: top.id, decidedBy: level.length > 1 ? 'time' : 'score' };
+}
+
+/** The public reveal of a Blitz sudden-death song. Points are shown but never added to the totals. */
+export interface BlitzSuddenReveal {
+  mode: 'blitz';
+  kind: 'sudden_death';
+  song: BlitzSongInfo;
+  target: NameTarget;
+  seconds: number;
+  rows: SpeedSuddenRow[];
+  roundsPlayed: number;
+  roundsTotal: number;
+  outcome: Outcome;
 }
 
 // ------------------------------------------------------------------ a phone's answer box
@@ -222,7 +242,7 @@ export function wrongSeenAt(createdAt: string, now: number): number {
 
 /** End-of-game numbers from the stored reveals: songs played, and per player the songs named and the fastest answer. */
 export function blitzGameStats(reveals: readonly unknown[]): { songs: number; players: Map<string, { named: number; fastestMs: number | null }> } {
-  const rv = reveals.filter((r): r is BlitzReveal => (r as BlitzReveal | null)?.mode === 'blitz');
+  const rv = reveals.filter((r): r is BlitzReveal => (r as BlitzReveal | null)?.mode === 'blitz' && (r as { kind?: string }).kind !== 'sudden_death');
   const players = new Map<string, { named: number; fastestMs: number | null }>();
   for (const r of rv) {
     for (const row of r.rows) {

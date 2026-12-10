@@ -1,18 +1,19 @@
 import { CONFIG } from './config';
 import type { Outcome } from './endgame';
 import { closestYearOutcome } from './endgame';
-import type { BlitzRevealRow, BlitzSongInfo } from './blitz';
+import type { BlitzSongInfo } from './blitz';
 import { guessCounts } from './blitz';
 import type { NameTarget } from './lobby';
 import { rankBoard } from './leaderboard';
 import { liveNow, livePausedAt, liveSeg, snippetPoints, type LivePause } from './speed';
+import { resolveSpeedSudden, type SpeedSuddenRow } from './speedSudden';
 
 /**
  * Snippet rules, pure (no network, no DOM). A song is one round played in stages: clip 0 (1 s), then its answer window,
  * clip 1 (3 s, replayed from the same start point), its window, and so on (CONFIG.snippet.clipSeconds). One guess or
  * pass per clip; the first right one scores snippetPoints(stage) and that player sits out the rest of the song.
  * A tie for 1st at the end plays sudden death: one song with the Blitz rules among the tied players only, and the
- * order they name it in settles their places (see resolveSnippetSudden).
+ * order they name it in settles their places (see logic/speedSudden.ts, shared with Blitz).
  */
 
 // ------------------------------------------------------------------ live timing (RoundRow.live)
@@ -214,8 +215,8 @@ export function snippetOutcome(roundsPlayed: number, roundsTotal: number, player
 
 // ------------------------------------------------------------------ sudden death (one song with the Blitz rules)
 
-/** A sudden-death row: the Blitz row, plus `distance` = the answer time (null: did not get it), the shared tiebreak key. */
-export type SnippetSuddenRow = BlitzRevealRow & { distance: number | null };
+/** A sudden-death row (shared with Blitz: logic/speedSudden.ts). */
+export type SnippetSuddenRow = SpeedSuddenRow;
 
 /** The public reveal of a sudden-death song. Points are shown but never added to the totals. */
 export interface SnippetSuddenReveal {
@@ -230,41 +231,8 @@ export interface SnippetSuddenReveal {
   outcome: Outcome;
 }
 
-export const withDistance = (rows: readonly BlitzRevealRow[]): SnippetSuddenRow[] => rows.map((r) => ({ ...r, distance: r.rightMs }));
-
-/**
- * Who wins the sudden-death song: the fastest right answer among the contenders. Nobody got it, or the fastest time is
- * shared exactly: another song among those still level.
- */
-export function resolveSnippetSudden(contenders: readonly string[], rows: readonly Pick<BlitzRevealRow, 'playerId' | 'rightMs'>[]): Outcome {
-  if (contenders.length === 0) throw new Error('sudden death needs at least one contender');
-  if (contenders.length === 1) return { status: 'winner', winnerId: contenders[0], decidedBy: 'suddenDeath' };
-  const times = contenders.map((id) => ({ id, ms: rows.find((r) => r.playerId === id)?.rightMs ?? null }));
-  const got = times.filter((t) => t.ms !== null) as Array<{ id: string; ms: number }>;
-  if (got.length === 0) return { status: 'suddenDeath', contenders: [...contenders] };
-  const best = Math.min(...got.map((t) => t.ms));
-  const top = got.filter((t) => t.ms === best);
-  if (top.length === 1) return { status: 'winner', winnerId: top[0].id, decidedBy: 'suddenDeath' };
-  return { status: 'suddenDeath', contenders: top.map((t) => t.id) };
-}
-
-/**
- * Is the sudden-death song settled before its time? Yes once nobody can change the order any more: every tied player
- * still in (`expected`) has it or is out of tries; or someone has it and at most one player is still trying (that one
- * can only come after them). A player whose guess is not checked yet is still trying. Nobody has it yet: wait for
- * everyone (or the time), because the song may still find a winner.
- */
-export function suddenSettled(expected: readonly string[], guesses: readonly Pick<SnippetGuess, 'playerId' | 'verdict'>[], maxTries = CONFIG.blitz.maxTries): boolean {
-  if (expected.length === 0) return false;
-  let right = 0;
-  let trying = 0;
-  for (const id of expected) {
-    const mine = guesses.filter((g) => g.playerId === id && g.verdict !== 'pass');
-    if (mine.some((g) => g.verdict === 'right')) right += 1;
-    else if (mine.length < maxTries || mine.some((g) => g.verdict === null)) trying += 1;
-  }
-  return trying === 0 || (right > 0 && trying <= 1);
-}
+/** Who wins the sudden-death song (shared with Blitz: resolveSpeedSudden). */
+export const resolveSnippetSudden = resolveSpeedSudden;
 
 // ------------------------------------------------------------------ a phone's answer box
 

@@ -236,9 +236,10 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
         text: [`Your phone tells you at once: Got it, or Not it. Not it? Wait ${wait} seconds, then you get one more try. Wrong answers cost nothing.`],
       },
       {
-        title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.blitzSongs} songs. Tied? The faster total time wins.` : 'Tied on points? The faster total time wins.',
-        art: () => winArt([ctx.inRoom ? `${ctx.blitzSongs} songs` : 'Most points', 'Tied? Faster total answer time wins.']),
-        text: [`${ctx.inRoom ? `After ${ctx.blitzSongs} songs` : 'After the last song'}, the most points wins. Tied on points? Whoever took less time over their right answers wins.`],
+        title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.blitzSongs} songs. Tied? Faster total time wins, then sudden death.` : 'Tied on points? Faster total time wins, then sudden death.',
+        art: () => winArt([ctx.inRoom ? `${ctx.blitzSongs} songs` : 'Most points', 'Tied? Faster total time, then sudden death.']),
+        text: [`${ctx.inRoom ? `After ${ctx.blitzSongs} songs` : 'After the last song'}, the most points wins. Tied on points? Whoever took less time over their right answers wins.`,
+          'Still tied for 1st? Sudden death: the song just plays, and the first of the tied players to name it wins.'],
       },
     ];
   }

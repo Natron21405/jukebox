@@ -1,13 +1,14 @@
 import {
-  CONFIG, applyBlitzOverride, applySnippetOverride, audioOutput, blitzLive, blitzPoints, buildBlitzRows, buildSnippetRows,
-  chooseNextSong, isGuessRight, makeBlitzLive, makeSnippetLive, nameTarget, normalizeSettings, resolveSnippetSudden, snippetLive,
-  snippetMaxSeconds, snippetOutcome, snippetPoints, snippetStep, songChoices, withDistance, suddenSettled, speedPaused, pauseLive, resumeLive,
-  resumeSnippetLive, liveSeg,
+  CONFIG, applySnippetOverride, audioOutput, blitzLive, blitzPoints, buildSnippetRows,
+  chooseNextSong, isGuessRight, makeBlitzLive, makeSnippetLive, nameTarget, normalizeSettings, snippetLive,
+  snippetMaxSeconds, snippetOutcome, snippetPoints, snippetStep, songChoices, speedPaused, pauseLive, resumeLive,
+  resumeSnippetLive, liveSeg, speedSuddenSeconds,
   type GameSong, type LobbySettings, type Outcome, type Rng, type SnippetReveal, type SnippetSuddenReveal,
 } from '../logic';
 import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
 import { gamePhase, outcomeMismatch, suddenDeathContenders, type GamePhase } from './closestYear';
 import { checkNewGuesses } from './guessChecker';
+import { suddenDone, suddenLiveSeconds, suddenOverride, suddenResult, suddenRoundSeconds } from './speedSudden';
 
 /**
  * Snippet, host side. Like BlitzGame it holds no game state of its own: everything lives in the room, so a fresh
@@ -41,8 +42,8 @@ export type SnippetNextRound =
 export type AnyReveal = SnippetReveal | SnippetSuddenReveal;
 
 const roundsPlayedOf = (settings: Record<string, unknown>) => (typeof settings.roundsPlayed === 'number' ? settings.roundsPlayed : 0);
-/** Seconds a sudden-death song runs for: the whole preview, then time to answer (CONFIG.snippet.suddenDeathSeconds). */
-export const suddenSeconds = () => CONFIG.snippet.suddenDeathSeconds;
+/** Seconds a sudden-death song runs for: the whole preview, then time to answer (CONFIG.speedSuddenDeath.seconds). */
+export const suddenSeconds = speedSuddenSeconds;
 
 export class SnippetGame {
   private readonly songs: Map<string, GameSong>;
@@ -92,8 +93,7 @@ export class SnippetGame {
       const sudden = suddenDeathContenders(s.room.settings).length > 0;
       const kind = sudden ? 'sudden_death' as const : 'normal' as const;
       const clipUrl = audioOutput(s.room.settings) === 'phones' ? picked.song.previewUrl : null;
-      const grace = CONFIG.host.closeGraceMs / 1000 + 1;
-      const seconds = sudden ? Math.ceil(CONFIG.blitz.countdownMs / 1000 + suddenSeconds() + grace) : snippetMaxSeconds();
+      const seconds = sudden ? suddenRoundSeconds() : snippetMaxSeconds();
       const round = await this.d.session.startRound(picked.song.id, { kind, seconds, clipUrl });
       this.roster = { roundId: round.id, ids: new Set(s.players.filter((p) => p.connected).map((p) => p.id)) };
       await this.d.session.setLive(round.id, { ...this.firstLive(sudden) });
@@ -178,8 +178,7 @@ export class SnippetGame {
     const song = s.round ? this.songs.get(s.round.song_id) : undefined;
     const target = nameTarget(s.room.settings);
     const sudden = s.round?.kind === 'sudden_death';
-    const live = blitzLive(s.round?.live);
-    const seconds = live ? (live.endsAt - live.startAt) / 1000 : suddenSeconds();
+    const seconds = suddenLiveSeconds(s.round?.live);
     return (g: HostGuessRow) => {
       if (!song || g.verdict === 'pass') return null;
       const ok = isGuessRight(g.text, song, target);
@@ -211,11 +210,8 @@ export class SnippetGame {
     if (speedPaused(r)) return null; // nothing moves on while the host has paused
     const expected = this.expectedIds(s);
     if (sudden) {
-      const live = blitzLive(r.live)!;
       // Ends as soon as the places are settled (e.g. 3 tied and 2 have it: the third is 3rd), or when time is up.
-      const done = suddenSettled(expected, guesses.map((g) => ({ playerId: g.player_id, verdict: g.verdict })), CONFIG.blitz.maxTries);
-      if (!done && this.d.now() < live.endsAt + CONFIG.host.closeGraceMs) return null;
-      return this.endRound();
+      return suddenDone(expected, guesses, r.live, this.d.now()) ? this.endRound() : null;
     }
     const live = snippetLive(r.live)!;
     const step = snippetStep(live, this.d.now(), expected, guesses.map((g) => ({ playerId: g.player_id, stage: g.stage, verdict: g.verdict })));
@@ -256,12 +252,8 @@ export class SnippetGame {
 
       if (r.kind === 'sudden_death') {
         const contenders = suddenDeathContenders(s.room.settings);
-        const live = blitzLive(r.live);
-        const seconds = live ? (live.endsAt - live.startAt) / 1000 : suddenSeconds();
-        const rows = withDistance(buildBlitzRows(contenders, guesses.filter((g) => contenders.includes(g.player_id)).map((g) => ({
-          id: g.id, playerId: g.player_id, tryNo: g.try_no, elapsedMs: g.elapsed_ms, text: g.text, verdict: g.verdict,
-        })), checker, seconds));
-        const outcome = resolveSnippetSudden(contenders, rows);
+        const seconds = suddenLiveSeconds(r.live);
+        const { rows, outcome } = suddenResult(contenders, guesses, checker, seconds);
         const reveal: SnippetSuddenReveal = {
           mode: 'snippet', kind: 'sudden_death', song: songInfo, target, seconds, rows, roundsPlayed, roundsTotal: st.snippetSongs, outcome,
         };
@@ -298,17 +290,12 @@ export class SnippetGame {
       const old = r.reveal as AnyReveal;
       if (old.mode !== 'snippet') return null;
       if (old.kind === 'sudden_death') {
-        const res = applyBlitzOverride(old.rows, old.seconds, guessId, value);
+        const res = suddenOverride(old.rows, old.seconds, guessId, value);
         if (!res) return null;
-        const rows = withDistance(res.rows);
-        const outcome = resolveSnippetSudden(rows.map((x) => x.playerId), rows);
-        const payload: SnippetSuddenReveal = { ...old, rows, outcome };
+        const payload: SnippetSuddenReveal = { ...old, rows: res.rows, outcome: res.outcome };
         await session.reveal(r.id, payload, []);
-        const row = rows.find((x) => x.playerId === res.playerId)!;
-        const g = row.guesses.find((x) => x.id === guessId)!;
-        const counts = g.override ?? g.checker;
-        await session.markGuess(guessId, counts ? 'right' : 'wrong', counts && row.rightMs === g.elapsedMs ? row.points : 0).catch(() => null);
-        await this.saveOutcome(old.roundsPlayed, outcome);
+        await session.markGuess(guessId, res.mark.verdict, res.mark.points).catch(() => null);
+        await this.saveOutcome(old.roundsPlayed, res.outcome);
         return payload;
       }
       const res = applySnippetOverride(old.rows, guessId, value);

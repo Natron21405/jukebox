@@ -1,21 +1,22 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, blitzClock, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings, ordinal,
-  speedPaused, snippetBoard, snippetClock, snippetGameStats, snippetLive, suddenDeathBoard, tiebreakRows,
-  type GameSong, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type SnippetSuddenRow,
+  CONFIG, NAME_TARGET_LABELS, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings, ordinal,
+  speedPaused, snippetBoard, snippetClock, snippetGameStats, snippetLive, tiebreakRows,
+  type GameSong, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal,
 } from '../logic';
 import { SnippetGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type AnyReveal, type SnippetNextRound } from '../game';
 import { startServerClock, type HostState, type PublicRoomState, type ServerClock } from '../net';
 import { h, show, withTimeout } from './dom';
 import { countdownWave, hostStage, icon, paintCountdownWave } from './kit';
 import {
-  audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, nameList, overView, pauseButton, pausedOverlay, playerChip, revealTier,
-  revealTop, revealView, roomTag, stageNotice, stageTop, suddenDeathView, DECIDED_BY, type RevealEntry,
+  audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, overView, pauseButton, pausedOverlay, playerChip, revealTier,
+  revealTop, revealView, roomTag, stageNotice, stageTop, DECIDED_BY, type RevealEntry,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
 import { createAutoNext, pressNext } from './autoNext';
 import type { HostGame, HostGameDeps } from './hostGame';
 import { playSegmentWith } from './clipSegment';
+import { paintSuddenClock, suddenExplainer, suddenPausedText, suddenRevealScreen as suddenRevealScreen_ } from './speedSudden';
 
 /**
  * Snippet on the host screen. "Song 3 of 12 · Get ready" (3 s), then clip 1 (1 s) plays from 1.5 s into the preview;
@@ -180,25 +181,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
 
   /** Sudden death: seconds left in the song, and the tied players lighting up in the order they get it. */
   function paintSudden() {
-    const live = blitzLive(freshLive());
-    const c = blitzClock(live, serverNow());
-    const seconds = live ? (live.endsAt - live.startAt) / 1000 : CONFIG.snippet.suddenDeathSeconds;
-    if (c.phase === 'ready') {
-      bigEl!.textContent = String(Math.max(1, Math.ceil(c.msToStart / 1000)));
-      bigEl!.dataset.phase = 'ready';
-      subEl!.textContent = 'Get ready';
-      paintCountdownWave(waveEl, seconds, seconds);
-    } else if (c.phase === 'playing') {
-      bigEl!.textContent = String(Math.ceil(c.msLeft / 1000));
-      bigEl!.dataset.phase = 'playing';
-      subEl!.textContent = 'seconds left · first to name it wins';
-      paintCountdownWave(waveEl, c.msLeft / 1000, seconds);
-    } else {
-      bigEl!.textContent = 'Time’s up';
-      bigEl!.dataset.phase = 'over';
-      subEl!.textContent = '';
-      paintCountdownWave(waveEl, 0, seconds);
-    }
+    paintSuddenClock({ big: bigEl!, sub: subEl!, wave: waveEl }, freshLive(), serverNow());
     paintRoster(0);
   }
 
@@ -301,7 +284,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const key = plan.key;
     const startAt = now ? Date.now() : plan.startAt - offset;
     playSegmentWith(player, {
-      url, offsetSeconds: r.kind === 'sudden_death' ? CONFIG.snippet.suddenDeathClipStartSeconds : CONFIG.snippet.clipStartSeconds,
+      url, offsetSeconds: r.kind === 'sudden_death' ? CONFIG.speedSuddenDeath.clipStartSeconds : CONFIG.snippet.clipStartSeconds,
       startAt, lengthMs: plan.endAt - Math.max(plan.startAt, now ? serverNow() : plan.startAt),
     }).then((startedLocal) => {
       if (stopped || playingKey !== key) return;
@@ -330,15 +313,10 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   ];
 
   function betweenScreen(s: HostState) {
-    const contenders = suddenDeathContenders(s.room.settings);
-    if (contenders.length > 0) {
-      const tied = s.players.filter((p) => contenders.includes(p.id));
-      const more = tied.length > 2 ? '\nThe others keep going: the order you get it in decides the next places.' : '';
-      return suddenDeathView({
+    if (suddenDeathContenders(s.room.settings).length > 0) {
+      return suddenExplainer({
+        s, mode, code: deps.code, what: what(s), busy, onNext: () => void next(),
         auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
-        mode, code: deps.code, busy, onNext: () => void next(),
-        contenders: tied.map((p) => ({ name: p.name, stat: `${p.score.toLocaleString('en-US')} pts` })),
-        rule: `Sudden death! The song just plays. First to name the ${what(s)} wins.\nOnly ${nameList(tied.map((p) => p.name))} answer, ${CONFIG.blitz.maxTries} tries each.${more}`,
       }, ...alerts());
     }
     const first = songsPlayed(s) === 0;
@@ -365,10 +343,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
 
   /** The paused card's line. */
   function pausedText(s: HostState) {
-    if (s.round?.kind === 'sudden_death') {
-      const c = blitzClock(blitzLive(s.round.live), serverNow());
-      return `Music and timer are stopped${c.phase === 'playing' ? ` at ${Math.ceil(c.msLeft / 1000)} sec` : ''}. Answers already in are kept.`;
-    }
+    if (s.round?.kind === 'sudden_death') return suddenPausedText(s.round.live, serverNow());
     const c = snippetClock(snippetLive(s.round?.live), serverNow());
     return c.phase === 'clip'
       ? 'Music and timer are stopped. This clip plays again from its start when you resume. Answers already in are kept.'
@@ -458,31 +433,11 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   }
 
   function suddenRevealScreen(s: HostState, rv: SnippetSuddenReveal) {
-    const rowsById = new Map<string, SnippetSuddenRow>(rv.rows.map((r) => [r.playerId, r]));
-    const people = s.players.filter((p) => rowsById.has(p.id));
-    const board = suddenDeathBoard('snippet', people.map((p) => ({ id: p.id, name: p.name, total: p.score })), rv.rows.map((r) => ({ playerId: r.playerId, distance: r.distance })));
-    const tier = revealTier(board.length);
-    const entries: RevealEntry[] = board.map((b) => {
-      const r = rowsById.get(b.id);
-      return {
-        attrs: { 'data-player': b.name, 'data-rank': String(b.rank), 'data-total': String(b.total), 'data-round': '0' },
-        rank: b.rank, name: b.name,
-        guess: [r?.rightMs != null
-          ? h('span', { class: 'c-guess bz-when', 'data-time': String(r.rightMs), 'data-order': String(r.order ?? '') },
-            h('span', { class: 'bz-order' }, ordinal(r.order ?? 0)), ` ${formatSeconds(r.rightMs)}`)
-          : h('span', { class: 'c-guess bz-when none' }, '—')],
-        artist: answerCell(r?.guesses ?? [], (i) => ({ 'data-try': String(r!.guesses[i].tryNo) })),
-        round: h('span', { class: 'c-num c-round zero' }, '—'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
-      };
-    });
-    const o = rv.outcome;
-    const label = o.status === 'winner' ? 'Final results' : 'Sudden death';
-    return revealView({
-      code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
-      stageClass: 'reveal-blitz reveal-snippet', top: revealTop(rv.song, `Sudden death · ${MODE_NAME[mode]}`, tier),
-      entries, tier, label, busy, cols: ['#', 'Player', 'Time', 'Answer', 'Song', 'Total'], attrs: { 'data-sudden': '' },
-      onNext: () => onRevealNext(o.status, s),
+    return suddenRevealScreen_({
+      s, rv, mode, code: deps.code, busy, stageClass: 'reveal-blitz reveal-snippet',
+      auto: (label) => auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
+      answerCell: (r) => answerCell(r?.guesses ?? [], (i) => ({ 'data-try': String(r!.guesses[i].tryNo) })),
+      onNext: () => onRevealNext(rv.outcome.status, s),
     }, ...alerts());
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIG, applyBlitzOverride, blitzBoard, blitzClock, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, buildBlitzRows, formatSeconds,
+  CONFIG, applyBlitzOverride, blitzBoard, blitzClock, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, blitzGameStats, buildBlitzRows, finalStandings, formatSeconds,
   guessBoxStatus, makeBlitzLive, type BlitzGuess,
 } from '.';
 
@@ -99,10 +99,39 @@ describe('Blitz standings and the end of the game', () => {
     expect(board.find((r) => r.id === 'b')!.hits).toBe(7_000); // the time as given, not the sort key
     expect(blitzBoard([p('a', 5, 10), p('b', 5, 10)]).map((r) => r.rank)).toEqual([1, 1]);
   });
-  it('carries on until the last song, then names the winner (time breaks a tie, no sudden death)', () => {
+  it('carries on until the last song, then names the winner (time breaks a tie on points)', () => {
     expect(blitzOutcome(4, 5, [p('a', 10, 1)])).toEqual({ status: 'continue' });
     expect(blitzOutcome(5, 5, [p('a', 900, 5_000), p('b', 800, 1_000)])).toEqual({ status: 'winner', winnerId: 'a', decidedBy: 'score' });
     expect(blitzOutcome(5, 5, [p('a', 900, 5_000), p('b', 900, 4_000)])).toEqual({ status: 'winner', winnerId: 'b', decidedBy: 'time' });
+  });
+});
+
+describe('Blitz sudden death (a full tie for 1st)', () => {
+  const p = (id: string, score: number, timeMs: number) => ({ id, name: id.toUpperCase(), score, timeMs });
+  it('level on points and time for 1st after the last song: sudden death among them, never alphabetical', () => {
+    expect(blitzOutcome(5, 5, [p('b', 0, 0), p('a', 0, 0)])).toEqual({ status: 'suddenDeath', contenders: ['a', 'b'] });
+    expect(blitzOutcome(5, 5, [p('a', 1800, 6_000), p('b', 1800, 6_000), p('c', 1800, 6_000), p('d', 900, 1_000)]))
+      .toEqual({ status: 'suddenDeath', contenders: ['a', 'b', 'c'] });
+    // Level on points only: the lower total time still wins outright.
+    expect(blitzOutcome(5, 5, [p('a', 1800, 6_000), p('b', 1800, 6_001)])).toEqual({ status: 'winner', winnerId: 'a', decidedBy: 'time' });
+    // Not the last song yet: carry on even when everyone is level.
+    expect(blitzOutcome(4, 5, [p('a', 0, 0), p('b', 0, 0)])).toEqual({ status: 'continue' });
+  });
+  it('only a tie for 1st plays sudden death: lower full ties share a place', () => {
+    const players = [p('a', 2000, 5_000), p('b', 900, 3_000), p('c', 900, 3_000), p('d', 0, 0), p('e', 0, 0)];
+    expect(blitzOutcome(5, 5, players)).toEqual({ status: 'winner', winnerId: 'a', decidedBy: 'score' });
+    expect(blitzBoard(players).map((r) => [r.id, r.rank])).toEqual([['a', 1], ['b', 2], ['c', 2], ['d', 4], ['e', 4]]);
+  });
+  it('the final places put the sudden-death winner alone in 1st, the others by their sudden-death time', () => {
+    const players = [p('a', 0, 0), p('b', 0, 0), p('c', 0, 0)].map((x) => ({ id: x.id, name: x.name, total: x.score, hits: x.timeMs }));
+    const order = finalStandings('blitz', players, 'c', [{ playerId: 'a', distance: null }, { playerId: 'b', distance: 4_000 }, { playerId: 'c', distance: 2_000 }]);
+    expect(order.map((r) => [r.id, r.rank])).toEqual([['c', 1], ['b', 2], ['a', 3]]);
+  });
+  it('game stats leave out sudden-death songs', () => {
+    const row = { playerId: 'a', guesses: [], rightMs: 1_000, points: 0, order: 1 };
+    const st = blitzGameStats([{ mode: 'blitz', kind: 'normal', rows: [row] }, { mode: 'blitz', kind: 'sudden_death', rows: [{ ...row, rightMs: 500, distance: 500 }] }]);
+    expect(st.songs).toBe(1);
+    expect(st.players.get('a')).toEqual({ named: 1, fastestMs: 1_000 });
   });
 });
 

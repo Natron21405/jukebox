@@ -1,4 +1,5 @@
 import type { GameMode } from '../lobby';
+import { blitzTurns } from './blitz';
 import { closestYearTurns } from './closestYear';
 import type { TurnRules } from './rules';
 
@@ -8,6 +9,7 @@ import type { TurnRules } from './rules';
  */
 export const TURN_RULES: Partial<Record<GameMode, TurnRules>> = {
   closest_year: closestYearTurns,
+  blitz: blitzTurns,
 };
 
 export function turnRules(game: GameMode): TurnRules {

@@ -1,0 +1,3 @@
+/* Blitz in turns: the party phone's Blitz look (style.css .bz) plus the retry slot. */
+.tbz-retry:empty { display: none; }
+.tbz-retry { display: flex; flex-direction: column; width: 100%; }

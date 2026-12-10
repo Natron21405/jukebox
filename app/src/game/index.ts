@@ -4,3 +4,4 @@ export * from './timeline';
 export * from './timelinePhone';
 export * from './blitz';
 export * from './guessChecker';
+export * from './snippet';

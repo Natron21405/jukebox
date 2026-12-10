@@ -89,6 +89,10 @@ export const CONFIG = {
     countdownMs: 3000,
     /** Every clip starts here in the preview, so each longer clip includes the shorter ones. */
     clipStartSeconds: 1.5,
+    /** Pause before each longer clip ("Next clip: 3 seconds"), so every device can rewind and players can look up. */
+    nextClipMs: 1500,
+    /** After a window's time is up, wait this long for answers already on their way before the next clip starts. */
+    stageGraceMs: 600,
   },
 
   /** Year picker on the phone (Closest Year). */

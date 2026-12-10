@@ -1,10 +1,10 @@
 /**
  * The one full list shown after each answer (everyone, scrolling). Pure: no UI, no network.
  * Closest Year ranks by points. Timeline ranks by cards, then by total artists guessed right (the game's tiebreak).
- * Blitz ranks by points, then by the lower total answer time.
+ * Blitz ranks by points, then by the lower total answer time. Snippet ranks by points only.
  * Players equal on every ranking key share a rank, and the next rank skips (1, 1, 3).
  */
-export type BoardMode = 'closestYear' | 'timeline' | 'blitz';
+export type BoardMode = 'closestYear' | 'timeline' | 'blitz' | 'snippet';
 
 export interface BoardInput {
   id: string;
@@ -29,7 +29,7 @@ const hitsKey = (mode: BoardMode, p: BoardInput) => (mode === 'timeline' ? p.hit
 /** Everyone, best first, with shared ranks. Equal entries are ordered by name so the list never jumps around. */
 export function rankBoard(mode: BoardMode, players: readonly BoardInput[]): BoardRow[] {
   const sorted = [...players]
-    .map((p) => ({ ...p, hits: mode === 'closestYear' ? 0 : p.hits ?? 0, key: hitsKey(mode, p) }))
+    .map((p) => ({ ...p, hits: mode === 'closestYear' || mode === 'snippet' ? 0 : p.hits ?? 0, key: hitsKey(mode, p) }))
     .sort((a, b) => b.total - a.total || b.key - a.key || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return sorted.map(({ key: _key, ...p }, i) => {
     const prev = sorted[i - 1];

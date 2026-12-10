@@ -91,14 +91,17 @@ var CONFIG = {
     /** Pause before each longer clip ("Next clip: 3 seconds"), so every device can rewind and players can look up. */
     nextClipMs: 1500,
     /** After a window's time is up, wait this long for answers already on their way before the next clip starts. */
-    stageGraceMs: 600,
-    /**
-     * Sudden death (a tie for 1st): one song on the Blitz rules. It runs this long: the whole preview plays (from
-     * suddenDeathClipStartSeconds to its end, about 28 s), then the rest is time to answer. Points slide from
-     * CONFIG.blitz.maxPoints to minPoints over it (shown, never added to the totals). It ends early once the places are settled.
-     */
-    suddenDeathSeconds: 40,
-    suddenDeathClipStartSeconds: 1.5
+    stageGraceMs: 600
+  },
+  /**
+   * Sudden death in the speed games (Blitz and Snippet; a full tie for 1st after the last song): one song on the Blitz
+   * rules among the tied players. It runs this long: the whole preview plays (from clipStartSeconds to its end, about
+   * 28 s), then the rest is time to answer. Points slide from CONFIG.blitz.maxPoints to minPoints over it (shown, never
+   * added to the totals). It ends early once the places are settled.
+   */
+  speedSuddenDeath: {
+    seconds: 40,
+    clipStartSeconds: 1.5
   },
   /**
    * Turn-based play (Duel = 2 players, Group = 2 to maxPlayers): sets of songs played on each person's own time and

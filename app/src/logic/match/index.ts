@@ -5,4 +5,5 @@ export * from './engine';
 export * from './closestYear';
 export * from './timeline';
 export * from './blitz';
+export * from './snippet';
 export * from './share';

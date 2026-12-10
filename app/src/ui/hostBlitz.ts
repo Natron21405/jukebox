@@ -1,8 +1,8 @@
 import {
   CONFIG, NAME_TARGET_LABELS, blitzBoard, blitzClock, blitzGameStats, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings,
-  ordinal, speedPaused, type BlitzReveal, type BlitzRevealRow, type GameSong,
+  ordinal, speedPaused, tiebreakRows, type BlitzReveal, type BlitzSuddenReveal, type GameSong,
 } from '../logic';
-import { BlitzGame, finalShownOn, gamePhase, standing, winnerOf, type BlitzNextRound } from '../game';
+import { BlitzGame, finalShownOn, gamePhase, standing, suddenDeathContenders, winnerOf, type AnyBlitzReveal, type BlitzNextRound } from '../game';
 import { startServerClock, type HostState, type PlayerRow, type PublicRoomState, type ServerClock } from '../net';
 import { h, show, withTimeout } from './dom';
 import { countdownWave, hostStage, icon, paintCountdownWave } from './kit';
@@ -15,6 +15,7 @@ import { createHostTutorial } from './hostTutorial';
 import { createAutoNext, pressNext } from './autoNext';
 import type { HostGame, HostGameDeps } from './hostGame';
 import { playSegmentWith } from './clipSegment';
+import { paintSuddenClock, suddenExplainer, suddenPausedText, suddenRevealScreen as suddenRevealView } from './speedSudden';
 
 /**
  * Blitz on the host screen: "Song 3 of 15 · Get ready" with a 3-second countdown while the clip loads everywhere, then
@@ -22,6 +23,9 @@ import { playSegmentWith } from './clipSegment';
  * time as they get it. No answers show until the reveal, which keeps Count it / Reject per guess. All state lives in
  * the room (game/blitz.ts), so a refresh carries on. Pause (top right, like the other games) freezes the song, the points
  * and the time left everywhere; its card has Resume and End game.
+ *
+ * Players level on points and total time for 1st after the last song play sudden death, as in Snippet (ui/speedSudden.ts):
+ * an explainer ("The song just plays. First to name it wins."), then one song among the tied players only.
  */
 export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame {
   const { session, player } = deps;
@@ -50,6 +54,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   let checking = false;
   let loading: Promise<void> | null = null;
   let ackOver = false;
+  /** The reveal whose "Sudden death" button was pressed: show the explainer, then play the tiebreak song. */
+  let suddenIntro = '';
   let stats: ReturnType<typeof blitzGameStats> | null = null;
   let statsKey = '';
   const tutorial = createHostTutorial(mode, session);
@@ -97,7 +103,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const gk = s.guesses.map((g) => `${g.id}${g.verdict ?? '-'}`).join(',');
     if (gk !== guessKey) { guessKey = gk; void check(); paintLive(); }
     const live = blitzLive(s.round?.live);
-    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${live?.startAt ?? ''}|${speedPaused(s.round)}|${s.players.map((p) => `${p.id}${p.score}${p.connected ? 1 : 0}`).join(',')}|${JSON.stringify(s.room.settings.tutorial ?? null)}|${finalShownOn(s.room.settings)}`;
+    const key = `${s.room.status}|${s.room.game_no}|${s.round?.id ?? ''}|${s.round?.status ?? ''}|${live?.startAt ?? ''}|${speedPaused(s.round)}|${s.players.map((p) => `${p.id}${p.score}${p.connected ? 1 : 0}`).join(',')}|${JSON.stringify(s.room.settings.tutorial ?? null)}|${JSON.stringify(s.room.settings.suddenDeath ?? null)}|${String(s.room.settings.roundsPlayed ?? 0)}|${finalShownOn(s.room.settings)}`;
     if (key === lastKey) return;
     lastKey = key;
     void ensureGame().then(async () => { await reload(); startTick(); void check(); void repair(); })
@@ -131,6 +137,11 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   /** The big number: the countdown while getting ready, then the points on offer sliding from 1,000 to 500. */
   function paintLive() {
     if (!bigEl || !hs?.round || !pub) return;
+    if (hs.round.kind === 'sudden_death') {
+      paintSuddenClock({ big: bigEl, sub: subEl!, wave: waveEl }, pub.round?.id === hs.round.id ? pub.round.live : hs.round.live, serverNow());
+      paintRoster();
+      return;
+    }
     const live = blitzLive(pub.round?.id === hs.round.id ? pub.round.live : hs.round.live);
     const c = blitzClock(live, serverNow());
     const seconds = live ? (live.endsAt - live.startAt) / 1000 : normalizeSettings(hs.room.settings).blitzSeconds;
@@ -154,15 +165,17 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     paintRoster();
   }
 
-  /** Each name lights up with its time as the player gets it; out of tries goes dim with "out". Never the answers. */
+  /** Each name lights up with its time (sudden death: place and time) as the player gets it; out of tries goes dim with "out". Never the answers. */
   function paintRoster() {
     if (!progressEl || !hs?.round || !pub) return;
     const roundId = hs.round.id;
+    const contenders = hs.round.kind === 'sudden_death' ? suddenDeathContenders(hs.room.settings) : null;
     const guesses = pub.guesses.filter((g) => g.round_id === roundId);
     const players = hs.players;
     const here = game ? new Set(game.expectedIds(hs)) : new Set(players.filter((p) => p.connected).map((p) => p.id));
     const grid = root.querySelector('.bz-roster .pgrid');
-    const shown = players.filter((p) => here.has(p.id) || guesses.some((g) => g.player_id === p.id));
+    const shown = players.filter((p) => (here.has(p.id) || guesses.some((g) => g.player_id === p.id)) && (!contenders || contenders.includes(p.id)));
+    const rightTimes = guesses.filter((g) => g.verdict === 'right').map((g) => g.elapsed_ms ?? 0).sort((a, b) => a - b);
     const states = shown.map((p) => {
       const mine = guesses.filter((g) => g.player_id === p.id);
       const right = mine.find((g) => g.verdict === 'right');
@@ -174,7 +187,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     grid.setAttribute('data-sig', sig);
     grid.replaceChildren(...states.map(({ p, right, out }) => {
       const chip = playerChip(p, !!right, true, right
-        ? h('span', { class: 'away-word bz-time', 'data-time': String(right.elapsed_ms ?? '') }, formatSeconds(right.elapsed_ms ?? 0))
+        ? h('span', { class: 'away-word bz-time', 'data-time': String(right.elapsed_ms ?? '') },
+          contenders ? `${ordinal(rightTimes.indexOf(right.elapsed_ms ?? 0) + 1)} · ${formatSeconds(right.elapsed_ms ?? 0)}` : formatSeconds(right.elapsed_ms ?? 0))
         : out ? h('span', { class: 'away-word', 'data-out': '' }, 'Out') : null);
       if (out) { chip.classList.add('bz-out'); chip.firstElementChild?.replaceWith(icon('miss', 28)); }
       return chip;
@@ -186,6 +200,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const g = await ensureGame();
     const r: BlitzNextRound = await g.nextRound();
     if (r.status === 'exhausted') exhausted = { resetWouldHelp: r.resetWouldHelp };
+    suddenIntro = '';
   });
   const skip = () => guarded(async () => { await game?.skipRound(); });
   const pause = (on: boolean) => guarded(async () => { await game?.setPaused(on); });
@@ -234,7 +249,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const key = playingRound;
     // Asked late (a reload or a resume mid-song), the segment starts further in and still stops at the song's end.
     playSegmentWith(player, {
-      url, offsetSeconds: CONFIG.blitz.clipStartSeconds, startAt: now ? Date.now() : live.startAt - offset,
+      url, offsetSeconds: r.kind === 'sudden_death' ? CONFIG.speedSuddenDeath.clipStartSeconds : CONFIG.blitz.clipStartSeconds, startAt: now ? Date.now() : live.startAt - offset,
       lengthMs: now ? live.endsAt - Math.max(live.startAt, serverNow()) : live.endsAt - live.startAt,
     }).then((startedLocal) => {
       if (stopped || playingRound !== key) return;
@@ -252,6 +267,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   // ------------------------------------------------------------------ screens
   const songsPlayed = (s: HostState) => (typeof s.room.settings.roundsPlayed === 'number' ? (s.room.settings.roundsPlayed as number) : 0);
   const songTag = (s: HostState) => {
+    if (s.round?.kind === 'sudden_death' && gamePhase(s) !== 'between') return 'SUDDEN DEATH';
     const total = normalizeSettings(s.room.settings).blitzSongs;
     return `SONG ${Math.min(songsPlayed(s) + (gamePhase(s) === 'reveal' ? 0 : 1), total)} / ${total}`;
   };
@@ -260,24 +276,32 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     notice && stageNotice(notice),
   ];
 
+  const what = (s: HostState) => NAME_TARGET_LABELS[nameTarget(s.room.settings)].toLowerCase();
+
   function betweenScreen(s: HostState) {
+    if (suddenDeathContenders(s.room.settings).length > 0) {
+      return suddenExplainer({
+        s, mode, code: deps.code, what: what(s), busy, onNext: () => void next(),
+        auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
+      }, ...alerts());
+    }
     const first = songsPlayed(s) === 0;
     const st = normalizeSettings(s.room.settings);
     if (first) {
       const tut = tutorial.view({ settings: s.room.settings, code: deps.code, busy, onPlay: () => void next() });
       if (tut) { for (const a of alerts()) if (a) tut.append(a); return tut; }
     }
-    const what = NAME_TARGET_LABELS[nameTarget(s.room.settings)].toLowerCase();
     return betweenView({
       stageTag: songTag(s), stageRest: MODE_NAME[mode], code: deps.code, players: s.players, busy, onNext: () => void next(),
       line: first ? 'Everyone ready? Phones out.' : 'Next song coming up',
-      sub: first ? `${st.blitzSongs} songs · ${st.blitzSeconds} seconds a song · name the ${what}, fast` : '',
+      sub: first ? `${st.blitzSongs} songs · ${st.blitzSeconds} seconds a song · name the ${what(s)}, fast` : '',
       buttonLabel: first ? 'Play first song' : 'Play next song',
     }, ...alerts());
   }
 
   /** The paused card's line: where the song stopped. */
   function pausedText(s: HostState) {
+    if (s.round?.kind === 'sudden_death') return suddenPausedText(s.round.live, serverNow());
     const c = blitzClock(blitzLive(s.round?.live), serverNow());
     const at = c.phase === 'playing' ? ` at ${Math.ceil(c.msLeft / 1000)} sec` : '';
     return `Music, points and timer are stopped${at}. Answers already in are kept.`;
@@ -285,17 +309,18 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
 
   function listeningScreen(s: HostState) {
     const paused = speedPaused(s.round);
+    const sudden = s.round?.kind === 'sudden_death';
     bigEl = h('div', { class: 'countdown-num bz-big', 'data-countdown': '', 'aria-live': 'off' });
     subEl = h('p', { class: 'bz-sub', 'data-points-label': '' });
     waveEl = countdownWave();
     progressEl = h('p', { class: 'locked-head', 'data-progress': '' });
     const trouble = needTap || clipFailed;
-    const what = NAME_TARGET_LABELS[nameTarget(s.room.settings)];
-    return hostStage({ class: 'listening blitz', 'data-stage': 'listening' },
-      stageTop(songTag(s), `${MODE_NAME[mode]} · name the ${what.toLowerCase()}`, h('div', { class: 'tools' },
+    const rest = sudden ? `${MODE_NAME[mode]} · first to name the ${what(s)} wins` : `${MODE_NAME[mode]} · name the ${what(s)}`;
+    return hostStage({ class: 'listening blitz', 'data-stage': 'listening', ...(sudden ? { 'data-sudden': '' } : {}) },
+      stageTop(songTag(s), rest, h('div', { class: 'tools' },
         pauseButton(() => void pause(true), busy || paused),
         h('button', { class: 'hbtn quiet', 'data-action': 'skip', onclick: () => void skip() }, icon('skip', 24), 'Skip'),
-        roomTag(deps.code))),
+        roomTag(deps.code)), sudden),
       h('div', { class: 'timer-block bz-block', role: 'timer' },
         bigEl, subEl,
         trouble
@@ -316,7 +341,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   }
 
   /** The Answer cell: each typed guess with its mark and the host's one override control (Count it / Reject / Undo). */
-  function answerCell(row: BlitzRevealRow | undefined) {
+  function answerCell(row: { guesses: BlitzReveal['rows'][number]['guesses'] } | undefined) {
     if (!row || row.guesses.length === 0) {
       return h('span', { class: 'c-artist bz-answers', 'data-mark': 'answer', 'data-ok': 'none' }, h('span', { class: 'typed none' }, 'No answer'));
     }
@@ -331,7 +356,9 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   }
 
   function revealScreen(s: HostState) {
-    const rv = s.round!.reveal as BlitzReveal;
+    const any = s.round!.reveal as AnyBlitzReveal;
+    if (any.kind === 'sudden_death') return suddenRevealScreen(s, any);
+    const rv = any;
     const rowsById = new Map(rv.rows.map((r) => [r.playerId, r]));
     const board = blitzBoard(s.players.map(standing));
     const tier = revealTier(board.length);
@@ -351,19 +378,34 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
       };
     });
     const o = rv.outcome;
-    const label = o.status === 'winner' ? 'Final results' : 'Next song';
+    const label = o.status === 'winner' ? 'Final results' : o.status === 'suddenDeath' ? 'Sudden death' : 'Next song';
     return revealView({
       code: deps.code, auto: auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
       stageClass: 'reveal-blitz', top: revealTop(rv.song, `Song ${rv.roundsPlayed} / ${rv.roundsTotal} · ${MODE_NAME[mode]}`, tier),
       entries, tier, label, busy, cols: ['#', 'Player', 'Time', 'Answer', 'Song', 'Total'],
-      onNext: () => { if (o.status === 'winner') void finish(); else void next(); },
+      onNext: () => onRevealNext(o.status, s),
+    }, ...alerts());
+  }
+
+  function onRevealNext(status: string, s: HostState) {
+    if (status === 'winner') void finish();
+    else if (status === 'suddenDeath') { suddenIntro = s.round!.id; draw(); } // the explainer before the tiebreak song
+    else void next();
+  }
+
+  function suddenRevealScreen(s: HostState, rv: BlitzSuddenReveal) {
+    return suddenRevealView({
+      s, rv, mode, code: deps.code, busy, stageClass: 'reveal-blitz',
+      auto: (label) => auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
+      answerCell, onNext: () => onRevealNext(rv.outcome.status, s),
     }, ...alerts());
   }
 
   function overScreen(s: HostState) {
     const w = winnerOf(s.room.settings);
     const st = loadStats(s);
-    const order = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), w?.winnerId ?? null);
+    // Final places: a full tie for 1st settled in sudden death puts the winner alone in 1st, the others by when they got it.
+    const order = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), w?.winnerId ?? null, tiebreakRows(s.round));
     const total = st?.songs ?? songsPlayed(s);
     const win = order[0] && w ? order[0] : null;
     const named = (id: string) => st?.players.get(id)?.named ?? null;
@@ -416,7 +458,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     let node: Node;
     switch (phase) {
       case 'over': node = !ackOver && !finalShownOn(hs.room.settings) && hs.round?.status === 'revealed' && hs.round.reveal ? revealScreen(hs) : overScreen(hs); break;
-      case 'reveal': node = revealScreen(hs); break;
+      case 'reveal': node = suddenIntro === hs.round?.id ? betweenScreen(hs) : revealScreen(hs); break;
       case 'listening': node = listeningScreen(hs); break;
       case 'closed': node = closedScreen(hs); break;
       default: node = betweenScreen(hs);

@@ -1,8 +1,8 @@
 import {
   CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
-  placeChange, rankOf, finalStandings, speedPaused, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
+  placeChange, rankOf, finalStandings, speedPaused, tiebreakRows, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
 } from '../logic';
-import { finalShownOn, winnerOf } from '../game';
+import { finalShownOn, winnerOf, type AnyBlitzReveal } from '../game';
 import { startServerClock, type GuessRow, type PublicRoomState, type RoundRow, type ServerClock } from '../net';
 import { h, show, type Child } from './dom';
 import { icon, wave } from './kit';
@@ -10,6 +10,9 @@ import {
   bigButton, footNote, heroMessage, phoneScreen, placeMove, resultRow, songCard, stateRow, topRow, youChip, youSaid,
 } from './phoneKit';
 import { hostReady } from './phoneShared';
+import {
+  suddenContenders, suddenGotScreen, suddenIntroScreen, suddenNext, suddenPlayHint, suddenResultScreen, type SuddenPhoneCtx,
+} from './phoneSpeedSudden';
 import { createGuessBox, type GuessBox } from './guessBox';
 import { suggesterFor } from './names';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
@@ -24,6 +27,9 @@ import type { Suggester } from '../logic';
  * server clock (live.startAt via net/clock.ts). With the sound on the phones, from when this phone's own audio started
  * playing (clipSegment.ts); the server keeps that time if it fits the arrival time (within 3 s), so a phone whose
  * clip buffered late is not punished for it.
+ *
+ * Sudden death (a full tie for 1st after the last song, as in Snippet; screens shared in phoneSpeedSudden.ts): the tied
+ * players get the same answer box for the sudden-death song; everyone else watches.
  */
 export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneGame {
   const { phone, seat } = deps;
@@ -56,6 +62,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   const settings = () => normalizeSettings(pub?.room.settings);
   const target = (): NameTarget => nameTarget(pub?.room.settings);
   const played = () => (typeof pub?.room.settings.roundsPlayed === 'number' ? (pub.room.settings.roundsPlayed as number) : 0);
+  const contenders = () => suddenContenders(pub);
+  const amContender = () => contenders().includes(seat.playerId);
+  const sudden = (r: RoundRow | null) => r?.kind === 'sudden_death';
   const currentRound = (): RoundRow | null => {
     const r = pub?.round;
     return r && pub && r.game_no === pub.room.game_no && r.status !== 'skipped' ? r : null;
@@ -118,7 +127,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     audioKey = key;
     const offset = clock ? clock.offset() : 0;
     deps.sound?.segment({
-      url: r!.clip_url!, offsetSeconds: CONFIG.blitz.clipStartSeconds,
+      url: r!.clip_url!, offsetSeconds: sudden(r) ? CONFIG.speedSuddenDeath.clipStartSeconds : CONFIG.blitz.clipStartSeconds,
       startAt: live!.startAt - offset, lengthMs: live!.endsAt - live!.startAt,
     }, (at) => { audioStarted = { key, at }; });
   }
@@ -157,10 +166,13 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   // ------------------------------------------------------------------ pieces
   const chip = () => youChip(seat.name, `${(me()?.score ?? 0).toLocaleString('en-US')} pts`, { 'data-score': String(me()?.score ?? 0) });
   const songLabel = (done: boolean) => {
+    if (sudden(currentRound()) || (contenders().length > 0 && pub?.room.status === 'playing')) return 'SUDDEN DEATH';
     const total = settings().blitzSongs;
     return `SONG ${Math.min(Math.max(1, played() + (done ? 0 : 1)), total)} / ${total}`;
   };
-  const top = (done = false) => topRow(chip(), songLabel(done));
+  const top = (done = false) => topRow(chip(), songLabel(done), songLabel(done) === 'SUDDEN DEATH');
+  /** The shared sudden-death screens need the room, this player and this game's top row. */
+  const sctx = (): SuddenPhoneCtx => ({ pub: pub!, playerId: seat.playerId, top, finalFoot });
   const word = () => (target() === 'artist' ? 'Name the artist' : 'Name the song');
 
   // The answer screen's live parts, repainted every tick.
@@ -184,12 +196,13 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const bar = h('div', { class: 'timer-bar', role: 'progressbar', 'aria-label': 'Time left' }, timerFill);
     subLine = h('span', { class: 'ph-playing', 'data-playing': '' });
     pointsLine = h('div', { class: 'bz-points', 'data-points-now': '' });
+    const sd = sudden(currentRound());
     const node = phoneScreen('answer', {
       cls: 'bz',
-      attrs: { 'data-blitz': '' },
+      attrs: { 'data-blitz': '', ...(sd ? { 'data-sudden': '' } : {}) },
       head: [top(), stateRow(word(), subLine, timerBox), bar, box.el],
       body: [h('div', { class: 'bz-now' }, wave('phone'), pointsLine,
-        h('p', { class: 'ph-hint center' }, `Faster answers score more. ${CONFIG.blitz.maxTries} tries, close spelling is fine.`))],
+        h('p', { class: 'ph-hint center' }, sd ? suddenPlayHint({ pub: pub!, playerId: seat.playerId }) : `Faster answers score more. ${CONFIG.blitz.maxTries} tries, close spelling is fine.`))],
     });
     return node;
   }
@@ -219,7 +232,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       timerFill!.style.width = `${Math.min(100, (c.msLeft / (seconds * 1000)) * 100).toFixed(1)}%`;
       if (!paused && !subLine!.dataset.on) { subLine!.dataset.on = '1'; subLine!.replaceChildren(wave('small'), 'Song is playing'); }
       const now = Math.round(CONFIG.blitz.maxPoints - (CONFIG.blitz.maxPoints - CONFIG.blitz.minPoints) * Math.min(1, c.elapsedMs / (seconds * 1000)));
-      pointsLine!.textContent = `Up to ${now} points`;
+      pointsLine!.textContent = sudden(r) ? 'First to name it wins' : `Up to ${now} points`;
     } else {
       timerNum.textContent = '0';
       timerFill!.style.width = '0%';
@@ -267,7 +280,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const r = currentRound();
     if (!el || !r || !pub) return;
     const got = new Set((pub.guesses ?? []).filter((g) => g.round_id === r.id && g.verdict === 'right').map((g) => g.player_id)).size;
-    const here = pub.players.filter((p) => p.connected).length;
+    const here = sudden(r) ? contenders().length : pub.players.filter((p) => p.connected).length;
     el.textContent = `${got} of ${here} got it so far`;
   }
 
@@ -296,7 +309,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   }
 
   function resultScreen(r: RoundRow) {
-    const rv = r.reveal as BlitzReveal;
+    const any = r.reveal as AnyBlitzReveal;
+    if (any.kind === 'sudden_death') return suddenResultScreen(sctx(), r, any);
+    const rv = any;
     const row: BlitzRevealRow | undefined = rv.rows.find((x) => x.playerId === seat.playerId);
     const lbl = NAME_TARGET_LABELS[rv.target];
     const lines: HTMLElement[] = [];
@@ -318,7 +333,8 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     return phoneScreen('result', {
       cls: 'bz-result',
       head: [top(true), stateRow('Song result', 'Everyone’s answers are on the host’s screen')],
-      body: [songCard(rv.song), h('section', { class: 'ph-card ph-result', 'aria-label': 'Your result' }, ...lines), standings(row?.points ?? 0, rv)],
+      body: [songCard(rv.song), h('section', { class: 'ph-card ph-result', 'aria-label': 'Your result' }, ...lines), standings(row?.points ?? 0, rv),
+        rv.outcome.status === 'suddenDeath' ? suddenNext(sctx()) : null],
       foot: done ? finalFoot(r) : hostReady(),
     });
   }
@@ -365,7 +381,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   function overScreen() {
     const s = pub!;
     const win = winnerOf(s.room.settings);
-    const rows = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), win?.winnerId ?? null);
+    const rows = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), win?.winnerId ?? null, tiebreakRows(s.round));
     const mine = rows.find((r) => r.id === seat.playerId);
     const winner = s.players.find((p) => p.id === (win?.winnerId ?? rows[0]?.id));
     const myScore = me()?.score ?? 0;
@@ -373,12 +389,14 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const gap = winner ? winner.score - myScore : 0;
     const pts = `${myScore.toLocaleString('en-US')} points`;
     const line = won ? `${pts} · You won!` : !winner ? pts
-      : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}` : `${pts} · ${winner.name} was faster`;
+      : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}`
+        : win?.decidedBy === 'suddenDeath' ? `${pts} · ${winner.name} won the tiebreaker` : `${pts} · ${winner.name} was faster`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
     if (phone.rounds) {
       void phone.rounds(s.room.game_no).then((rounds) => {
-        const rvs = rounds.filter((r) => r.status === 'revealed' && (r.reveal as BlitzReveal | null)?.mode === 'blitz').map((r) => r.reveal as BlitzReveal);
+        const rvs = rounds.filter((r) => r.status === 'revealed' && (r.reveal as AnyBlitzReveal | null)?.mode === 'blitz' && (r.reveal as AnyBlitzReveal).kind !== 'sudden_death')
+          .map((r) => r.reveal as BlitzReveal);
         const myRows = rvs.map((rv) => rv.rows.find((x) => x.playerId === seat.playerId)).filter((x): x is BlitzRevealRow => !!x && x.rightMs !== null);
         const fastest = myRows.length ? Math.min(...myRows.map((x) => x.rightMs!)) : null;
         tiles.replaceChildren(tile(`${myRows.length}/${rvs.length}`, 'songs named'), tile(fastest === null ? '–' : formatSeconds(fastest), 'fastest answer'));
@@ -411,23 +429,32 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const s = pub!;
     const r = currentRound();
     const score = me()?.score ?? 0;
+    const overrides = (rv: AnyBlitzReveal | null) => {
+      const mine = rv?.rows?.find((x) => x.playerId === seat.playerId);
+      return `${mine?.points ?? ''}|${mine?.guesses.map((g) => g.override).join(',') ?? ''}|${rv?.outcome.status ?? ''}`;
+    };
     if (s.room.status === 'over') {
       const last = s.round;
-      if (last?.status === 'revealed' && last.reveal && finalSeen !== last.id && (last.reveal as BlitzReveal).rows?.some((x) => x.playerId === seat.playerId && x.guesses.length > 0)) {
-        const mine = (last.reveal as BlitzReveal).rows.find((x) => x.playerId === seat.playerId);
-        return { stage: 'result', key: `result|${last.id}|${score}|${finalReady()}|${mine?.points ?? ''}|${mine?.guesses.map((g) => g.override).join(',') ?? ''}` };
+      const rv = last?.reveal as AnyBlitzReveal | null;
+      const mine = rv?.rows?.find((x) => x.playerId === seat.playerId);
+      // A sudden-death result shows to everyone, tied or not (the others watched it), before the final standings.
+      if (last?.status === 'revealed' && rv && finalSeen !== last.id && (rv.kind === 'sudden_death' || (mine && mine.guesses.length > 0))) {
+        return { stage: 'result', key: `result|${last.id}|${score}|${finalReady()}|${overrides(rv)}` };
       }
       return finalReady() ? { stage: 'over', key: `over|${s.room.game_no}|${score}` } : { stage: 'finale', key: 'finale' };
     }
-    if (!r) return { stage: 'waiting', key: `waiting|${played()}|${score}` };
+    if (!r) {
+      return contenders().length > 0 ? { stage: 'sudden-intro', key: `sudden-intro|${contenders().join(',')}|${score}` } : { stage: 'waiting', key: `waiting|${played()}|${score}` };
+    }
     if (r.status === 'revealed') {
-      // The host's Count it / Reject changes the reveal and the score in two events: redraw on either.
-      const mine = (r.reveal as BlitzReveal | null)?.rows?.find((x) => x.playerId === seat.playerId);
-      return { stage: 'result', key: `result|${r.id}|${score}|${s.players.length}|${mine?.points ?? ''}|${mine?.guesses.map((g) => g.override).join(',') ?? ''}` };
+      // The host's Count it / Reject changes the reveal and the score in two events, and the room's outcome (sudden-death
+      // list, songs played) is a second write after the reveal: redraw on any of them.
+      return { stage: 'result', key: `result|${r.id}|${score}|${s.players.length}|${overrides(r.reveal as AnyBlitzReveal | null)}|${contenders().join(',')}|${played()}` };
     }
     if (r.status === 'closed') return { stage: 'counting', key: `counting|${r.id}` };
+    if (sudden(r) && !amContender()) return { stage: 'watching', key: `watching|${r.id}|${score}|${speedPaused(r)}` };
     const st = status(r);
-    if (st.kind === 'right') return { stage: 'got', key: `got|${r.id}|${st.points}|${speedPaused(r)}` };
+    if (st.kind === 'right') return { stage: sudden(r) ? 'sd-got' : 'got', key: `got|${r.id}|${st.points}|${speedPaused(r)}` };
     if (st.kind === 'out') return { stage: 'out', key: `out|${r.id}|${speedPaused(r)}` };
     if (blitzClock(blitzLive(r.live), serverNow()).phase === 'over') return { stage: 'counting', key: `counting|${r.id}` };
     return { stage: 'play', key: `play|${r.id}|${score}` };
@@ -454,6 +481,8 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     let node: Node;
     if (stage === 'play') node = playScreen();
     else if (stage === 'got' && r) node = gotScreen(status(r) as Extract<GuessBoxStatus, { kind: 'right' }>);
+    else if (stage === 'sd-got' && r) node = suddenGotScreen(sctx(), status(r) as Extract<GuessBoxStatus, { kind: 'right' }>, waitLine(), gotCount());
+    else if (stage === 'sudden-intro' || stage === 'watching') node = suddenIntroScreen(sctx(), r);
     else if (stage === 'out') node = outScreen();
     else if (stage === 'counting') node = timesUpScreen();
     else if (stage === 'result') node = resultScreen(pub.round!);
@@ -467,7 +496,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       paintPlay();
     }
     paintGotCount();
-    if (stage === 'play' || stage === 'got' || stage === 'out') {
+    if (stage === 'play' || stage === 'got' || stage === 'sd-got' || stage === 'out') {
       // Ticks: the countdown and points on offer, the lockout, and the switch to "Time's up" when the song runs out.
       ticker = setInterval(() => { if (stopped) return; syncAudio(); draw(); }, 100);
     }

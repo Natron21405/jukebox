@@ -88,3 +88,6 @@
 /* The home page stacks on a phone (style.css "Home on a phone"), so it never needs the "Turn your phone sideways" cover. */
 .home-wrap .rotate-hint { display: none !important; }
 .home-stage { gap: 20px; }
+/* On the wide stage each game is one line ("Closest Year vs Sam · Your turn · 24 h left"). */
+.home-turns .yg-line { display: inline; margin-left: 8px; }
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) { .home-wrap .home-turns .yg-line { display: block; margin-left: 0; } }

@@ -138,7 +138,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
       summary.textContent = `${total} songs · about ${turnMinutes(s.perSet, c.game === 'blitz' ? s.blitzSeconds : c.game === 'snippet' ? 25 : s.roundSeconds)} min a turn · ${T.turnHours} h to play each set`;
     }
     root.replaceChildren(phoneScreen('turn-start', {
-      head: [topRow(brandMark(), 'TAKE TURNS')],
+      head: [topRow(brandMark(), 'PLAY BY MESSAGE')],
       body: [
         card('Who’s playing', null, h('div', { class: 'tb-seg' },
           kindBtn('duel', 'Duel', 'You and one friend'),

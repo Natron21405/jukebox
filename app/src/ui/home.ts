@@ -30,10 +30,10 @@ export function mountHome(root: HTMLElement, kv: KV = memoryKV(), matches?: Matc
       card('Join a game', 'Someone else is hosting. Enter their room code and your name, then answer from this device.',
         h('a', { class: 'hbtn raised', href: JOIN_HASH, 'data-action': 'go-join' }, icon('enter', 30), 'Join a game'))),
     // Turn-based play: under the two room cards, since it needs no room and no host screen.
-    h('section', { class: 'home-turns', 'aria-label': 'Take turns' },
+    h('section', { class: 'home-turns', 'aria-label': 'Play by message' },
       h('div', { class: 'home-turns-text' },
-        h('h2', {}, 'Take turns'),
-        h('p', {}, 'Play with friends by message, one turn at a time. Duel one friend or a whole group chat.')),
+        h('h2', {}, 'Play by message'),
+        h('p', {}, 'Take turns on your own time and send the link on. One friend or a group chat.')),
       h('a', { class: 'hbtn raised', href: TURNS_HASH, 'data-action': 'go-turns' }, icon('link', 28), 'Start one'),
       yourGames(kv, matches, 3)),
     h('p', { class: 'home-foot' },

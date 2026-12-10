@@ -1,5 +1,6 @@
 import type { GameMode } from '../lobby';
 import { closestYearTurns } from './closestYear';
+import { snippetTurns } from './snippet';
 import type { TurnRules } from './rules';
 
 /**
@@ -8,6 +9,7 @@ import type { TurnRules } from './rules';
  */
 export const TURN_RULES: Partial<Record<GameMode, TurnRules>> = {
   closest_year: closestYearTurns,
+  snippet: snippetTurns,
 };
 
 export function turnRules(game: GameMode): TurnRules {

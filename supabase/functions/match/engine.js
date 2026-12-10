@@ -204,6 +204,7 @@ var CONFIG = {
 // app/src/logic/match/rules.ts
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str = (v, max = 100) => typeof v === "string" ? v.slice(0, max) : "";
+var int = (v) => typeof v === "number" && Number.isInteger(v) ? v : null;
 var num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
 // app/src/logic/matcher.ts
@@ -350,6 +351,9 @@ function matchArtist(guess, info) {
   const reason = wrong.length ? "wrong-name" : hits.length ? "featured-only" : "no-match";
   return { matched: false, kind: null, reason, wrong };
 }
+function isArtistMatch(guess, info) {
+  return matchArtist(guess, info).matched;
+}
 
 // app/src/logic/scoring.ts
 function yearDistance(guess, truth) {
@@ -425,9 +429,140 @@ var closestYearTurns = {
   publicInfo: (d) => ({ off: offOf(d) })
 };
 
+// app/src/logic/titleMatcher.ts
+var NUMBER_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty"
+];
+function normalizeTitle(input) {
+  return normalizeName(input).split(" ").map((w) => {
+    if (/^\d+$/.test(w) && Number(w) <= 20) return NUMBER_WORDS[Number(w)];
+    if (w === "n") return "and";
+    return w;
+  }).join(" ");
+}
+function mainPartOf(title) {
+  const main = title.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, " ").replace(/\s+[-–—]\s+.*$/, "").trim();
+  return main && main !== title.trim() ? main : null;
+}
+function compareTitles(guess, target) {
+  const g = guess.replace(/ /g, "");
+  const t = target.replace(/ /g, "");
+  if (!g || !t) return null;
+  if (g === t) return "exact";
+  const gw = guess.split(" ");
+  const tw = target.split(" ");
+  if (gw.length < tw.length && gw.every((w) => tw.includes(w))) return null;
+  const max = allowedEdits(t.length);
+  if (max > 0 && Math.abs(g.length - t.length) <= max && editDistance(g, t) <= max) return "typo";
+  return null;
+}
+function matchTitle(guess, info) {
+  const g = normalizeTitle(guess);
+  if (!g) return { matched: false, kind: null };
+  const whole = compareTitles(g, normalizeTitle(info.title));
+  if (whole) return { matched: true, kind: whole };
+  const main = mainPartOf(info.title);
+  if (main) {
+    const gMain = mainPartOf(guess);
+    if (compareTitles(gMain ? normalizeTitle(gMain) : g, normalizeTitle(main))) return { matched: true, kind: "main-part" };
+  }
+  for (const a of info.titleAliases ?? []) {
+    if (compareTitles(g, normalizeTitle(a))) return { matched: true, kind: "alias" };
+  }
+  return { matched: false, kind: null };
+}
+function isTitleMatch(guess, info) {
+  return matchTitle(guess, info).matched;
+}
+
+// app/src/logic/speed.ts
+function snippetPoints(stage) {
+  return CONFIG.snippet.points[stage] ?? 0;
+}
+function isGuessRight(guess, song, target) {
+  return target === "artist" ? isArtistMatch(guess, song) : isTitleMatch(guess, song);
+}
+
+// app/src/logic/match/snippet.ts
+var snipLastStage = () => CONFIG.snippet.clipSeconds.length - 1;
+var snipMissCost = () => CONFIG.snippet.clipSeconds.length;
+function snippetTurnLimitMs() {
+  const c = CONFIG.snippet;
+  const clips = c.clipSeconds.reduce((a, b) => a + b, 0) * 1e3;
+  const n = c.clipSeconds.length;
+  return c.countdownMs + clips + n * c.windowSeconds * 1e3 + (n - 1) * c.nextClipMs;
+}
+function snipResultOf(raw) {
+  if (!isObj(raw) || !Array.isArray(raw.tries)) return { tries: [], got: null };
+  const tries = raw.tries.filter(isObj).map((t) => ({
+    stage: int(t.stage) ?? -1,
+    text: str(t.text),
+    pass: t.pass === true,
+    right: t.right === true
+  })).filter((t) => t.stage >= 0);
+  const got = int(raw.got);
+  return { tries, got: got !== null && got >= 0 ? got : null };
+}
+var snipUsed = (r) => r.tries.reduce((hi, t) => Math.max(hi, t.stage), -1);
+var stagesOf = (d) => isObj(d) ? num(d.stages) : 0;
+function closeMissed(prev, data) {
+  return { r: { tries: prev.tries, got: null }, points: 0, final: true, data: { stages: stagesOf(data) + snipMissCost() } };
+}
+var snippetTurns = {
+  game: "snippet",
+  limitMs: () => snippetTurnLimitMs(),
+  initShared: () => null,
+  initPlayer: () => ({ stages: 0 }),
+  answer({ input, prev, song, settings, data }) {
+    const before = snipResultOf(prev);
+    const keep = { r: before, points: 0, final: false };
+    if (!isObj(input)) return keep;
+    if (input.giveUp === true) return closeMissed(before, data);
+    const stage = int(input.stage);
+    const last = snipLastStage();
+    if (stage === null || stage < 0 || stage > last || stage <= snipUsed(before)) return keep;
+    const pass = input.pass === true;
+    const text = pass ? "" : str(input.text).trim();
+    if (!pass && !text) return keep;
+    const right = !pass && isGuessRight(text, song, settings.nameTarget);
+    const tries = [...before.tries, { stage, text, pass, right }];
+    if (right) {
+      return { r: { tries, got: stage }, points: snippetPoints(stage), final: true, data: { stages: stagesOf(data) + stage } };
+    }
+    if (stage >= last) return closeMissed({ tries, got: null }, data);
+    return { r: { tries, got: null }, points: 0, final: false };
+  },
+  timeout({ prev, data }) {
+    return closeMissed(snipResultOf(prev), data);
+  },
+  tiebreak: stagesOf,
+  publicInfo: (d) => ({ stages: stagesOf(d) })
+};
+
 // app/src/logic/match/games.ts
 var TURN_RULES = {
-  closest_year: closestYearTurns
+  closest_year: closestYearTurns,
+  snippet: snippetTurns
 };
 function turnRules(game) {
   const r = TURN_RULES[game];

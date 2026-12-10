@@ -1,0 +1,89 @@
+import { CONFIG } from '../config';
+import { isGuessRight, snippetPoints } from '../speed';
+import { int, isObj, num, str, type AnswerResult, type TurnRules } from './rules';
+
+/**
+ * Snippet in turns: the party game played alone. Clips of CONFIG.snippet.clipSeconds (1, 3, 5, 10 s), each followed by
+ * an answer window; one guess or pass per clip. Each guess is one answer call: `{ stage, text }` or `{ stage, pass: true }`
+ * (`{ giveUp: true }` when the phone ran out of time). Right scores snippetPoints(stage) and ends the song; wrong or pass
+ * goes on to the next clip, or ends the song with 0 after the last one. No sudden death.
+ *
+ * Tie-break: the sum of the clips players got their songs on (0 = the 1-second clip), a missed song counting as one
+ * past the last clip. Lower is better (more songs named on shorter clips).
+ */
+
+/** One clip's go: a typed guess (with the checker's verdict) or a pass (text ''). */
+export interface SnipTry { stage: number; text: string; pass: boolean; right: boolean }
+
+/** One song's result, stored and shown to everyone who has played it. */
+export interface SnipResult {
+  tries: SnipTry[];
+  /** The clip it was named on, or null (missed, or not yet). */
+  got: number | null;
+}
+
+/** Running data: the tie-break sum. */
+export interface SnipData { stages: number }
+
+export const snipLastStage = () => CONFIG.snippet.clipSeconds.length - 1;
+/** What a missed song adds to the tie-break. */
+export const snipMissCost = () => CONFIG.snippet.clipSeconds.length;
+
+/** The whole song at most: the countdown, then every clip, its answer window and the pause before the next clip. */
+export function snippetTurnLimitMs(): number {
+  const c = CONFIG.snippet;
+  const clips = c.clipSeconds.reduce((a, b) => a + b, 0) * 1000;
+  const n = c.clipSeconds.length;
+  return c.countdownMs + clips + n * c.windowSeconds * 1000 + (n - 1) * c.nextClipMs;
+}
+
+/** A stored result read back safely (null or junk: no tries). */
+export function snipResultOf(raw: unknown): SnipResult {
+  if (!isObj(raw) || !Array.isArray(raw.tries)) return { tries: [], got: null };
+  const tries: SnipTry[] = raw.tries.filter(isObj).map((t) => ({
+    stage: int(t.stage) ?? -1, text: str(t.text), pass: t.pass === true, right: t.right === true,
+  })).filter((t) => t.stage >= 0);
+  const got = int(raw.got);
+  return { tries, got: got !== null && got >= 0 ? got : null };
+}
+
+/** The highest clip used so far (-1 before any). */
+export const snipUsed = (r: SnipResult) => r.tries.reduce((hi, t) => Math.max(hi, t.stage), -1);
+
+const stagesOf = (d: unknown) => (isObj(d) ? num(d.stages) : 0);
+
+function closeMissed(prev: SnipResult, data: unknown): AnswerResult {
+  return { r: { tries: prev.tries, got: null }, points: 0, final: true, data: { stages: stagesOf(data) + snipMissCost() } };
+}
+
+export const snippetTurns: TurnRules = {
+  game: 'snippet',
+  limitMs: () => snippetTurnLimitMs(),
+  initShared: () => null,
+  initPlayer: (): SnipData => ({ stages: 0 }),
+  answer({ input, prev, song, settings, data }) {
+    const before = snipResultOf(prev);
+    const keep: AnswerResult = { r: before, points: 0, final: false };
+    if (!isObj(input)) return keep;
+    if (input.giveUp === true) return closeMissed(before, data);
+    const stage = int(input.stage);
+    const last = snipLastStage();
+    // One go per clip, always forwards.
+    if (stage === null || stage < 0 || stage > last || stage <= snipUsed(before)) return keep;
+    const pass = input.pass === true;
+    const text = pass ? '' : str(input.text).trim();
+    if (!pass && !text) return keep;
+    const right = !pass && isGuessRight(text, song, settings.nameTarget);
+    const tries = [...before.tries, { stage, text, pass, right }];
+    if (right) {
+      return { r: { tries, got: stage }, points: snippetPoints(stage), final: true, data: { stages: stagesOf(data) + stage } };
+    }
+    if (stage >= last) return closeMissed({ tries, got: null }, data);
+    return { r: { tries, got: null }, points: 0, final: false };
+  },
+  timeout({ prev, data }) {
+    return closeMissed(snipResultOf(prev), data);
+  },
+  tiebreak: stagesOf,
+  publicInfo: (d) => ({ stages: stagesOf(d) }),
+};

@@ -20,7 +20,8 @@ function namesJson(): Plugin {
       server.middlewares.use((req, res, next) => {
         if (!req.url || !req.url.split('?')[0].endsWith('/names.json')) return next();
         res.setHeader('Content-Type', 'application/json');
-        res.end(build());
+        // DEV_MATCH_FAKE: suggestions from the made-up songs, so screenshots never show real names.
+        res.end(process.env.DEV_MATCH_FAKE ? JSON.stringify(buildNameIndex(fakeSongs())) : build());
       });
     },
     generateBundle() {
@@ -36,6 +37,7 @@ function namesJson(): Plugin {
  */
 function devMatchServer(): Plugin {
   let server: ReturnType<typeof fakeMatchServer> | null = null;
+  let offset = 0;
   return {
     name: 'jukebox-dev-match',
     apply: 'serve',
@@ -51,9 +53,17 @@ function devMatchServer(): Plugin {
               const raw = process.env.DEV_MATCH_FAKE ? fakeSongs() : JSON.parse(readFileSync(fileURLToPath(new URL('./public/songs.json', import.meta.url)), 'utf8'));
               server = fakeMatchServer({ songs: Array.isArray(raw) ? raw : raw.songs, now: Date.now(), rng: Math.random });
             }
+            // Real time plus whatever __advance added, so answer times (Blitz/Snippet tie-breaks) are real too.
+            server.setNow(Date.now() + offset);
             const msg = JSON.parse(body || '{}');
             let out: unknown;
-            if (msg.action === '__advance') { server.advance(Number(msg.ms) || 0); out = { ok: true, now: server.now() }; }
+            if (msg.action === '__advance') { offset += Number(msg.ms) || 0; server.setNow(Date.now() + offset); out = { ok: true, now: server.now() }; }
+            // Made-up songs only: the current song's title for a seat, so playtest scripts can answer right.
+            else if (msg.action === '__answer' && process.env.DEV_MATCH_FAKE) {
+              const st = server.peek(String(msg.code));
+              const pl = st?.players.find((x) => x.token === msg.token);
+              out = { title: st && pl ? st.songs[pl.next]?.title ?? null : null };
+            }
             else out = await server.send(msg);
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify(out));

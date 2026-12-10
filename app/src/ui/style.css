@@ -122,6 +122,9 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .pc-stat { flex: none; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ph-label { flex: none; font-size: 16px; font-weight: 700; letter-spacing: 1.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ph-label.pink { color: var(--accent); }
+.ph-top.sd .ph-label { white-space: normal; width: min-content; text-align: right; line-height: 1.15; font-size: 14px; }
+.ph-top.sd .player-chip { max-width: none; }
+.ph-top.sd .pc-stat { display: none; }
 .ph-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
 .ph-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
 .ph-state-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -778,9 +781,12 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .tut-devices { display: flex; align-items: center; gap: 0.5em; color: var(--muted); }
 .tut-devices .ic-screen { color: var(--accent); }
 .tut-devices .plus { font-size: 1.6em; font-weight: 700; }
-.tut-modes { width: 100%; display: flex; flex-direction: column; gap: 0.5em; }
-.tut-modes > div { display: flex; flex-direction: column; padding: 0.5em 0.8em; border-radius: var(--r-control); background: var(--surface); }
-.tut-modes span { color: var(--muted); font-size: 0.9em; }
+.tut-modes { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5em; }
+.tut-mode { display: flex; align-items: center; gap: 0.5em; min-width: 0; padding: 0.45em 0.6em; border-radius: var(--r-control); background: var(--surface); border: 2px solid transparent; }
+.tut-mode.on { border-color: var(--accent); }
+.tut-mode b { min-width: 0; line-height: 1.15; }
+.tut-mode .gi { width: 1.9em; height: 1.9em; border-radius: 0.5em; }
+.tut-mode.on .gi { background: var(--you); }
 .tut-code { display: flex; align-items: baseline; gap: 0.6em; }
 .tut-code b { font-size: 2.4em; letter-spacing: 0.12em; }
 .tut-code .muted { color: var(--muted); }
@@ -842,7 +848,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .host-guide-steps .tut-title { font-size: 26px; }
 .tut-art > .tut-practice { padding: 0; background: none; width: 100%; }
 .tut-modes { font-size: 0.85em; }
-.host-guide-steps .tut-modes > div { padding: 0.3em 0.7em; }
+.host-guide-steps .tut-mode { padding: 0.25em 0.5em; }
 /* Host screens on a phone held upright: ask to turn it sideways (kit.ts rotateHint). Not scaled with the stage. */
 .rotate-hint { display: none; }
 @media (orientation: portrait) and (max-width: 700px) {
@@ -1112,7 +1118,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .pc-head { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
 .pc-rank { font-size: 32px; font-weight: 700; color: var(--muted); }
 .pcard.top .pc-rank { color: var(--accent); }
-.pc-name { font-size: 40px; font-weight: 700; line-height: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pcard .pc-name { font-size: 40px; font-weight: 700; line-height: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pc-sec { display: flex; flex-direction: column; gap: 2px; }
 .pc-label { font-size: 24px; color: var(--muted); font-weight: 500; }
 .pc-val { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 30px; font-weight: 700; }

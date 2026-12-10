@@ -1,6 +1,8 @@
-import { CONFIG, NAME_TARGET_LABELS, audioOutput, blitzPoints, nameTarget, normalizeSettings, type GameMode, type NameTarget } from '../logic';
+import { CONFIG, MODES, NAME_TARGET_LABELS, audioOutput, blitzPoints, nameTarget, normalizeSettings, type GameMode, type NameTarget } from '../logic';
 import { h, type Child } from './dom';
-import { icon, wave } from './kit';
+import { icon, wave, type IconName } from './kit';
+
+const MODE_ICON: Record<(typeof MODES)[number]['icon'], IconName> = { gauge: 'gauge', timeline: 'timeline', bolt: 'bolt', stopwatch: 'stopwatch' };
 
 /**
  * How to play / how to host. One set of steps per guide, shown in three places:
@@ -290,10 +292,11 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       text: ['Open Jukebox on a TV, laptop or tablet that everyone can see. Players use their phones.', 'Not in the same room? Set Sound to Phones and share your screen on a video call.'],
     },
     {
-      title: 'Pick a game', art: () => h('div', { class: 'tut-modes' },
-        h('div', {}, h('b', {}, 'Closest Year'), h('span', {}, 'Guess each year. Most points wins.')),
-        h('div', {}, h('b', {}, 'Timeline'), h('span', {}, 'Place songs in order. First to the target wins.'))),
-      text: ['The defaults work well. Decades with a box around them are included. Tap a decade to leave it out.', 'Auto-advance plays the next song by itself. Late joiners lets people join mid-game.'],
+      title: 'Pick a game', art: () => h('div', { class: 'tut-modes', 'data-tut-modes': '' },
+        // The Choose a game screen in small: the four games in a 2 x 2 grid, the first one picked.
+        ...MODES.map((m, i) => h('div', { class: `tut-mode${i === 0 ? ' on' : ''}`, 'data-mode': m.id },
+          h('span', { class: 'gi', 'aria-hidden': 'true' }, icon(MODE_ICON[m.icon], 22)), h('b', {}, m.name)))),
+      text: ['Choose one of four games, then set it up: where the sound plays, how long the game is, and for Blitz and Snippet whether players name the song or the artist.', 'The defaults work well. More options has the song mix (decades, genres) and pacing, like auto-advance and late joiners.'],
     },
     {
       title: 'Get everyone in', art: codeArt,

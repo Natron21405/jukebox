@@ -169,7 +169,9 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => q(hostRoot, '[data-stage=over]') !== null, 'game over');
     expect(hostRoot.textContent).toContain('Won in sudden death');
-    await until(() => phones.every((p) => q(p, '[data-stage=over]') !== null || q(p, '[data-action=final]') !== null), 'phones final');
+    await until(() => phones.every((p) => q(p, '[data-action=final]') !== null), 'phones final');
+    // Cy was not tied, but sees the sudden-death result like the others before the final standings.
+    expect(q(cy, '[data-sudden] [data-action=final]')).not.toBeNull();
     for (const p of phones) q(p, '[data-action=final]')?.click();
     await until(() => phones.every((p) => q(p, '[data-stage=over]') !== null), 'phones over');
     expect(q(ben, '[data-own-rank]')!.getAttribute('data-own-rank')).toBe('1');

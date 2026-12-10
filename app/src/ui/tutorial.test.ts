@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONFIG, closestYearPoints } from '../logic';
+import { CONFIG, MODES, closestYearPoints } from '../logic';
 import { createFakeBackend, memoryKV } from '../net';
 import { mountHost } from './host';
 import { mountPhone } from './phone';
@@ -27,6 +27,12 @@ describe('How to play content', () => {
       expect(pts).toBe(ptsAt(d));
     }
     expect(rows[rows.length - 1][1]).toBe('0 pts');
+  });
+
+  it('the hosting guide pictures the Choose a game screen with every game', () => {
+    const pick = guideSteps('host', guideContext()).find((s) => s.title === 'Pick a game')!;
+    const modes = [...pick.art!().querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'));
+    expect(modes).toEqual(MODES.map((m) => m.id));
   });
 
   it('follows the room settings (rounds, cards to win, where the sound plays)', () => {

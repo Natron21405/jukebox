@@ -567,7 +567,8 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       const last = s.round;
       const rv = last?.reveal as AnyReveal | null;
       const mine = rv?.rows?.find((x) => x.playerId === seat.playerId);
-      if (last?.status === 'revealed' && rv && finalSeen !== last.id && mine && (mine.guesses.length > 0 || rv.kind === 'sudden_death')) {
+      // A sudden-death result shows to everyone, tied or not (the others watched it), before the final standings.
+      if (last?.status === 'revealed' && rv && finalSeen !== last.id && (rv.kind === 'sudden_death' || (mine && mine.guesses.length > 0))) {
         return { stage: 'result', key: `result|${last.id}|${score}|${finalReady()}|${overrides(rv)}` };
       }
       return finalReady() ? { stage: 'over', key: `over|${s.room.game_no}|${score}` } : { stage: 'finale', key: 'finale' };

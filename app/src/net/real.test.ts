@@ -28,7 +28,7 @@ if (!enabled) {
       const creds = await backend.createRoom('timeline', {});
       try {
         await backend.hostStartRound(creds.room_id, creds.host_token, { songId: 'test-rls' });
-        for (const t of ['room_secrets', 'player_secrets', 'round_secrets', 'answers', 'play_history']) {
+        for (const t of ['room_secrets', 'player_secrets', 'round_secrets', 'answers', 'play_history', 'guess_texts']) {
           const { data, error } = await sb.from(t).select('*').limit(1);
           expect(error === null ? data : []).toEqual([]); // denied outright or filtered to nothing
         }

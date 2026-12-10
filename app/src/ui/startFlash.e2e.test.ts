@@ -6,6 +6,7 @@ import { mountHost } from './host';
 import type { ClipPlayer } from './hostGame';
 import { mountPhone } from './phone';
 import { hostFromSetup } from './testHost';
+import { loadSuggesters, resetSuggesters } from './names';
 
 // Made-up songs only.
 const POOL: GameSong[] = Array.from({ length: 40 }, (_, i) => ({
@@ -67,9 +68,11 @@ function slow(inner: Backend): Backend {
 
 describe('Start game: the screens go straight to the game, with no flashing between two screens', () => {
   const apps: Array<{ stop(): Promise<void> }> = [];
-  afterEach(async () => { for (const a of apps.splice(0)) await a.stop(); document.body.replaceChildren(); });
+  afterEach(async () => { for (const a of apps.splice(0)) await a.stop(); document.body.replaceChildren(); resetSuggesters(); });
 
-  async function setup(backend: Backend, mode: 'closest_year' | 'timeline') {
+  async function setup(backend: Backend, mode: 'closest_year' | 'timeline' | 'blitz' | 'snippet') {
+    resetSuggesters();
+    void loadSuggesters(async () => ({ titles: POOL.map((s) => s.title), artists: POOL.map((s) => s.artists[0]) })); // Blitz, Snippet
     const hostRoot = document.createElement('div'); document.body.append(hostRoot);
     apps.push(await mountHost(hostRoot, { tutorial: false,
       backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
@@ -91,7 +94,7 @@ describe('Start game: the screens go straight to the game, with no flashing betw
     return { hostRoot, phones };
   }
 
-  for (const mode of ['closest_year', 'timeline'] as const) {
+  for (const mode of ['closest_year', 'timeline', 'blitz', 'snippet'] as const) {
     it(`${mode}: host and phones each change screen once`, async () => {
       const { hostRoot, phones } = await setup(slow(createFakeBackend(Date.now())), mode);
       await until(() => !q<HTMLButtonElement>(hostRoot, '[data-action=start]')!.disabled, 'start enabled');

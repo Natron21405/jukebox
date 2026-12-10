@@ -23,3 +23,4 @@ export * from './suggest';
 export * from './speed';
 export * from './blitz';
 export * from './snippet';
+export * from './setup';

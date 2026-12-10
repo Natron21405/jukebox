@@ -1,4 +1,4 @@
-import { CONFIG, MODE_LABELS, cleanRoomCode, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
+import { CONFIG, MODE_LABELS, cleanRoomCode, gameFactsLine, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
 import {
   JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom,
   type Backend, type KV, type PhoneSession, type PublicRoomState, type StoredSeat,
@@ -241,11 +241,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   // ------------------------------------------------------------------ in the room (lobby)
   /** The lobby header, the "You're in" hero and the Game card (shared by the waiting screen and the Change name form). */
   function seatTop(s: PublicRoomState | null, me: StoredSeat) {
-    const set = s ? normalizeSettings(s.room.settings) : null;
     const mode = (s?.room.mode ?? 'closest_year') as GameMode;
-    const detail = set && (mode === 'timeline'
-      ? `First to ${set.targetCards} cards · ${set.roundSeconds} sec to answer · place it + artist`
-      : `${set.rounds} rounds · ${set.roundSeconds} sec to answer · year + artist`);
+    // The same facts as the host's lobby line, from the mode registry ("Song title · 15 songs · 20 s per song").
+    const detail = s && gameFactsLine(mode, s.room.settings);
     return {
       head: [topRow(brandMark(), `ROOM ${me.code}`)],
       hero: heroMessage(icon('joined', 72), `You’re in, ${me.name}`, 'Keep an eye on the host’s screen. The game starts soon.', { 'data-you': me.name }),

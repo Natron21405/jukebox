@@ -35,9 +35,6 @@ export function audioOutput(raw: Record<string, unknown> | null | undefined): Au
   return raw?.audio === 'phones' ? 'phones' : CONFIG.lobby.audioDefault;
 }
 
-/** Display names. The mode registry (modes.ts) holds everything else about each game. */
-export const MODE_LABELS: Record<GameMode, string> = { timeline: 'Timeline', closest_year: 'Closest Year', blitz: 'Blitz', snippet: 'Snippet' };
-
 /** Blitz and Snippet: what players name for the whole game. */
 export type NameTarget = 'title' | 'artist';
 export const NAME_TARGET_LABELS: Record<NameTarget, string> = { title: 'Song title', artist: 'Artist' };

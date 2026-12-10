@@ -90,8 +90,12 @@ export async function mountPhonePreview(root: HTMLElement, count: number) {
     panel.append(b);
   };
   const setting = (sel: string) => { click('[data-action=change-settings]'); click(sel); click('[data-action=save-settings]'); };
-  btn('Host: Closest Year mode', () => setting('[data-mode=closest_year]'));
-  btn('Host: Timeline mode', () => setting('[data-mode=timeline]'));
+  const game = (mode: string) => {
+    click('[data-action=change-settings]'); click('[data-action=change-game]'); click(`[data-mode=${mode}]`); click('[data-action=use-game]'); click('[data-action=save-settings]');
+  };
+  btn('Host: Closest Year mode', () => game('closest_year'));
+  btn('Host: Timeline mode', () => game('timeline'));
+  btn('Host: Blitz mode', () => game('blitz'));
   btn('Host: Sound on phones', () => setting('[data-audio=phones]'));
   btn('Host: Sound on host', () => setting('[data-audio=host]'));
   btn('Host: Start', () => click('[data-action=start]'));

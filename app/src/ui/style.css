@@ -1293,3 +1293,12 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .clip-bar i { display: block; height: 100%; border-radius: 5px; background: var(--faint); }
 .clip-s { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .clip-p { font-size: 20px; line-height: 24px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* One choice row (Closest Year, Timeline): the room is there, so the Sound cards and the strip get bigger. */
+.setup .setup-body:not(.two-rows) { gap: 36px; }
+.setup .setup-body:not(.two-rows) .choice { padding: 32px 32px; gap: 26px; }
+.setup .setup-body:not(.two-rows) .choice .gi { width: 96px; height: 96px; border-radius: 20px; }
+.setup .setup-body:not(.two-rows) .choice .gi svg { width: 40px; height: 40px; }
+.setup .setup-body:not(.two-rows) .setup-strip { height: 140px; }
+/* Home: a smaller mark and title leave room for Host again. */
+.home-stage { gap: 26px; }
+.home-stage .home-title { font-size: 76px; line-height: 80px; }

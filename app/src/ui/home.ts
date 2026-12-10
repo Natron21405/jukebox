@@ -17,7 +17,7 @@ export function mountHome(root: HTMLElement, kv: KV = memoryKV()): HomeApp {
     h('section', { class: 'home-card', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), ...links);
   show(root, h('div', { class: 'home-wrap' }, hostStage({ class: 'home-stage', 'data-page': 'home' },
     h('div', { class: 'home-brand' },
-      logoMark(160),
+      logoMark(120),
       h('h1', { class: 'home-title' }, 'Jukebox'),
       h('p', { class: 'home-tag' }, 'Music guessing games for everyone in the room.')),
     h('div', { class: 'home-cards' },

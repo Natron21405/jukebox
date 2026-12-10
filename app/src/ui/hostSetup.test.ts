@@ -65,7 +65,7 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
     expect(q(root, '[data-setting=blitzSongs] .setting-label')!.textContent).toBe('Songs');
     expect(q(root, '[data-setting=blitzSongs] .stepper-value')!.textContent).toBe(String(CONFIG.blitz.songs));
     expect(q(root, '[data-summary]')!.textContent).toBe(`All decades · ${CONFIG.blitz.seconds} s per song`);
-    expect(q(root, '[data-rules]')!.textContent).toContain(`${CONFIG.blitz.maxTries} guesses per song`);
+    expect(q(root, '[data-rules]')!.textContent).toContain(`${CONFIG.blitz.maxTries} guesses, `);
     q(root, '[data-name-target=artist]')!.click();
     expect(q(root, '[data-name-target=artist]')!.getAttribute('aria-pressed')).toBe('true');
     q(root, '[data-action=more-options]')!.click();

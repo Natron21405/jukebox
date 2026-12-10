@@ -72,7 +72,7 @@ export const MODES: readonly ModeInfo[] = [
     namesTarget: true,
     timer: { key: 'blitzSeconds', label: 'Time per song', fact: 's per song', note: `Points slide ${CONFIG.blitz.maxPoints} → ${CONFIG.blitz.minPoints} as it runs.` },
     speed: true,
-    rulesLine: `Suggestions appear as players type · ${CONFIG.blitz.maxTries} guesses per song, ${CONFIG.blitz.lockoutMs / 1000} s wait after a wrong one`,
+    rulesLine: `Suggestions appear as players type · ${CONFIG.blitz.maxTries} guesses, ${CONFIG.blitz.lockoutMs / 1000} s wait after a miss`,
   },
   {
     id: 'snippet',
@@ -84,7 +84,7 @@ export const MODES: readonly ModeInfo[] = [
     namesTarget: true,
     timer: null,
     speed: true,
-    rulesLine: `The clip grows ${CONFIG.snippet.clipSeconds.join(' → ')} s · ${CONFIG.snippet.windowSeconds} s to answer after each step · players can pass`,
+    rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(' → ')} s · ${CONFIG.snippet.windowSeconds} s to answer each step · players can pass`,
   },
 ];
 

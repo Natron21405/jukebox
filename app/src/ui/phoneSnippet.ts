@@ -177,7 +177,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   }
 
   // ------------------------------------------------------------------ pieces
-  const chip = () => youChip(seat.name, `${me()?.score ?? 0} pts`, { 'data-score': String(me()?.score ?? 0) });
+  const chip = () => youChip(seat.name, `${(me()?.score ?? 0).toLocaleString('en-US')} pts`, { 'data-score': String(me()?.score ?? 0) });
   const songLabel = (done: boolean) => {
     if (sudden(currentRound()) || (contenders().length > 0 && pub?.room.status === 'playing')) return 'SUDDEN DEATH';
     const total = settings().snippetSongs;

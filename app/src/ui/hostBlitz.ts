@@ -346,8 +346,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
             h('span', { class: 'bz-order' }, ordinal(r.order ?? 0)), ` ${formatSeconds(r.rightMs)}`)
           : h('span', { class: 'c-guess bz-when none' }, '—')],
         artist: answerCell(r),
-        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts}` : '0'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts.toLocaleString('en-US')}` : '0'),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;

@@ -154,7 +154,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   }
 
   // ------------------------------------------------------------------ pieces
-  const chip = () => youChip(seat.name, `${me()?.score ?? 0} pts`, { 'data-score': String(me()?.score ?? 0) });
+  const chip = () => youChip(seat.name, `${(me()?.score ?? 0).toLocaleString('en-US')} pts`, { 'data-score': String(me()?.score ?? 0) });
   const songLabel = (done: boolean) => {
     const total = settings().blitzSongs;
     return `SONG ${Math.min(Math.max(1, played() + (done ? 0 : 1)), total)} / ${total}`;
@@ -370,8 +370,9 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const myScore = me()?.score ?? 0;
     const won = !!winner && winner.id === seat.playerId;
     const gap = winner ? winner.score - myScore : 0;
-    const line = won ? `${myScore} points · You won!` : !winner ? `${myScore} points`
-      : gap > 0 ? `${myScore} points · ${gap} behind ${winner.name}` : `${myScore} points · ${winner.name} was faster`;
+    const pts = `${myScore.toLocaleString('en-US')} points`;
+    const line = won ? `${pts} · You won!` : !winner ? pts
+      : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}` : `${pts} · ${winner.name} was faster`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
     if (phone.rounds) {
@@ -388,7 +389,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
         return h('div', { class: `ph-top5-row${you ? ' you' : ''}`, 'data-player': r.name },
           h('span', { class: `rk${r.rank === 1 ? ' first' : ''}` }, String(r.rank)),
           h('span', { class: 'nm' }, you ? `${r.name} (you)` : r.name),
-          h('span', { class: 'pt' }, String(r.total)));
+          h('span', { class: 'pt' }, r.total.toLocaleString('en-US')));
       }));
     return phoneScreen('over', {
       attrs: winner ? { 'data-winner': winner.name } : {},

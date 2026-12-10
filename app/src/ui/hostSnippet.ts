@@ -437,8 +437,8 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
           ? h('span', { class: 'c-guess bz-when sn-clip', 'data-clip': String(r.stage) }, `${CONFIG.snippet.clipSeconds[r.stage]}s clip`)
           : h('span', { class: 'c-guess bz-when none', 'data-clip': '' }, r && r.guesses.length === 0 && r.passes.length > 0 ? 'Passed' : '—')],
         artist: answerCell(r?.guesses ?? [], (i) => ({ 'data-stage': String(r!.guesses[i].stage) })),
-        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts}` : '0'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+        round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts.toLocaleString('en-US')}` : '0'),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;
@@ -473,7 +473,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
           : h('span', { class: 'c-guess bz-when none' }, '—')],
         artist: answerCell(r?.guesses ?? [], (i) => ({ 'data-try': String(r!.guesses[i].tryNo) })),
         round: h('span', { class: 'c-num c-round zero' }, '—'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;

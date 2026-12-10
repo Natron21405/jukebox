@@ -350,6 +350,118 @@ function matchArtist(guess, info) {
   const reason = wrong.length ? "wrong-name" : hits.length ? "featured-only" : "no-match";
   return { matched: false, kind: null, reason, wrong };
 }
+function isArtistMatch(guess, info) {
+  return matchArtist(guess, info).matched;
+}
+
+// app/src/logic/titleMatcher.ts
+var NUMBER_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty"
+];
+function normalizeTitle(input) {
+  return normalizeName(input).split(" ").map((w) => {
+    if (/^\d+$/.test(w) && Number(w) <= 20) return NUMBER_WORDS[Number(w)];
+    if (w === "n") return "and";
+    return w;
+  }).join(" ");
+}
+function mainPartOf(title) {
+  const main = title.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, " ").replace(/\s+[-–—]\s+.*$/, "").trim();
+  return main && main !== title.trim() ? main : null;
+}
+function compareTitles(guess, target) {
+  const g = guess.replace(/ /g, "");
+  const t = target.replace(/ /g, "");
+  if (!g || !t) return null;
+  if (g === t) return "exact";
+  const gw = guess.split(" ");
+  const tw = target.split(" ");
+  if (gw.length < tw.length && gw.every((w) => tw.includes(w))) return null;
+  const max = allowedEdits(t.length);
+  if (max > 0 && Math.abs(g.length - t.length) <= max && editDistance(g, t) <= max) return "typo";
+  return null;
+}
+function matchTitle(guess, info) {
+  const g = normalizeTitle(guess);
+  if (!g) return { matched: false, kind: null };
+  const whole = compareTitles(g, normalizeTitle(info.title));
+  if (whole) return { matched: true, kind: whole };
+  const main = mainPartOf(info.title);
+  if (main) {
+    const gMain = mainPartOf(guess);
+    if (compareTitles(gMain ? normalizeTitle(gMain) : g, normalizeTitle(main))) return { matched: true, kind: "main-part" };
+  }
+  for (const a of info.titleAliases ?? []) {
+    if (compareTitles(g, normalizeTitle(a))) return { matched: true, kind: "alias" };
+  }
+  return { matched: false, kind: null };
+}
+function isTitleMatch(guess, info) {
+  return matchTitle(guess, info).matched;
+}
+
+// app/src/logic/speed.ts
+function blitzPoints(elapsedMs, windowSeconds) {
+  const { maxPoints, minPoints } = CONFIG.blitz;
+  const t = Math.min(Math.max(elapsedMs, 0), windowSeconds * 1e3) / (windowSeconds * 1e3);
+  return Math.round(maxPoints - (maxPoints - minPoints) * t);
+}
+function isGuessRight(guess, song, target) {
+  return target === "artist" ? isArtistMatch(guess, song) : isTitleMatch(guess, song);
+}
+
+// app/src/logic/match/blitz.ts
+var dataOf = (d) => isObj(d) ? { timeMs: num(d.timeMs), named: num(d.named) } : { timeMs: 0, named: 0 };
+function bzResultOf(r) {
+  const x = isObj(r) ? r : {};
+  const tries = Array.isArray(x.tries) ? x.tries.filter(isObj).map((t) => ({ text: str(t.text, CONFIG.guessing.maxGuessLength), right: t.right === true, ms: num(t.ms) })) : [];
+  return { tries, rightMs: typeof x.rightMs === "number" && Number.isFinite(x.rightMs) ? x.rightMs : null };
+}
+var closed = (r) => ({ r, points: 0, final: true });
+var blitzTurns = {
+  game: "blitz",
+  limitMs: (s) => s.blitzSeconds * 1e3,
+  initShared: () => null,
+  initPlayer: () => ({ timeMs: 0, named: 0 }),
+  answer({ input, prev, song, settings, data, elapsedMs }) {
+    const before = bzResultOf(prev);
+    const i = isObj(input) ? input : {};
+    if (i.giveUp === true || before.tries.length >= CONFIG.blitz.maxTries) return closed(before);
+    const text = str(i.text, CONFIG.guessing.maxGuessLength).trim();
+    if (!text) return { r: before, points: 0, final: false };
+    const ms = Math.max(0, Math.round(num(elapsedMs)));
+    const right = isGuessRight(text, song, settings.nameTarget);
+    const r = { tries: [...before.tries, { text, right, ms }], rightMs: right ? ms : null };
+    if (right) {
+      const d = dataOf(data);
+      return { r, points: blitzPoints(ms, settings.blitzSeconds), final: true, data: { timeMs: d.timeMs + ms, named: d.named + 1 } };
+    }
+    return { r, points: 0, final: r.tries.length >= CONFIG.blitz.maxTries };
+  },
+  timeout: ({ prev }) => closed(bzResultOf(prev)),
+  tiebreak: (d) => dataOf(d).timeMs,
+  publicInfo: (d) => dataOf(d)
+};
 
 // app/src/logic/scoring.ts
 function yearDistance(guess, truth) {
@@ -497,7 +609,8 @@ var timelineTurns = {
 // app/src/logic/match/games.ts
 var TURN_RULES = {
   closest_year: closestYearTurns,
-  timeline: timelineTurns
+  timeline: timelineTurns,
+  blitz: blitzTurns
 };
 function turnRules(game) {
   const r = TURN_RULES[game];

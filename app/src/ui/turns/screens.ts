@@ -1,4 +1,5 @@
 import type { GameMode } from '../../logic';
+import { blitzScreens } from './blitz';
 import { closestYearScreens } from './closestYear';
 import type { TurnGameScreens } from './kit';
 import { timelineScreens } from './timeline';
@@ -10,4 +11,5 @@ import { timelineScreens } from './timeline';
 export const TURN_SCREENS: Partial<Record<GameMode, TurnGameScreens>> = {
   closest_year: closestYearScreens,
   timeline: timelineScreens,
+  blitz: blitzScreens,
 };

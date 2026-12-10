@@ -1,7 +1,7 @@
-import { decideJoin, lateJoinAllowed } from '../logic';
+import { CONFIG, decideJoin, lateJoinAllowed } from '../logic';
 import type { Backend } from './backend';
 import type {
-  AnswerRow, Change, CreatedRoom, HostState, JoinRaw, LockRow, MyState, PlayerResult, PlayerRow, RoomRow, RoundRow,
+  AnswerRow, Change, GuessRow, HostGuessRow, CreatedRoom, HostState, JoinRaw, LockRow, MyState, PlayerResult, PlayerRow, RoomRow, RoundRow,
 } from './types';
 
 /** Mirrors `private.seat_is_live` in the SQL: connected flag AND a heartbeat within this window. */
@@ -42,6 +42,8 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
   const rounds = new Map<string, FakeRound>();
   const locks: LockRow[] = [];
   const answers: AnswerRow[] = [];
+  const guesses: HostGuessRow[] = [];
+  const pub = (g: HostGuessRow): GuessRow => { const { text: _t, ...rest } = g; return clone(rest); };
   const history: { songId: string; roomId: string; game: number }[] = [];
   const subs = new Map<string, Set<(c: Change) => void>>();
   const present = new Map<string, Map<string, number>>(); // code -> playerId -> refcount
@@ -100,6 +102,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
         players: [...players.values()],
         rounds: [...rounds.values()].map((r) => r.row),
         locks,
+        guesses: guesses.map(pub),
       });
     },
 
@@ -128,6 +131,8 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       return clone(roomRounds(roomId).filter((r) => r.row.game_no === gameNo).sort((a, b) => a.row.round_no - b.row.round_no).map((r) => r.row));
     },
     async getLocks(roundId) { return clone(locks.filter((l) => l.round_id === roundId)); },
+    async getGuesses(roundId) { return guesses.filter((g) => g.round_id === roundId).map(pub); },
+    async serverNow() { return clock; },
 
     async subscribe(roomId, onChange) {
       if (!subs.has(roomId)) subs.set(roomId, new Set());
@@ -239,6 +244,49 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       return { ok: true, locked: next.locked };
     },
 
+    async submitGuess(token, roundId, g) {
+      // Mirrors public.submit_guess.
+      const p = playerBySeat(token);
+      if (!p) return { ok: false, reason: 'no-seat' };
+      const r = rounds.get(roundId);
+      if (!r || r.row.room_id !== p.room_id) return { ok: false, reason: 'no-round' };
+      if (r.row.status !== 'open') return { ok: false, reason: 'round-closed' };
+      const mine = guesses.filter((x) => x.round_id === roundId && x.player_id === p.id);
+      if (mine.some((x) => x.verdict === 'right')) return { ok: false, reason: 'already-right' };
+      if (mine.some((x) => x.verdict === null)) return { ok: false, reason: 'pending' };
+      const live = r.row.live ?? {};
+      // The host has paused the song (round row or live timing): no guesses until it resumes.
+      if (r.row.paused_remaining_ms != null || typeof live.pausedAt === 'number') return { ok: false, reason: 'paused' };
+      const liveStage = typeof live.stage === 'number' ? live.stage : 0;
+      const stage = Math.max(0, Math.floor(g.stage ?? 0));
+      if (g.perStage) {
+        if (stage !== liveStage) return { ok: false, reason: 'wrong-stage' };
+        if (mine.some((x) => x.stage === stage)) return { ok: false, reason: 'stage-done' };
+      } else {
+        if (!g.pass && mine.filter((x) => x.verdict !== 'pass').length >= g.maxTries) return { ok: false, reason: 'no-tries' };
+        const last = mine[mine.length - 1];
+        if (last && clock - Date.parse(last.created_at) < g.lockoutMs) return { ok: false, reason: 'locked-out' };
+      }
+      // No guessing blind: no answer before the song or clip has started (Nathan, 2026-12-10). A pass scores nothing, so it may come early.
+      if (!g.pass && (typeof live.startAt !== 'number' || clock < live.startAt - CONFIG.guessing.earlyStartSlackMs)) return { ok: false, reason: 'not-started' };
+      const startAt = typeof live.startAt === 'number' ? live.startAt : null;
+      let elapsed: number | null = null;
+      if (!g.pass) {
+        const arrival = startAt === null ? Math.max(0, g.elapsedMs ?? 0) : Math.max(0, clock - startAt);
+        const said = g.elapsedMs;
+        elapsed = startAt === null ? arrival
+          : said !== null && Number.isFinite(said) && said <= arrival && said >= arrival - CONFIG.guessing.maxReportedEarlyMs ? Math.round(said) : arrival;
+      }
+      const row: HostGuessRow = {
+        id: uid(), round_id: roundId, room_id: p.room_id, player_id: p.id, try_no: mine.length + 1, stage,
+        elapsed_ms: elapsed, verdict: g.pass ? 'pass' : null, points: 0, created_at: nowIso(),
+        text: g.pass ? '' : (g.text ?? '').slice(0, 100),
+      };
+      guesses.push(row);
+      emit(p.room_id, { table: 'guesses', event: 'INSERT', row: pub(row) });
+      return { ok: true, guess: pub(row) };
+    },
+
     async unlockAnswer(token, roundId) {
       const p = playerBySeat(token);
       if (!p) return { ok: false, reason: 'no-seat' };
@@ -314,7 +362,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       const row: RoundRow = {
         id: uid(), room_id: roomId, game_no: room.row.game_no, round_no: room.row.round_no, kind: a.kind ?? 'normal',
         status: 'open', started_at: nowIso(), ends_at: new Date(clock + (a.seconds ?? 40) * 1000).toISOString(), reveal: null,
-        paused_remaining_ms: null,
+        paused_remaining_ms: null, live: null,
         clip_url: a.clipUrl && a.clipUrl.startsWith('https://') && a.clipUrl.length <= 500 ? a.clipUrl : null, // as in host_start_round
       };
       rounds.set(row.id, { row, songId: a.songId });
@@ -361,6 +409,27 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       return clone(r.row);
     },
     async hostUpdatePlayers(roomId, token, list) { const room = host(roomId, token); applyPlayers(roomId, list); touch(room); },
+    async hostGetGuesses(roomId, token, roundId) {
+      host(roomId, token);
+      return clone(guesses.filter((g) => g.round_id === roundId && g.room_id === roomId));
+    },
+    async hostMarkGuess(roomId, token, guessId, verdict, points) {
+      host(roomId, token);
+      const g = guesses.find((x) => x.id === guessId && x.room_id === roomId);
+      if (!g) return null;
+      g.verdict = verdict;
+      g.points = Math.max(0, Math.round(points));
+      emit(roomId, { table: 'guesses', event: 'UPDATE', row: pub(g) });
+      return pub(g);
+    },
+    async hostSetLive(roomId, token, roundId, live) {
+      host(roomId, token);
+      const r = rounds.get(roundId);
+      if (!r || r.row.room_id !== roomId) return null;
+      r.row.live = clone(live);
+      emit(roomId, { table: 'rounds', event: 'UPDATE', row: clone(r.row) });
+      return clone(r.row);
+    },
     async hostSetOverride(roomId, token, roundId, playerId, value) {
       host(roomId, token);
       const r = rounds.get(roundId);
@@ -384,6 +453,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       players.delete(playerId); seats.delete(playerId);
       for (let i = locks.length - 1; i >= 0; i--) if (locks[i].player_id === playerId) locks.splice(i, 1);
       for (let i = answers.length - 1; i >= 0; i--) if (answers[i].player_id === playerId) answers.splice(i, 1);
+      for (let i = guesses.length - 1; i >= 0; i--) if (guesses[i].player_id === playerId) guesses.splice(i, 1);
       emit(roomId, { table: 'players', event: 'DELETE', row: clone(p) });
     },
     async hostResetPlayed(roomId, token) {
@@ -400,6 +470,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
         rounds.delete(r.row.id);
         for (let i = answers.length - 1; i >= 0; i--) if (answers[i].round_id === r.row.id) answers.splice(i, 1);
         for (let i = locks.length - 1; i >= 0; i--) if (locks[i].round_id === r.row.id) locks.splice(i, 1);
+        for (let i = guesses.length - 1; i >= 0; i--) if (guesses[i].round_id === r.row.id) guesses.splice(i, 1);
         emit(roomId, { table: 'rounds', event: 'DELETE', row: clone(r.row) });
       }
       for (const k of ['roundsPlayed', 'suddenDeath', 'winnerId', 'decidedBy']) delete room.row.settings[k];
@@ -416,6 +487,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       for (const r of roomRounds(roomId)) rounds.delete(r.row.id);
       for (const p of roomPlayers(roomId)) { players.delete(p.id); seats.delete(p.id); }
       for (let i = locks.length - 1; i >= 0; i--) if (locks[i].room_id === roomId) locks.splice(i, 1);
+      for (let i = guesses.length - 1; i >= 0; i--) if (guesses[i].room_id === roomId) guesses.splice(i, 1);
       const gone = rooms.get(roomId);
       rooms.delete(roomId);
       if (gone) emit(roomId, { table: 'rooms', event: 'DELETE', row: clone(gone.row) });

@@ -1,4 +1,4 @@
-import { audioOutput, normalizeSettings, ordinal, type GameMode } from '../logic';
+import { MODE_LABELS, audioOutput, normalizeSettings, ordinal, type GameMode } from '../logic';
 import type { PlayerRow } from '../net';
 import { h, type Child } from './dom';
 import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave, yearDial } from './kit';
@@ -9,7 +9,7 @@ import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave,
  * callbacks; the mode controllers (hostGame.ts, hostTimeline.ts) decide what goes in.
  */
 
-export const MODE_NAME: Record<GameMode, string> = { closest_year: 'Closest Year', timeline: 'Timeline' };
+export const MODE_NAME: Record<GameMode, string> = MODE_LABELS;
 
 /** The room's sound is set to Phones: the host screen stays silent. */
 export const audioOnPhones = (s: { room: { settings: Record<string, unknown> } } | null): boolean => !!s && audioOutput(s.room.settings) === 'phones';
@@ -91,7 +91,7 @@ export function pauseButton(onPause: () => void, busy: boolean): HTMLElement {
 const END_ARM_MS = 4000;
 let endArmedAt = 0;
 
-export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; onResume: () => void; onEnd: () => void }): HTMLElement {
+export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; onResume: () => void; onEnd: () => void; text?: string }): HTMLElement {
   const resume = h('button', { class: 'hbtn primary big', 'data-action': 'resume', disabled: o.busy ? true : null, 'aria-keyshortcuts': 'Space', onclick: () => { endArmedAt = 0; o.onResume(); } },
     icon('play', 26), 'Resume');
   // The first tap arms it for 4 s. The arm time lives outside this element, because the host screen redraws the overlay
@@ -121,7 +121,7 @@ export function pausedOverlay(o: { secondsLeft: number | null; busy: boolean; on
     h('div', { class: 'paused-card' },
       icon('pausedDisc', 72),
       h('div', { class: 'paused-title' }, 'Paused'),
-      h('p', { class: 'paused-text' }, `Music and timer are stopped${at}. Answers already locked in are kept.`),
+      h('p', { class: 'paused-text' }, o.text ?? `Music and timer are stopped${at}. Answers already locked in are kept.`),
       h('div', { class: 'paused-actions' }, end, resume)));
 }
 
@@ -448,7 +448,9 @@ export function stageNotice(text: string): HTMLElement {
 }
 
 /** Why the game ended the way it did, when it was not simply the most points or the first to the target. */
-export const DECIDED_BY: Record<string, string> = { artistHits: 'Won the tiebreak on artists named', suddenDeath: 'Won in sudden death' };
+export const DECIDED_BY: Record<string, string> = {
+  artistHits: 'Won the tiebreak on artists named', suddenDeath: 'Won in sudden death', time: 'Won the tiebreak on total answer time',
+};
 
 /** The round's full length in seconds (for the draining waveform). */
 export function roundSeconds(s: { round: { started_at: string; ends_at: string | null } | null; room: { settings: Record<string, unknown> } } | null): number {

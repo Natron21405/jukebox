@@ -7,3 +7,4 @@ export * from './storage';
 export * from './room';
 export * from './host';
 export * from './watch';
+export * from './clock';

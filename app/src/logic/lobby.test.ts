@@ -5,6 +5,7 @@ describe('lobby settings', () => {
   it('fills defaults from CONFIG', () => {
     expect(normalizeSettings({})).toEqual({
       targetCards: CONFIG.timeline.targetCards, rounds: CONFIG.closestYear.rounds, roundSeconds: CONFIG.roundSeconds,
+      blitzSongs: CONFIG.blitz.songs, snippetSongs: CONFIG.snippet.songs, blitzSeconds: CONFIG.blitz.seconds,
       autoAdvance: 0, // off unless the host turns it on
     });
     expect(normalizeSettings(null).rounds).toBe(CONFIG.closestYear.rounds);

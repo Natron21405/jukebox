@@ -1,6 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from './backend';
-import type { AnswerRow, Change, HostState, JoinRaw, LockRow, MyState, PlayerRow, RenameRaw, RoomRow, RoundRow, SubmitRaw, UnlockRaw } from './types';
+import type { AnswerRow, Change, GuessRaw, GuessRow, HostGuessRow, HostState, JoinRaw, LockRow, MyState, PlayerRow, RenameRaw, RoomRow, RoundRow, SubmitRaw, UnlockRaw } from './types';
 
 /** Backend over a real Supabase project: reads are plain selects, writes are RPC calls (see supabase/migrations). */
 /** Presence key prefix for the host screen (player keys are their uuids). */
@@ -52,6 +52,10 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       'getRounds',
     ),
     getLocks: (roundId) => rows<LockRow[]>(sb.from('round_locks').select('*').eq('round_id', roundId), 'getLocks'),
+    getGuesses: (roundId) => rows<GuessRow[]>(
+      sb.from('guesses').select('*').eq('round_id', roundId).order('created_at', { ascending: true }), 'getGuesses',
+    ),
+    async serverNow() { return Number(await rpc<number | string>('server_now', {})); },
 
     async subscribe(roomId, onChange) {
       const ch = sb.channel(`db:${roomId}:${Math.random().toString(36).slice(2, 8)}`);
@@ -64,6 +68,7 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       on('players', `room_id=eq.${roomId}`);
       on('rounds', `room_id=eq.${roomId}`);
       on('round_locks', `room_id=eq.${roomId}`);
+      on('guesses', `room_id=eq.${roomId}`);
       await channelReady(ch, 'subscribe');
       return closer(ch);
     },
@@ -99,6 +104,11 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
         p_seat_token: token, p_round: roundId, p_slot: a.slot ?? null, p_year: a.year ?? null,
         p_artist: a.artist ?? '', p_lock: a.lock ?? false,
       }),
+    submitGuess: (token, roundId, g) =>
+      rpc<GuessRaw>('submit_guess', {
+        p_seat_token: token, p_round: roundId, p_text: g.text ?? '', p_elapsed_ms: g.elapsedMs ?? null, p_stage: g.stage ?? 0,
+        p_pass: g.pass ?? false, p_max_tries: g.maxTries, p_lockout_ms: g.lockoutMs, p_per_stage: g.perStage,
+      }),
     unlockAnswer: (token, roundId) => rpc<UnlockRaw>('unlock_answer', { p_seat_token: token, p_round: roundId }),
     renamePlayer: (token, name, max) => rpc<RenameRaw>('rename_player', { p_seat_token: token, p_name: name, p_max_name: max }),
 
@@ -119,6 +129,11 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     hostRevealRound: (room, token, round, reveal, players) =>
       rpc('host_reveal_round', { p_room: room, p_token: token, p_round: round, p_reveal: reveal, p_players: players ?? null }),
     async hostUpdatePlayers(room, token, players) { await rpc('host_update_players', { p_room: room, p_token: token, p_players: players }); },
+    hostGetGuesses: (room, token, round) => rpc<HostGuessRow[]>('host_get_guesses', { p_room: room, p_token: token, p_round: round }),
+    hostMarkGuess: (room, token, guess, verdict, points) =>
+      rpc<GuessRow | null>('host_mark_guess', { p_room: room, p_token: token, p_guess: guess, p_verdict: verdict, p_points: points }),
+    hostSetLive: (room, token, round, live) =>
+      rpc<RoundRow | null>('host_set_live', { p_room: room, p_token: token, p_round: round, p_live: live }),
     hostSetOverride: (room, token, round, player, value) =>
       rpc('host_set_override', { p_room: room, p_token: token, p_round: round, p_player: player, p_value: value }),
     async hostSetConnected(room, token, ids) { await rpc('host_set_connected', { p_room: room, p_token: token, p_connected_ids: ids }); },

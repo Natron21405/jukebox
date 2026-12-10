@@ -1,7 +1,8 @@
-import { audioOutput, isPaused, normalizeSettings, timeLeftMs } from '../logic';
+import { audioOutput, isPaused, modeInfo, normalizeSettings, timeLeftMs } from '../logic';
 import type { PublicRoomState } from '../net';
 import { h } from './dom';
 import { icon } from './kit';
+import { playSegmentOn, playSegmentWith, type SegmentHandle, type SegmentRequest } from './clipSegment';
 
 /**
  * Sound on the phones (setup screen "Sound: Phones"). Each phone streams the round's clip from Apple's URL (never a
@@ -22,6 +23,8 @@ export interface PhoneClipPlayer {
   /** A short soft beep, so a player can check their volume in the lobby (also unlocks). */
   beep(): Promise<void>;
   onError(fn: () => void): void;
+  /** Speed games: play a segment (see clipSegment.ts); resolves with the local time the audio really started. */
+  playSegment?(req: SegmentRequest): Promise<number>;
 }
 
 /** A WAV file of `seconds` of a sine tone (`hz` 0 = silence), as a data URL. Tiny, so it is built on the spot. */
@@ -52,13 +55,16 @@ export function htmlPhoneClipPlayer(): PhoneClipPlayer {
   let clip = false; // the element holds a clip (errors on the silent or beep sound are not the clip's)
   a.addEventListener('error', () => { if (clip) fail(); });
   let silent = '', bell = '';
+  let seg: SegmentHandle | null = null;
   const short = async (url: string) => {
+    seg?.cancel(); seg = null;
     clip = false;
     a.src = url;
     await a.play();
   };
   return {
     async play(url, at) {
+      seg?.cancel(); seg = null;
       clip = true;
       // A media fragment seeks before the first sample plays, which setting currentTime cannot do reliably on iPhones.
       a.src = at >= 1 ? `${url}#t=${at.toFixed(1)}` : url;
@@ -66,7 +72,8 @@ export function htmlPhoneClipPlayer(): PhoneClipPlayer {
     },
     pause() { a.pause(); },
     async resume() { if (clip && a.src) await a.play(); },
-    stop() { a.pause(); if (clip) { a.removeAttribute('src'); a.load(); clip = false; } },
+    playSegment(req) { seg?.cancel(); clip = true; seg = playSegmentOn(a, req); return seg.started; },
+    stop() { seg?.cancel(); seg = null; a.pause(); if (clip) { a.removeAttribute('src'); a.load(); clip = false; } },
     async unlock() { if (!clip) await short(silent ||= toneUrl(0.05, 0)).catch(() => undefined); },
     async beep() { if (!clip) await short(bell ||= toneUrl(0.25, 660)); },
     onError(fn) { fail = fn; },
@@ -80,6 +87,13 @@ export interface PhoneAudio {
   onPhones(): boolean;
   /** Lobby button: a beep to check the volume (and the tap unlocks sound for the game). */
   test(): Promise<boolean>;
+  /**
+   * Speed games (Blitz, Snippet): play one clip segment on this phone. `onStarted` gets the local time the audio
+   * really started. If the phone blocks sound, the "Tap to hear the song" button shows, and a tap starts it (late, so
+   * further in). A new segment or stopSegment() replaces it. The round-following playback above stays off in these games.
+   */
+  segment(req: SegmentRequest, onStarted?: (startedAt: number) => void): void;
+  stopSegment(): void;
   stop(): void;
 }
 
@@ -110,17 +124,37 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
   doc.body.append(btn);
 
   const paint = () => {
-    btn.hidden = stopped || !(blocked || failed) || !want();
-    btn.replaceChildren(icon('speaker', 22), failed ? 'Song won’t play · tap to retry' : 'Tap to hear the song');
+    const segTrouble = (segBlocked || segFailed) && !!seg;
+    btn.hidden = stopped || !(((blocked || failed) && want()) || segTrouble);
+    btn.classList.toggle('mid', segTrouble); // the speed games' answer box sits at the top: keep clear of it
+    btn.replaceChildren(icon('speaker', 22), failed || (segFailed && !!seg) ? 'Song won’t play · tap to retry' : 'Tap to hear the song');
   };
 
   const onPhones = () => !!state && audioOutput(state.room.settings) === 'phones';
   /** The clip should be sounding (or paused) right now. */
   const want = () => {
     const s = state;
-    return !!s && onPhones() && s.room.status === 'playing' && !!s.round && s.round.game_no === s.room.game_no
+    return !!s && onPhones() && !modeInfo(s.room.mode).speed && s.room.status === 'playing' && !!s.round && s.round.game_no === s.room.game_no
       && s.round.status === 'open' && !!s.round.clip_url;
   };
+
+  // Speed games: one segment at a time, asked for by the game's screen.
+  let seg: { req: SegmentRequest; onStarted?: (t: number) => void } | null = null;
+  let segBlocked = false;
+  let segFailed = false; // the clip would not load or play (a tap retries, further in)
+  function startSegment() {
+    if (stopped || !seg) return;
+    const mine = seg;
+    segBlocked = false; segFailed = false; paint();
+    playSegmentWith(get(), mine.req).then((t) => {
+      if (seg !== mine) return;
+      unlocked = true; mine.onStarted?.(t); paint();
+    }).catch((e: unknown) => {
+      if (seg !== mine) return;
+      if (e instanceof DOMException && e.name === 'NotAllowedError') { segBlocked = true; paint(); }
+      else if (!(e instanceof DOMException && e.name === 'AbortError')) { segFailed = true; paint(); }
+    });
+  }
 
   function start() {
     if (stopped || !want() || isPaused(state!.round)) return;
@@ -163,21 +197,37 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
   // Any tap counts: start a blocked clip at once, or (in a Phones room) unlock sound for the songs to come.
   const onTap = () => {
     if (stopped) return;
+    if ((segBlocked || segFailed) && seg) { startSegment(); return; }
     if ((blocked || failed) && want()) { start(); return; }
     if (!unlocked && onPhones() && !playing) { unlocked = true; void get().unlock(); }
   };
   doc.addEventListener('click', onTap, true);
   doc.addEventListener('touchend', onTap, true);
-  get().onError(() => { if (!stopped && want()) { failed = true; playing = false; paint(); } });
+  get().onError(() => {
+    if (stopped) return;
+    if (seg) { segFailed = true; paint(); return; } // speed games: offer a retry, like the other games
+    if (want()) { failed = true; playing = false; paint(); }
+  });
 
   return {
     update(s) { state = s; sync(); },
     onPhones,
+    segment(req, onStarted) {
+      seg = { req, onStarted };
+      startSegment();
+    },
+    stopSegment() {
+      if (!seg && !segBlocked) return;
+      seg = null; segBlocked = false; segFailed = false;
+      get().stop();
+      paint();
+    },
     async test() {
       try { await get().beep(); unlocked = true; return true; } catch { return false; }
     },
     stop() {
       stopped = true;
+      if (seg) { seg = null; get().stop(); }
       silence();
       doc.removeEventListener('click', onTap, true);
       doc.removeEventListener('touchend', onTap, true);

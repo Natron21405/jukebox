@@ -1,7 +1,7 @@
 import { CONFIG } from '../logic';
 import type { Backend } from './backend';
 import type { StoredHost } from './storage';
-import type { Mode, HostState, PlayerResult, RoomRow, RoundRow } from './types';
+import type { GuessVerdict, Mode, HostState, PlayerResult, RoomRow, RoundRow } from './types';
 
 /** Create a room. The credentials live only in the host page's memory: a refresh ends the game, as in Jackbox. */
 export async function createHostRoom(backend: Backend, mode: Mode, settings: Record<string, unknown> = {}): Promise<StoredHost> {
@@ -36,6 +36,16 @@ export class HostSession {
   reveal(roundId: string, reveal: unknown, players?: PlayerResult[]) {
     return this.backend.hostRevealRound(...this.a, roundId, reveal, players);
   }
+  /** The server's clock (epoch ms), for clock sync (net/clock.ts startServerClock). */
+  serverNow() { return this.backend.serverNow(); }
+  /** Blitz/Snippet: the round's guesses with their typed text. */
+  guesses(roundId: string) { return this.backend.hostGetGuesses(...this.a, roundId); }
+  /** Blitz/Snippet: the verdict on one guess and the points it scored (the phone sees it at once). */
+  markGuess(guessId: string, verdict: GuessVerdict | null, points: number) {
+    return this.backend.hostMarkGuess(...this.a, guessId, verdict, points);
+  }
+  /** Blitz/Snippet: the round's public live timing (RoundRow.live). */
+  setLive(roundId: string, live: Record<string, unknown>) { return this.backend.hostSetLive(...this.a, roundId, live); }
   updatePlayers(players: PlayerResult[]) { return this.backend.hostUpdatePlayers(...this.a, players); }
   setArtistOverride(roundId: string, playerId: string, value: boolean | null) {
     return this.backend.hostSetOverride(...this.a, roundId, playerId, value);

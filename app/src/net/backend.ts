@@ -1,5 +1,5 @@
 import type {
-  AnswerInput, AnswerRow, Change, CreatedRoom, HostState, JoinRaw, LockRow, Mode, MyState,
+  AnswerInput, AnswerRow, GuessInput, GuessRaw, GuessRow, HostGuessRow, GuessVerdict, Change, CreatedRoom, HostState, JoinRaw, LockRow, Mode, MyState,
   PlayerResult, PlayerRow, RenameRaw, RoomRow, RoomStatus, RoundRow, SubmitRaw, UnlockRaw, Unsubscribe,
 } from './types';
 
@@ -19,6 +19,10 @@ export interface Backend {
   /** Every round of one game, oldest first (reveals are public once a round is revealed). Used for end-of-game stats. */
   getRounds(roomId: string, gameNo: number): Promise<RoundRow[]>;
   getLocks(roundId: string): Promise<LockRow[]>;
+  /** Blitz/Snippet: every guess of one round, without the typed text (public). Oldest first. */
+  getGuesses(roundId: string): Promise<GuessRow[]>;
+  /** The server's clock in epoch ms (clock sync for the speed games). */
+  serverNow(): Promise<number>;
   /** Row changes for one room. Resolves once the subscription is live. */
   subscribe(roomId: string, onChange: (c: Change) => void): Promise<Unsubscribe>;
 
@@ -38,6 +42,8 @@ export interface Backend {
   submitAnswer(seatToken: string, roundId: string, a: AnswerInput): Promise<SubmitRaw>;
   /** Change answer: unlock this seat's answer while the round is open (the answer itself stays saved). */
   unlockAnswer(seatToken: string, roundId: string): Promise<UnlockRaw>;
+  /** Blitz/Snippet: send one typed guess (or a Snippet pass). The server enforces tries, lockout and clip. */
+  submitGuess(seatToken: string, roundId: string, g: GuessInput): Promise<GuessRaw>;
   /** Change name, only while the room is in the lobby. */
   renamePlayer(seatToken: string, name: string, maxNameLength: number): Promise<RenameRaw>;
 
@@ -52,6 +58,12 @@ export interface Backend {
   hostCloseRound(roomId: string, token: string, roundId: string, status?: 'closed' | 'skipped'): Promise<RoundRow | null>;
   hostRevealRound(roomId: string, token: string, roundId: string, reveal: unknown, players?: PlayerResult[]): Promise<RoundRow>;
   hostUpdatePlayers(roomId: string, token: string, players: PlayerResult[]): Promise<void>;
+  /** Blitz/Snippet: every guess of a round with its typed text. */
+  hostGetGuesses(roomId: string, token: string, roundId: string): Promise<HostGuessRow[]>;
+  /** Blitz/Snippet: the host's verdict on a guess (also later, as the reveal's Count it / Reject). Null if no such guess. */
+  hostMarkGuess(roomId: string, token: string, guessId: string, verdict: GuessVerdict | null, points: number): Promise<GuessRow | null>;
+  /** Blitz/Snippet: write the round's public live timing (see RoundRow.live). Null if no such round. */
+  hostSetLive(roomId: string, token: string, roundId: string, live: Record<string, unknown>): Promise<RoundRow | null>;
   hostSetOverride(roomId: string, token: string, roundId: string, playerId: string, value: boolean | null): Promise<boolean>;
   hostSetConnected(roomId: string, token: string, connectedIds: string[]): Promise<void>;
   hostKickPlayer(roomId: string, token: string, playerId: string): Promise<void>;

@@ -1,16 +1,20 @@
 /**
  * The one full list shown after each answer (everyone, scrolling). Pure: no UI, no network.
  * Closest Year ranks by points. Timeline ranks by cards, then by total artists guessed right (the game's tiebreak).
+ * Blitz ranks by points, then by the lower total answer time. Snippet ranks by points only.
  * Players equal on every ranking key share a rank, and the next rank skips (1, 1, 3).
  */
-export type BoardMode = 'closestYear' | 'timeline';
+export type BoardMode = 'closestYear' | 'timeline' | 'blitz' | 'snippet';
 
 export interface BoardInput {
   id: string;
   name: string;
   /** Closest Year: points. Timeline: cards held. */
   total: number;
-  /** Timeline only: artists guessed right over the whole game. Ignored in Closest Year. */
+  /**
+   * Timeline: artists guessed right over the whole game (more is better). Blitz: total answer time in ms over the
+   * right answers (less is better). Ignored in Closest Year.
+   */
   hits?: number;
 }
 
@@ -19,16 +23,17 @@ export interface BoardRow extends BoardInput {
   rank: number;
 }
 
-const hitsOf = (mode: BoardMode, p: BoardInput) => (mode === 'timeline' ? p.hits ?? 0 : 0);
+/** The tiebreak as a "higher is better" key: Timeline artists, minus the Blitz time, nothing in Closest Year. */
+const hitsKey = (mode: BoardMode, p: BoardInput) => (mode === 'timeline' ? p.hits ?? 0 : mode === 'blitz' ? -(p.hits ?? 0) : 0);
 
 /** Everyone, best first, with shared ranks. Equal entries are ordered by name so the list never jumps around. */
 export function rankBoard(mode: BoardMode, players: readonly BoardInput[]): BoardRow[] {
   const sorted = [...players]
-    .map((p) => ({ ...p, hits: hitsOf(mode, p) }))
-    .sort((a, b) => b.total - a.total || b.hits - a.hits || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  return sorted.map((p, i) => {
+    .map((p) => ({ ...p, hits: mode === 'closestYear' || mode === 'snippet' ? 0 : p.hits ?? 0, key: hitsKey(mode, p) }))
+    .sort((a, b) => b.total - a.total || b.key - a.key || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return sorted.map(({ key: _key, ...p }, i) => {
     const prev = sorted[i - 1];
-    const same = prev && prev.total === p.total && prev.hits === p.hits;
+    const same = prev && prev.total === p.total && prev.key === sorted[i].key;
     return { ...p, rank: i === 0 ? 1 : same ? 0 : i + 1 };
   }).reduce<BoardRow[]>((acc, p) => {
     // A tie takes the rank of the entry before it.

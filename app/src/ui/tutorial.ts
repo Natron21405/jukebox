@@ -1,6 +1,8 @@
-import { CONFIG, audioOutput, normalizeSettings, type GameMode } from '../logic';
+import { CONFIG, MODES, NAME_TARGET_LABELS, audioOutput, blitzPoints, nameTarget, normalizeSettings, type GameMode, type NameTarget } from '../logic';
 import { h, type Child } from './dom';
-import { icon, wave } from './kit';
+import { icon, wave, type IconName } from './kit';
+
+const MODE_ICON: Record<(typeof MODES)[number]['icon'], IconName> = { gauge: 'gauge', timeline: 'timeline', bolt: 'bolt', stopwatch: 'stopwatch' };
 
 /**
  * How to play / how to host. One set of steps per guide, shown in three places:
@@ -21,11 +23,20 @@ export interface GuideContext {
   onPhones: boolean;
   /** There is a real room, so its numbers (songs, cards to win) can be named. The How to play page has none. */
   inRoom: boolean;
+  /** Blitz: songs in the game, seconds per song, and what players name. */
+  blitzSongs: number;
+  blitzSeconds: number;
+  nameTarget: NameTarget;
+  /** Snippet: songs in the game. */
+  snippetSongs: number;
 }
 
 export function guideContext(settings?: Record<string, unknown> | null): GuideContext {
   const st = normalizeSettings(settings ?? {});
-  return { rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false, inRoom: !!settings };
+  return {
+    rounds: st.rounds, targetCards: st.targetCards, roundSeconds: st.roundSeconds, onPhones: settings ? audioOutput(settings) === 'phones' : false, inRoom: !!settings,
+    blitzSongs: st.blitzSongs, blitzSeconds: st.blitzSeconds, nameTarget: nameTarget(settings), snippetSongs: st.snippetSongs,
+  };
 }
 
 export interface GuideStep {
@@ -42,7 +53,7 @@ export interface GuideStep {
   practice?: boolean;
 }
 
-export const GUIDE_NAME: Record<GuideId, string> = { closest_year: 'Closest Year', timeline: 'Timeline', host: 'Hosting' };
+export const GUIDE_NAME: Record<GuideId, string> = { closest_year: 'Closest Year', timeline: 'Timeline', blitz: 'Blitz', snippet: 'Snippet', host: 'Hosting' };
 
 // ------------------------------------------------------------------ art (small pictures built from the game's own pieces)
 
@@ -126,6 +137,53 @@ function toolsArt(): HTMLElement {
     h('span', {}, icon('pause', 22), 'Pause'), h('span', {}, icon('skip', 22), 'Skip'), h('span', {}, icon('replay', 22), 'Play again'));
 }
 
+/** Blitz: the answer box with suggestions under it (made-up names only). */
+function guessBoxArt(label: string, button = 'Submit'): HTMLElement {
+  return h('div', { class: 'tut-artist' },
+    h('div', { class: 'tut-artist-head' }, h('span', {}, label), h('span', { class: 'muted' }, button)),
+    h('div', { class: 'tut-input' }, 'Paper Lan'),
+    h('div', { class: 'tut-chips' }, h('span', {}, 'Paper Lanterns'), h('span', {}, 'Paper Lantern Parade')));
+}
+
+/** Blitz: points for a right answer at a few moments of the song (from blitzPoints, so it never drifts). */
+function blitzPointsArt(seconds: number): HTMLElement {
+  const at = [0, Math.round(seconds / 4), Math.round(seconds / 2), seconds];
+  const max = CONFIG.blitz.maxPoints;
+  return h('div', { class: 'tut-points', role: 'table', 'aria-label': 'Points by answer time' },
+    ...at.map((s) => {
+      const pts = blitzPoints(s * 1000, seconds);
+      return h('div', { class: 'tut-pt', role: 'row' },
+        h('span', { class: 'l', role: 'cell' }, s === 0 ? 'Right away' : `After ${s} s`),
+        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(pts / max) * 100}%` })),
+        h('span', { class: 'p', role: 'cell' }, String(pts)));
+    }));
+}
+
+function triesArt(): HTMLElement {
+  return h('div', { class: 'tut-lock' },
+    h('div', { class: 'tut-btn' }, icon('miss', 22, 'r-miss'), `Not it · try again in ${Math.round(CONFIG.blitz.lockoutMs / 1000)}`),
+    h('div', { class: 'tut-btn primary' }, icon('correct', 22), 'Got it! 850 points'));
+}
+
+/** Snippet: the clip lengths and their points (from CONFIG, so it never drifts). */
+function snippetPointsArt(): HTMLElement {
+  const max = CONFIG.snippet.points[0] ?? 1;
+  return h('div', { class: 'tut-points', role: 'table', 'aria-label': 'Points by clip length' },
+    ...CONFIG.snippet.clipSeconds.map((secs, i) => {
+      const pts = CONFIG.snippet.points[i] ?? 0;
+      return h('div', { class: 'tut-pt', role: 'row' },
+        h('span', { class: 'l', role: 'cell' }, `${secs}-second clip`),
+        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(pts / max) * 100}%` })),
+        h('span', { class: 'p', role: 'cell' }, pts.toLocaleString('en-US')));
+    }));
+}
+
+function snippetTurnArt(): HTMLElement {
+  return h('div', { class: 'tut-lock' },
+    h('div', { class: 'tut-btn' }, icon('miss', 22, 'r-miss'), 'Not it · try again on the next clip'),
+    h('div', { class: 'tut-btn primary' }, icon('correct', 22), `Got it on the 1-second clip! ${(CONFIG.snippet.points[0] ?? 0).toLocaleString('en-US')} points`));
+}
+
 // ------------------------------------------------------------------ the guides
 
 /**
@@ -161,6 +219,53 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       },
     ];
   }
+  if (id === 'blitz') {
+    const what = NAME_TARGET_LABELS[ctx.nameTarget].toLowerCase();
+    const wait = Math.round(CONFIG.blitz.lockoutMs / 1000);
+    return [
+      {
+        title: ctx.nameTarget === 'artist' ? 'Name the artist' : 'Name the song', onRules: true, short: `Type the ${what} on your phone. Tap a suggestion or press Submit.`, art: () => guessBoxArt(NAME_TARGET_LABELS[ctx.nameTarget]),
+        text: [`A song plays ${sound}. Type the ${what} on your phone. Suggestions pop up as you type: tap one, or finish typing and press Submit.`, 'Close spelling is fine.'],
+      },
+      {
+        title: 'Faster scores more', onRules: true, short: `${CONFIG.blitz.maxPoints.toLocaleString('en-US')} points right away, sliding to ${CONFIG.blitz.minPoints} by the end.`, art: () => blitzPointsArt(ctx.blitzSeconds),
+        text: [`A right answer scores ${CONFIG.blitz.maxPoints.toLocaleString('en-US')} points at the start of the song, sliding down to ${CONFIG.blitz.minPoints} when time runs out.`],
+      },
+      {
+        title: `${CONFIG.blitz.maxTries} tries`, onRules: true, short: `Wrong? Wait ${wait} seconds, then try once more. Wrong answers cost nothing.`, art: triesArt,
+        text: [`Your phone tells you at once: Got it, or Not it. Not it? Wait ${wait} seconds, then you get one more try. Wrong answers cost nothing.`],
+      },
+      {
+        title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.blitzSongs} songs. Tied? Faster total time wins, then sudden death.` : 'Tied on points? Faster total time wins, then sudden death.',
+        art: () => winArt([ctx.inRoom ? `${ctx.blitzSongs} songs` : 'Most points', 'Tied? Faster total time, then sudden death.']),
+        text: [`${ctx.inRoom ? `After ${ctx.blitzSongs} songs` : 'After the last song'}, the most points wins. Tied on points? Whoever took less time over their right answers wins.`,
+          'Still tied for 1st? Sudden death: the song just plays, and the first of the tied players to name it wins.'],
+      },
+    ];
+  }
+  if (id === 'snippet') {
+    const what = NAME_TARGET_LABELS[ctx.nameTarget].toLowerCase();
+    const clips = CONFIG.snippet.clipSeconds.map((x) => `${x}`).join(', ');
+    return [
+      {
+        title: 'A tiny clip', onRules: true, short: `A 1-second clip plays. Type the ${what} and Lock in, or Pass to hear more.`, art: () => guessBoxArt(NAME_TARGET_LABELS[ctx.nameTarget], 'Lock in'),
+        text: [`A 1-second clip plays ${sound}. Type the ${what} on your phone (suggestions pop up) and press Lock in, or press Pass, play more.`, `Then the clip plays again, longer each time: ${clips} seconds.`],
+      },
+      {
+        title: 'Shorter clip, more points', onRules: true, short: `${CONFIG.snippet.points.map((p) => p.toLocaleString('en-US')).join(', ')} points: the earlier you get it, the more.`, art: snippetPointsArt,
+        text: [`Get it on the 1-second clip for ${(CONFIG.snippet.points[0] ?? 0).toLocaleString('en-US')} points. Each longer clip is worth less. Everyone who gets it on the same clip scores the same.`],
+      },
+      {
+        title: 'One answer per clip', onRules: true, short: 'Your phone tells you at once. Not it? Try again on the next clip.', art: snippetTurnArt,
+        text: [`You get one answer (or a pass) per clip, and ${CONFIG.snippet.windowSeconds} seconds after each clip to give it. Your phone tells you at once. Got it? Sit back for the rest of the song. Not it? Try again on the next clip. Wrong answers cost nothing.`],
+      },
+      {
+        title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.snippetSongs} songs. A tie for 1st goes to sudden death.` : 'A tie for 1st goes to sudden death.',
+        art: () => winArt([ctx.inRoom ? `${ctx.snippetSongs} songs` : 'Most points', 'Tie for 1st? Sudden death: first to name it wins.']),
+        text: [`${ctx.inRoom ? `After ${ctx.snippetSongs} songs` : 'After the last song'}, the most points wins. A tie for 1st goes to sudden death: the song just plays, and the first of the tied players to name it wins.`],
+      },
+    ];
+  }
   if (id === 'timeline') {
     return [
       {
@@ -188,10 +293,11 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       text: ['Open Jukebox on a TV, laptop or tablet that everyone can see. Players use their phones.', 'Not in the same room? Set Sound to Phones and share your screen on a video call.'],
     },
     {
-      title: 'Pick a game', art: () => h('div', { class: 'tut-modes' },
-        h('div', {}, h('b', {}, 'Closest Year'), h('span', {}, 'Guess each year. Most points wins.')),
-        h('div', {}, h('b', {}, 'Timeline'), h('span', {}, 'Place songs in order. First to the target wins.'))),
-      text: ['The defaults work well. Decades with a box around them are included. Tap a decade to leave it out.', 'Auto-advance plays the next song by itself. Late joiners lets people join mid-game.'],
+      title: 'Pick a game', art: () => h('div', { class: 'tut-modes', 'data-tut-modes': '' },
+        // The Choose a game screen in small: the four games in a 2 x 2 grid, the first one picked.
+        ...MODES.map((m, i) => h('div', { class: `tut-mode${i === 0 ? ' on' : ''}`, 'data-mode': m.id },
+          h('span', { class: 'gi', 'aria-hidden': 'true' }, icon(MODE_ICON[m.icon], 22)), h('b', {}, m.name)))),
+      text: ['Choose one of four games, then set it up: where the sound plays, how long the game is, and for Blitz and Snippet whether players name the song or the artist.', 'The defaults work well. More options has the song mix (decades, genres) and pacing, like auto-advance and late joiners.'],
     },
     {
       title: 'Get everyone in', art: codeArt,
@@ -207,7 +313,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
     },
     {
       title: 'Pause, skip and finish', art: toolsArt,
-      text: ['Pause stops the music and timer. End game is in the pause menu. Skip swaps the song without using up a round.', 'At the end, Play again keeps everyone in.'],
+      text: ['Pause stops the music and timer in every game, and End game is in the pause menu. Skip swaps the song without using up a round.', 'At the end, Play again keeps everyone in.'],
     },
   ];
 }

@@ -36,11 +36,20 @@ const ICONS = {
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/>',
   note: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   chevronRight: '<path d="M9 6l6 6-6 6"/>',
+  // The four games (Choose a game cards, Setup header): Closest Year's gauge, Timeline's cards in a row, Blitz's bolt,
+  // Snippet's stopwatch. Plus the artist mic, Host again and Change game's back chevron.
+  gauge: '<path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/>',
+  timeline: '<rect x="3" y="8" width="5" height="9" rx="1.5"/><rect x="9.5" y="6" width="5" height="11" rx="1.5" fill="currentColor"/><rect x="16" y="8" width="5" height="9" rx="1.5"/>',
+  bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z" fill="currentColor"/>',
+  stopwatch: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4.5l3 2"/><path d="M10 2.5h4"/>',
+  mic: '<rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7"/>',
+  again: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
+  chevronLeft: '<path d="M15 6l-6 6 6 6"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
 } as const;
 export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';
 
-const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, arrowLeft: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2 };
+const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, arrowLeft: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2, gauge: 2.4, timeline: 2, bolt: 1.6, stopwatch: 2.2, mic: 2.2, again: 2.4, chevronLeft: 2.6 };
 
 function svgFrom(markup: string): SVGElement {
   const t = document.createElement('template');

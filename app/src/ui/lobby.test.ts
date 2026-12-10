@@ -5,7 +5,7 @@ import { createFakeBackend } from '../net';
 import { memoryKV } from '../net';
 import { mountHost, type HostApp } from './host';
 import { mountPhone, type PhoneApp } from './phone';
-import { hostFromSetup, type SetupChoice } from './testHost';
+import { chooseGame, hostFromSetup, type SetupChoice } from './testHost';
 
 const PAGE = 'https://example.test/jukebox/';
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -159,14 +159,18 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(kv.getItem('jukebox.hosts')).toBeNull();
   });
 
-  it('creating a game saves nothing in the browser', async () => {
+  it('creating a game keeps only the choices in the browser, never the room', async () => {
     const kv = memoryKV();
     const saved: string[] = [];
     const spy = { getItem: (k: string) => kv.getItem(k), setItem: (k: string, v: string) => { saved.push(k); kv.setItem(k, v); }, removeItem: (k: string) => kv.removeItem(k) };
-    const { root } = await startHost(createFakeBackend(), spy);
+    const { root } = await startHost(createFakeBackend(), spy, { mode: 'timeline', targetCards: 9 });
     await tick();
-    expect(q(root, '[data-room-code]')).not.toBeNull();
-    expect(saved).toEqual([]);
+    const code = roomCode(root);
+    expect(saved).toEqual(['jukebox.setup']);
+    const stored = kv.getItem('jukebox.setup')!;
+    expect(stored).not.toContain(code);
+    expect(stored).not.toMatch(/hostToken|roomId/);
+    expect(JSON.parse(stored)).toMatchObject({ last: 'timeline', games: { timeline: { length: 9 } } });
   });
 
   it('reports a game as open once it exists (so a new deploy never reloads a live game)', async () => {
@@ -174,7 +178,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(app.hosting()).toBe(true);
   });
 
-  it('opens on the setup screen (no room yet), with the old defaults and a way back home; Host game makes the room', async () => {
+  it('opens on Choose a game (no room yet), Closest Year first; Next shows its Setup page with the defaults; Host game makes the room', async () => {
     const backend = createFakeBackend();
     let made = 0;
     const real = backend.createRoom.bind(backend);
@@ -187,18 +191,32 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(made).toBe(0);
     expect(app.hosting()).toBe(false);
     expect(q(root, 'a[data-action=home]')!.getAttribute('href')).toBe('#/');
+    // Choose a game: four cards in the registry's order, none chosen yet (Nathan: the host must pick one).
+    expect(q(root, '[data-view=pick]')).not.toBeNull();
+    expect([...root.querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'))).toEqual(['closest_year', 'timeline', 'blitz', 'snippet']);
+    expect(root.querySelectorAll('.game-card[aria-checked=true]').length).toBe(0);
+    expect(q<HTMLButtonElement>(root, '[data-action=use-game]')!.disabled).toBe(true);
+    expect(q(root, '[data-action=pick-back]')).toBeNull(); // nothing to go back to
+    q(root, '[data-mode=closest_year]')!.click();
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
+    q(root, '[data-action=use-game]')!.click();
     // Defaults: Closest Year, 40 s, 15 rounds, every decade, sound on the host screen.
-    // The first view: game, sound and length; everything else is summed up on the More options card.
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true');
+    // The Setup page: the game's header, sound and length; everything else is summed up on the More options card.
+    expect(q(root, '[data-view=main][data-game=closest_year]')).not.toBeNull();
+    expect(q(root, '[data-crumbs]')!.getAttribute('data-crumbs')).toBe('HOST A GAME › CLOSEST YEAR');
+    expect(q(root, '[data-action=change-game]')).not.toBeNull();
+    expect(q(root, '[data-setting=name-target]')).toBeNull(); // Closest Year has no names row
     expect(q(root, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds));
     expect(q(root, '[data-audio=host]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(root, '[data-audio=phones]')!.getAttribute('aria-pressed')).toBe('false');
     expect(q(root, '[data-setting=roundSeconds]')).toBeNull();
-    expect(q(root, '[data-summary]')!.textContent).toBe(`All decades · ${CONFIG.roundSeconds} s to answer · You press Next · Late joiners welcome`);
+    expect(q(root, '[data-summary]')!.textContent).toBe(`All decades · ${CONFIG.roundSeconds} s to answer`);
     expect(q(root, '[data-changed]')).toBeNull();
+    expect(q(root, '[data-rules]')!.textContent).toContain('points by how close the year is');
     // More options: the song mix and the pacing, at their defaults; Done goes back.
     q(root, '[data-action=more-options]')!.click();
     expect(q(root, '[data-view=more]')).not.toBeNull();
+    expect(q(root, '[data-crumbs]')!.getAttribute('data-crumbs')).toBe('HOST A GAME › CLOSEST YEAR › MORE OPTIONS');
     expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe(`${CONFIG.roundSeconds} s`);
     expect(root.querySelectorAll('[data-decade][aria-pressed=true]').length).toBe(root.querySelectorAll('[data-decade]').length);
     expect(q(root, '[data-setting=autoAdvance] .stepper-value')!.textContent).toBe('Off');
@@ -223,6 +241,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, '[data-mode-name]')!.textContent).toBe('Timeline');
     expect(root.textContent).not.toContain('Closest Year');
     expect(q(root, '[data-mode]')).toBeNull();
+    expect(q(root, '[data-facts]')!.textContent).toBe('· 8 cards to win · 30 s to answer');
     expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
     expect(q(root, '[data-setting=roundSeconds] .stepper-value')!.textContent).toBe('30 s');
     expect(q(root, '[aria-label^="More"]')).toBeNull(); // read-only in the lobby
@@ -236,18 +255,27 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     await submitJoin(ann.root, code, 'Ann');
     await tick();
     q(root, '[data-action=change-settings]')!.click();
-    expect(q(root, '[data-stage=setup]')).not.toBeNull();
-    expect(q(root, '[data-mode=timeline]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-stage=setup][data-view=main][data-game=timeline]')).not.toBeNull();
+    expect(q(root, '[data-crumbs]')!.getAttribute('data-crumbs')).toBe('CHANGE SETTINGS › TIMELINE');
     expect(q(root, '[data-setting=targetCards] .stepper-value')!.textContent).toBe('8');
+    // Change game: the same Choose a game page, saying players stay; Use this game goes back to the Setup page.
+    q(root, '[data-action=change-game]')!.click();
+    expect(q(root, '[data-crumbs]')!.getAttribute('data-crumbs')).toBe('CHANGE SETTINGS › CHOOSE A GAME');
+    expect(q(root, '[data-mode=timeline]')!.getAttribute('aria-checked')).toBe('true');
+    expect(root.textContent).toContain('Players stay in the room');
     q(root, '[data-mode=closest_year]')!.click();
+    expect(q(root, '[data-action=use-game]')!.textContent).toBe('Use this game');
+    q(root, '[data-action=use-game]')!.click();
+    expect(q(root, '[data-view=main][data-game=closest_year]')).not.toBeNull();
+    expect(q(root, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds)); // its own length
     q(root, '[data-audio=host]')!.click();
     q(root, '[data-action=more-options]')!.click();
     q(root, '[data-decade="1950"]')!.click();
     q(root, '[aria-label="More: Auto-advance"]')!.click();
     q(root, '[data-late-join=off]')!.click();
     q(root, '[data-action=more-done]')!.click();
-    expect(q(root, '[data-summary]')!.textContent).toBe('60s–20s · 30 s to answer · Next song after 5 s · No late joiners');
-    expect(q(root, '[data-changed]')!.textContent).toBe('4 changed');
+    expect(q(root, '[data-summary]')!.textContent).toBe(`60s–20s · ${CONFIG.roundSeconds} s to answer · Next song after 5 s · No late joiners`);
+    expect(q(root, '[data-changed]')!.textContent).toBe('3 changed');
     q(root, '[data-action=save-settings]')!.click();
     await tick();
     expect(q(root, '[data-stage=lobby]')).not.toBeNull();
@@ -257,12 +285,14 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     // The saved choices come back on Change settings.
     q(root, '[data-action=change-settings]')!.click();
     expect(q(root, '[data-audio=host]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(q(root, '[data-summary]')!.textContent).toBe('60s–20s · 30 s to answer · Next song after 5 s · No late joiners');
+    expect(q(root, '[data-summary]')!.textContent).toBe(`60s–20s · ${CONFIG.roundSeconds} s to answer · Next song after 5 s · No late joiners`);
     q(root, '[data-action=cancel-settings]')!.click();
     await tick();
     // Cancel leaves everything as it was.
     q(root, '[data-action=change-settings]')!.click();
+    q(root, '[data-action=change-game]')!.click();
     q(root, '[data-mode=timeline]')!.click();
+    q(root, '[data-action=use-game]')!.click();
     q(root, '[data-action=cancel-settings]')!.click();
     await tick();
     expect(q(root, '[data-mode-name]')!.textContent).toBe('Closest Year');
@@ -277,7 +307,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(app.hosting()).toBe(false);
     expect(q(root, '[role=alert]')).not.toBeNull();
     expect(q(root, 'a[data-action=home]')).not.toBeNull();
-    expect(q(root, '[data-mode=timeline]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(root, '[data-stage=setup][data-view=main][data-game=timeline]')).not.toBeNull();
     fail = false;
     q(root, '[data-action=create]')!.click();
     await tick();
@@ -304,10 +334,10 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const root = newRoot();
     track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-pressed')).toBe('true'); // the default, shown first
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('false'); // nothing preselected; shown first
     expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');
-    expect(q(root, '[data-setting=targetCards]')).toBeNull();
     q(root, '[data-mode=timeline]')!.click();
+    q(root, '[data-action=use-game]')!.click();
     await tick();
     const read = () => Number(q(root, '[data-setting=targetCards] .stepper-value')!.textContent);
     const before = read();
@@ -323,6 +353,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const plain = newRoot();
     track(await mountHost(plain, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
+    chooseGame(plain);
     q(plain, '[data-action=more-options]')!.click();
     expect(q(plain, '[data-setting=genres]')).toBeNull();
     expect(q(plain, '[data-setting=popularity]')).toBeNull();
@@ -331,6 +362,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const root = newRoot();
     track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => tagged }));
     await tick();
+    chooseGame(root);
     q(root, '[data-action=more-options]')!.click();
     expect(q(root, '[data-popularity=everything]')!.getAttribute('aria-pressed')).toBe('true'); // default: no change to picks
     expect(q(root, '[data-genre=pop]')!.getAttribute('aria-pressed')).toBe('true');

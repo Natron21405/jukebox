@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 
-export type GameMode = 'timeline' | 'closest_year';
+export type GameMode = 'timeline' | 'closest_year' | 'blitz' | 'snippet';
 
 export interface LobbySettings {
   /** Timeline: first to this many cards wins. */
@@ -8,6 +8,12 @@ export interface LobbySettings {
   /** Closest Year: number of rounds. */
   rounds: number;
   roundSeconds: number;
+  /** Blitz: number of songs. */
+  blitzSongs: number;
+  /** Snippet: number of songs. */
+  snippetSongs: number;
+  /** Blitz: seconds each song plays. */
+  blitzSeconds: number;
   /** Auto-advance: seconds the answer stays up before the game moves on by itself. 0 = off (the host presses Next). */
   autoAdvance: number;
 }
@@ -29,7 +35,13 @@ export function audioOutput(raw: Record<string, unknown> | null | undefined): Au
   return raw?.audio === 'phones' ? 'phones' : CONFIG.lobby.audioDefault;
 }
 
-export const MODE_LABELS: Record<GameMode, string> = { timeline: 'Timeline', closest_year: 'Closest Year' };
+/** Blitz and Snippet: what players name for the whole game. */
+export type NameTarget = 'title' | 'artist';
+export const NAME_TARGET_LABELS: Record<NameTarget, string> = { title: 'Song title', artist: 'Artist' };
+/** The room's "Players name the" setting (settings.nameTarget). Anything missing or unknown means the song title. */
+export function nameTarget(raw: Record<string, unknown> | null | undefined): NameTarget {
+  return raw?.nameTarget === 'artist' ? 'artist' : 'title';
+}
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -46,6 +58,9 @@ export function normalizeSettings(raw: Record<string, unknown> | null | undefine
     targetCards: pick(r.targetCards, L.targetCards, CONFIG.timeline.targetCards),
     rounds: pick(r.rounds, L.rounds, CONFIG.closestYear.rounds),
     roundSeconds: pick(r.roundSeconds, L.roundSeconds, CONFIG.roundSeconds),
+    blitzSongs: pick(r.blitzSongs, L.blitzSongs, CONFIG.blitz.songs),
+    snippetSongs: pick(r.snippetSongs, L.snippetSongs, CONFIG.snippet.songs),
+    blitzSeconds: pick(r.blitzSeconds, L.blitzSeconds, CONFIG.blitz.seconds),
     autoAdvance: pick(r.autoAdvance, L.autoAdvance, L.autoAdvance.default),
   };
 }

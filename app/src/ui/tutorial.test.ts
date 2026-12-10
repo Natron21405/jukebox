@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONFIG, closestYearPoints } from '../logic';
+import { CONFIG, MODES, closestYearPoints } from '../logic';
 import { createFakeBackend, memoryKV } from '../net';
 import { mountHost } from './host';
 import { mountPhone } from './phone';
@@ -27,6 +27,12 @@ describe('How to play content', () => {
       expect(pts).toBe(ptsAt(d));
     }
     expect(rows[rows.length - 1][1]).toBe('0 pts');
+  });
+
+  it('the hosting guide pictures the Choose a game screen with every game', () => {
+    const pick = guideSteps('host', guideContext()).find((s) => s.title === 'Pick a game')!;
+    const modes = [...pick.art!().querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'));
+    expect(modes).toEqual(MODES.map((m) => m.id));
   });
 
   it('follows the room settings (rounds, cards to win, where the sound plays)', () => {
@@ -76,7 +82,29 @@ describe('How to play content', () => {
     document.body.append(root);
     mountHow(root, 'timeline');
     expect(root.querySelector('[data-guide=timeline] [data-practice]')).not.toBeNull();
-    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Hosting']);
+    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Blitz', 'Snippet', 'Hosting']);
+  });
+
+  it('Snippet has its own steps that follow the room (not the hosting steps)', () => {
+    const steps = guideSteps('snippet', guideContext({ snippetSongs: 7, nameTarget: 'title', audio: 'phones' }));
+    const text = steps.flatMap((s) => [s.title, ...s.text]).join(' ');
+    expect(steps[0].title).toBe('A tiny clip');
+    expect(text).toContain('After 7 songs');
+    expect(text).toContain('from your phone');
+    expect(text).toContain('Pass, play more');
+    expect(text).toContain('sudden death');
+    expect(text).not.toMatch(/blitz|hitster|jackbox/i);
+    expect(steps.filter((s) => s.onRules).length).toBe(4);
+  });
+
+  it('Blitz has its own steps that follow the room (not the hosting steps)', () => {
+    const steps = guideSteps('blitz', guideContext({ blitzSongs: 9, blitzSeconds: 20, nameTarget: 'artist', audio: 'phones' }));
+    const text = steps.flatMap((s) => [s.title, ...s.text]).join(' ');
+    expect(steps[0].title).toBe('Name the artist');
+    expect(text).toContain('After 9 songs');
+    expect(text).toContain('from your phone');
+    expect(text).not.toContain('Open Jukebox on a TV'); // the hosting guide
+    expect(guideSteps('blitz', guideContext(null))[0].title).toBe('Name the song');
   });
 });
 

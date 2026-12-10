@@ -63,9 +63,12 @@ export function youChip(name: string, stat: string, attrs: Record<string, string
 /** Small "Jukebox" mark (lobby, host ended). */
 export const brandMark = () => h('div', { class: 'ph-brand' }, logoMark(28), h('span', {}, 'Jukebox'));
 
-/** The 40px top row: chip (or brand) on the left, a spaced caps label on the right ("ROUND 9 / 15"). */
+/**
+ * The 40px top row: chip (or brand) on the left, a spaced caps label on the right ("ROUND 9 / 15"). The pink label is
+ * SUDDEN DEATH: it sits on two short lines and the chip drops its score, so the player's name still fits.
+ */
 export function topRow(left: Child, label: string, pink = false): HTMLElement {
-  return h('div', { class: 'ph-top' }, left, label && h('div', { class: `ph-label${pink ? ' pink' : ''}`, 'data-round-label': '' }, label));
+  return h('div', { class: `ph-top${pink ? ' sd' : ''}` }, left, label && h('div', { class: `ph-label${pink ? ' pink' : ''}`, 'data-round-label': '' }, label));
 }
 
 /** The state line: a 26px word ("Year + artist", "Locked in", "Round result") with a muted line under it, and the timer box on the right. */

@@ -410,7 +410,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const win = order[0] && w ? order[0] : null;
     const named = (id: string) => st?.players.get(id)?.named ?? null;
     const pts = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'pt' : 'pts'}`;
-    const timeOf = (p: PlayerRow | undefined) => (p ? formatSeconds(p.artist_hits) : '');
+    // Each player's fastest right answer (a total would grow with every song named, so it says little).
+    const fastOf = (id: string) => { const f = st?.players.get(id)?.fastestMs; return f === undefined || f === null ? '–' : formatSeconds(f); };
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} songs`,
       winner: win ? {
@@ -419,9 +420,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,
       podium: order.slice(1, 3).map((r) => ({ place: r.rank, name: r.name, score: pts(r.total) })),
-      // Total answer time is the tiebreak (lower wins), so it is shown beside the points.
-      cols: ['Time', 'Total'],
-      rows: order.map((r) => ({ id: r.id, name: r.name, rank: r.rank, total: r.total.toLocaleString('en-US'), a: '', b: timeOf(s.players.find((p) => p.id === r.id)) })),
+      cols: ['Fastest', 'Total'],
+      rows: order.map((r) => ({ id: r.id, name: r.name, rank: r.rank, total: r.total.toLocaleString('en-US'), a: '', b: st ? fastOf(r.id) : '' })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
     }, ...alerts());
   }

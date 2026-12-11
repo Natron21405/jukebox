@@ -135,7 +135,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
     const summary = h('div', { class: 'tb-summary', 'data-summary': '' });
     function paintSummary() {
       const total = s.sets * s.perSet;
-      summary.textContent = `${total} songs · about ${turnMinutes(s.perSet, c.game === 'blitz' ? s.blitzSeconds : c.game === 'snippet' ? 25 : s.roundSeconds)} min a turn · ${T.turnHours} h to play each set`;
+      summary.textContent = `${total} songs · about ${turnMinutes(s.perSet, c.game === 'blitz' ? s.blitzSeconds : c.game === 'snippet' ? 25 : s.roundSeconds)} min a turn · ${c.kind === 'duel' ? 'no time limit' : `${T.turnHours} h to play each set`}`;
     }
     root.replaceChildren(phoneScreen('turn-start', {
       head: [topRow(brandMark(), 'PLAY BY MESSAGE')],

@@ -154,7 +154,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a game`;
     const text = over ? 'Here is how it ended.' : !v.canJoin
       ? (v.kind === 'duel' ? 'Two people are already playing it. You can follow the scores here, or start a duel of your own.' : 'Set 2 has started, so nobody new can join. You can follow the scores here, or start your own game.')
-      : `${matchFacts(v)}. Play your turn now, then send it back. You have ${CONFIG.turns.turnHours} hours for each set.`;
+      : `${matchFacts(v)}. Play your turn now, then send it back. ${v.kind === 'duel' ? 'No time limit, so play whenever you like.' : `You have ${CONFIG.turns.turnHours} hours for each set.`}`;
     show(phoneScreen('claim', {
       head: [topRow(brandMark(), v.kind === 'duel' ? 'DUEL' : 'GROUP')],
       body: [
@@ -269,7 +269,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const title = v.end === 'nobody' ? 'Nobody joined in time'
       : won ? (v.winners.length > 1 ? 'You tied for first' : 'You win!')
       : top.length > 1 ? `${nameList(top.map((p) => p.name))} tie` : top.length ? `${top[0].name} wins` : 'Game over';
-    const why = v.end === 'nobody' ? `Nobody took the other seat within ${CONFIG.turns.turnHours} hours.`
+    const why = v.end === 'nobody' ? `Nobody else joined within ${CONFIG.turns.turnHours} hours.`
       : v.end === 'expired' ? (v.kind === 'duel'
         ? `A set ran out of time, so the duel ended there${won ? ' and you win it' : ''}.`
         : 'Not enough players finished the last set in time, so the game ended there.')

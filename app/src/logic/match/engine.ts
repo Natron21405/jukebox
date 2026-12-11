@@ -18,15 +18,19 @@ import type {
  *
  * The one rule for Duel and Group: set k+1 opens once every player still in has finished set k (a Duel needs both
  * seats taken, a Group at least 2 players), so nobody is ever more than one set ahead. Each set has
- * CONFIG.turns.turnHours from when it opens. When that runs out:
- *   Duel   the match closes. Whoever finished the set wins (both or neither: the higher score). Nobody joined: no winner.
+ * no time limit in a Duel (it waits as long as the players like). In a Group each set has CONFIG.turns.turnHours from
+ * when it opens. When that runs out:
  *   Group  whoever did not finish the set is removed. With 2 or more left the next set opens; with fewer the match ends.
  */
 
 const T = CONFIG.turns;
 const HOUR = 3_600_000;
 export const turnMs = () => T.turnHours * HOUR;
-export const keepMs = () => T.keepDays * 24 * HOUR;
+/** When set i (from 0) runs out, or null: Duels have no time limit. */
+export const setDeadline = (m: MatchState, i: number): number | null =>
+  m.kind === 'duel' || m.openedAt[i] === undefined ? null : m.openedAt[i] + turnMs();
+/** How long a match is kept after its last change: an open Duel much longer, since it has no time limit. */
+export const keepMs = (m?: MatchState) => (m?.kind === 'duel' && m.status === 'open' ? T.duelKeepDays : T.keepDays) * 24 * HOUR;
 
 // ------------------------------------------------------------------ settings, codes, names
 
@@ -208,15 +212,11 @@ export function tick(m: MatchState, now: number): boolean {
       changed = true;
       continue;
     }
-    const deadline = m.openedAt[k - 1] + turnMs();
-    if (now < deadline) break;
+    const deadline = setDeadline(m, k - 1);
+    if (deadline === null || now < deadline) break;
     changed = true;
     const through = inPlay.filter((p) => finishedSet(m, p, k));
     if (m.players.length < 2) { finish(m, 'nobody', deadline, []); break; }
-    if (m.kind === 'duel') {
-      finish(m, 'expired', deadline, through.length === 1 ? [through[0].id] : topOf(m, inPlay));
-      break;
-    }
     if (through.length === 0) { finish(m, 'expired', deadline, topOf(m, inPlay)); break; }
     for (const p of inPlay) if (!finishedSet(m, p, k)) p.outAt = k;
     if (through.length < 2) { finish(m, 'expired', deadline, through.map((p) => p.id)); break; }
@@ -358,7 +358,7 @@ export function viewOf(m: MatchState, token: string | null, now: number, brief =
     code: m.code, game: m.game, kind: m.kind, settings: m.settings, status: m.status, end: m.end, createdAt: m.createdAt, now,
     total: total(m),
     sets: Array.from({ length: m.settings.sets }, (_, i) => ({
-      no: i + 1, openedAt: m.openedAt[i] ?? null, deadline: m.openedAt[i] !== undefined ? m.openedAt[i] + turnMs() : null,
+      no: i + 1, openedAt: m.openedAt[i] ?? null, deadline: setDeadline(m, i),
     })),
     openSet: m.openedAt.length,
     players,

@@ -124,6 +124,8 @@ export const CONFIG = {
     turnHours: 24,
     /** Finished or closed matches (and ones nobody touched) are deleted after this many days without activity. */
     keepDays: 14,
+    /** A Duel has no time limit (Nathan, 2026-12-11): an open one is kept this long after its last turn. */
+    duelKeepDays: 365,
     /** The match code: this many characters from the alphabet below (shown as two groups of 4: K7QF-29XB). */
     codeLength: 8,
     /** No 0/O, 1/I/L, 5/S, 2/Z: easy to read back. */

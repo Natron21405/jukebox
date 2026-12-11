@@ -918,7 +918,12 @@ function chooseNextSong(pool, f, rng) {
 var T = CONFIG.turns;
 var HOUR = 36e5;
 var turnMs = () => T.turnHours * HOUR;
-var setDeadline = (m, i) => m.kind === "duel" || m.openedAt[i] === void 0 ? null : m.openedAt[i] + turnMs();
+function setDeadline(m, i) {
+  if (m.kind === "duel" || m.openedAt[i] === void 0) return null;
+  let at = m.openedAt[i] + turnMs();
+  for (const p of m.players) if (p.outAt === null && !finishedSet(m, p, i + 1)) at = Math.max(at, p.joinedAt + turnMs());
+  return at;
+}
 var keepMs = (m) => (m?.kind === "duel" && m.status === "open" ? T.duelKeepDays : T.keepDays) * 24 * HOUR;
 var clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 var pickInt = (raw, r, fallback) => clamp(typeof raw === "number" && Number.isFinite(raw) ? Math.round(raw) : fallback, r.min, r.max);
@@ -1096,7 +1101,7 @@ function tick(m, now) {
 var seatOf = (m, token) => token ? m.players.find((p) => p.token === token) ?? null : null;
 function canJoin(m) {
   if (m.status !== "open") return false;
-  return m.kind === "duel" ? m.players.length < 2 : m.openedAt.length <= 1 && m.players.length < CONFIG.maxPlayers;
+  return m.kind === "duel" ? m.players.length < 2 : m.players.length < CONFIG.maxPlayers;
 }
 function joinMatch(m, a) {
   const mine = m.players.find((p2) => a.tokens.includes(p2.token));

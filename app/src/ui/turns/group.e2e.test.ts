@@ -30,10 +30,10 @@ describe('Group: who can see the scores', () => {
     };
     // Someone who only has the link: no seat, but the scores.
     const viewer = await mount();
-    expect(viewer.querySelector('[data-turns=claim]')!.textContent).toContain('This game has moved on');
+    expect(viewer.querySelector('[data-turns=claim]')!.textContent).toContain('you start from set 1 and catch up'); // late friends can still join
     expect(viewer.querySelector('[data-player=Leo] .tb-sub')!.textContent).toBe('Left · missed set 1');
     expect(viewer.querySelector('[data-player=Sam]')).not.toBeNull();
-    expect(viewer.querySelector('#turn-name')).toBeNull();
+    expect(viewer.querySelector('#turn-name')).not.toBeNull();
 
     // Leo's own phone: "You're out", with the same scoreboard.
     const kv = memoryKV();

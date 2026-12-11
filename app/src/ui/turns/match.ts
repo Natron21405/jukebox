@@ -150,11 +150,13 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     btn.addEventListener('click', (e) => { e.preventDefault(); void join(); });
 
     const title = over ? 'This game is over' : !v.canJoin
-      ? (v.kind === 'duel' ? 'This duel is full' : 'This game has moved on')
+      ? (v.kind === 'duel' ? 'This duel is full' : 'This game is full')
       : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a game`;
     const text = over ? 'Here is how it ended.' : !v.canJoin
-      ? (v.kind === 'duel' ? 'Two people are already playing it. You can follow the scores here, or start a duel of your own.' : 'Set 2 has started, so nobody new can join. You can follow the scores here, or start your own game.')
-      : `${matchFacts(v)}. Play your turn now, then send it back. ${v.kind === 'duel' ? 'No time limit, so play whenever you like.' : `You have ${CONFIG.turns.turnHours} hours for each set.`}`;
+      ? (v.kind === 'duel' ? 'Two people are already playing it. You can follow the scores here, or start a duel of your own.' : `This game is full (${CONFIG.maxPlayers} players). You can follow the scores here, or start your own game.`)
+      : v.kind === 'duel' ? `${matchFacts(v)}. Play your turn now, then send it back. No time limit, so play whenever you like.`
+      : v.openSet > 1 ? `${matchFacts(v)}. The others are on set ${v.openSet}: you start from set 1 and catch up. You have ${CONFIG.turns.turnHours} hours from now.`
+      : `${matchFacts(v)}. Play your turn now, then send it back. You have ${CONFIG.turns.turnHours} hours for each set.`;
     show(phoneScreen('claim', {
       head: [topRow(brandMark(), v.kind === 'duel' ? 'DUEL' : 'GROUP')],
       body: [

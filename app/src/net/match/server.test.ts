@@ -143,8 +143,9 @@ describe('turn-based server: Group', () => {
     expect(v.openSet).toBe(2);
     expect(v.players.find((p) => p.name === 'Leo')!.outAt).toBe(1);
     expect((await f.api.start(c.code, leo.token)).ok).toBe(false);
-    // Nobody new may join once set 2 is open.
-    expect((await f.api.join({ code: c.code, name: 'Ana', tokens: [] })).ok).toBe(false);
+    // A late friend can still join: they start from set 1 (and here never play, so they are out at set 2's deadline too).
+    const ana = ok(await f.api.join({ code: c.code, name: 'Ana', tokens: [] }));
+    expect(ok(await f.api.start(c.code, ana.token)).song.index).toBe(0);
     // Only Priya plays set 2: at its deadline the match ends with her as the winner.
     await playSet(f.api, c.code, c.token, 3);
     f.advance(24 * HOUR + 1);
@@ -153,6 +154,29 @@ describe('turn-based server: Group', () => {
     expect(v.end).toBe('expired');
     expect(v.winners).toEqual([v.players.find((p) => p.name === 'Priya')!.id]);
     expect(v.me?.outAt).toBe(1);
+  });
+
+  it('lets a slow friend join after the first two finished set 1: they start from set 1, and set 2 waits for them', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { sets: 2, perSet: 3 }, name: 'Priya' }));
+    const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3);
+    await playSet(f.api, c.code, sam.token, 3);
+    expect(ok(await f.api.view(c.code, null)).view.openSet).toBe(2);
+    f.advance(20 * HOUR); // set 2 has 4 hours left
+    const leo = ok(await f.api.join({ code: c.code, name: 'Leo', tokens: [] }));
+    expect(leo.view.canJoin).toBe(true);
+    // Set 2's time is stretched to a full day from when Leo joined, so he is not removed 4 hours in.
+    expect(leo.view.sets[1].deadline).toBe(leo.view.now + CONFIG.turns.turnHours * HOUR);
+    f.advance(10 * HOUR);
+    await playSet(f.api, c.code, leo.token, 3); // he catches up on set 1
+    await playSet(f.api, c.code, c.token, 3);
+    await playSet(f.api, c.code, sam.token, 3);
+    await playSet(f.api, c.code, leo.token, 3);
+    const v = ok(await f.api.view(c.code, leo.token)).view;
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('done');
+    expect(v.players.every((p) => p.outAt === null)).toBe(true);
   });
 
   it('lists matches briefly for Your games, and says which are gone', async () => {

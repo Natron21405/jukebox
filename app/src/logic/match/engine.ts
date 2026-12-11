@@ -27,8 +27,14 @@ const T = CONFIG.turns;
 const HOUR = 3_600_000;
 export const turnMs = () => T.turnHours * HOUR;
 /** When set i (from 0) runs out, or null: Duels have no time limit. */
-export const setDeadline = (m: MatchState, i: number): number | null =>
-  m.kind === 'duel' || m.openedAt[i] === undefined ? null : m.openedAt[i] + turnMs();
+export function setDeadline(m: MatchState, i: number): number | null {
+  if (m.kind === 'duel' || m.openedAt[i] === undefined) return null;
+  // A Group friend who joined late starts from set 1 and catches up: whoever still has this set to finish gets at
+  // least a full turnHours from when they joined (Nathan, 2026-12-11: late friends must be able to get in).
+  let at = m.openedAt[i] + turnMs();
+  for (const p of m.players) if (p.outAt === null && !finishedSet(m, p, i + 1)) at = Math.max(at, p.joinedAt + turnMs());
+  return at;
+}
 /** How long a match is kept after its last change: an open Duel much longer, since it has no time limit. */
 export const keepMs = (m?: MatchState) => (m?.kind === 'duel' && m.status === 'open' ? T.duelKeepDays : T.keepDays) * 24 * HOUR;
 
@@ -232,10 +238,11 @@ export function tick(m: MatchState, now: number): boolean {
 
 export const seatOf = (m: MatchState, token: string | null | undefined) => (token ? m.players.find((p) => p.token === token) ?? null : null);
 
-/** Can someone new take a seat? Duel: while the second seat is free. Group: until set 2 opens. */
+/** Can someone new take a seat? Duel: while the second seat is free. Group: while the game is on and has room. */
 export function canJoin(m: MatchState): boolean {
   if (m.status !== 'open') return false;
-  return m.kind === 'duel' ? m.players.length < 2 : m.openedAt.length <= 1 && m.players.length < CONFIG.maxPlayers;
+  // A Group stays open to new friends for the whole game: someone who joins late starts from set 1 and catches up.
+  return m.kind === 'duel' ? m.players.length < 2 : m.players.length < CONFIG.maxPlayers;
 }
 
 export type JoinResult =

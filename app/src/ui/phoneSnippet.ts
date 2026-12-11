@@ -3,7 +3,7 @@ import {
   ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, wrongSeenAt, liveSeg, snippetClock, snippetLive, tiebreakRows,
   type GuessBoxStatus, type NameTarget, type SnippetBoxStatus, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type Suggester,
 } from '../logic';
-import { finalShownOn, suddenDeathContenders, winnerOf, type AnyReveal } from '../game';
+import { finalShownOn, suddenDeathContenders, winnerKey, winnerOf, type AnyReveal } from '../game';
 import { startServerClock, type GuessRow, type PublicRoomState, type RoundRow, type ServerClock } from '../net';
 import { h, show, type Child } from './dom';
 import { icon, wave } from './kit';
@@ -497,13 +497,15 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   function overScreen() {
     const s = pub!;
     const win = winnerOf(s.room.settings);
-    const rows = finalStandings('snippet', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), win?.winnerId ?? null, tiebreakRows(s.round));
+    const rows = finalStandings('snippet', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), winnerKey(win), tiebreakRows(s.round));
     const mine = rows.find((r) => r.id === seat.playerId);
     const winner = s.players.find((p) => p.id === (win?.winnerId ?? rows[0]?.id));
     const myScore = me()?.score ?? 0;
     const won = !!winner && winner.id === seat.playerId;
     const gap = winner ? winner.score - myScore : 0;
-    const line = won ? `${myScore.toLocaleString('en-US')} points · You won!` : !winner ? `${myScore.toLocaleString('en-US')} points`
+    const co = win?.decidedBy === 'tie' ? s.players.filter((p) => win.coWinners.includes(p.id)) : [];
+    const line = co.length > 1 ? (co.some((p) => p.id === seat.playerId) ? `${myScore.toLocaleString('en-US')} points · You tied for 1st!` : `${myScore.toLocaleString('en-US')} points · ${co.map((p) => p.name).join(' and ')} tied for 1st`)
+      : won ? `${myScore.toLocaleString('en-US')} points · You won!` : !winner ? `${myScore.toLocaleString('en-US')} points`
       : gap > 0 ? `${myScore.toLocaleString('en-US')} points · ${gap.toLocaleString('en-US')} behind ${winner.name}` : `${myScore.toLocaleString('en-US')} points · ${winner.name} won the tiebreaker`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));

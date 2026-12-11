@@ -62,9 +62,27 @@ export interface TiebreakRow { playerId: string; distance: number | null }
  * (2nd, 3rd…; equal distances share a place; no answer, or out of that song, comes last). Without it they share 2nd.
  */
 export function finalStandings(
-  mode: BoardMode, players: readonly BoardInput[], winnerId: string | null, tiebreak: readonly TiebreakRow[] = [],
+  mode: BoardMode, players: readonly BoardInput[], winner: string | readonly string[] | null, tiebreak: readonly TiebreakRow[] = [],
 ): BoardRow[] {
   const rows = rankBoard(mode, players);
+  // A game that ended in a tie (sudden death still level after CONFIG.suddenDeathMaxSongs songs): they all share 1st,
+  // and the others from the tie follow, placed by the last sudden-death song.
+  if (Array.isArray(winner) && winner.length > 1) {
+    const co = rows.filter((r) => winner.includes(r.id));
+    const tiedTop = rows.filter((r) => r.rank === 1 && !winner.includes(r.id));
+    const far = (id: string) => {
+      const t = tiebreak.find((x) => x.playerId === id);
+      return !t ? Number.POSITIVE_INFINITY : t.distance ?? Number.MAX_SAFE_INTEGER;
+    };
+    const others = tiedTop.sort((a, b) => far(a.id) - far(b.id));
+    const placed: BoardRow[] = co.map((r) => ({ ...r, rank: 1 }));
+    others.forEach((r, i) => {
+      const prev = others[i - 1];
+      placed.push({ ...r, rank: prev && far(prev.id) === far(r.id) ? placed[placed.length - 1].rank : co.length + i + 1 });
+    });
+    return [...placed, ...rows.filter((r) => r.rank !== 1)];
+  }
+  const winnerId = Array.isArray(winner) ? winner[0] ?? null : (winner as string | null);
   if (!winnerId || !rows.some((r) => r.id === winnerId)) return rows;
   const w = rows.find((r) => r.id === winnerId)!;
   const tiedTop = rows.filter((r) => r.rank === 1);

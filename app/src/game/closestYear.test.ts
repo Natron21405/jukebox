@@ -144,7 +144,7 @@ describe('Closest Year over the fake net', () => {
     const s = await r.host.state();
     expect(s.players.map((p) => p.artist_hits)).toEqual([15, 1, 0, 8]);
     expect(s.room.status).toBe('over');
-    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'score' });
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'score', coWinners: [] });
     expect(gamePhase(s)).toBe('over');
     expect(phoneView((await r.phones[3].state())!).over).toBe(true);
 
@@ -154,6 +154,40 @@ describe('Closest Year over the fake net', () => {
     expect(skipped).toBe(1);
     expect([...s.played_this_game].sort()).toEqual([...seen].sort());
     expect((await r.game.nextRound()).status).toBe('not-now');
+  });
+
+  it('ends in a tie when 3 sudden-death songs in a row leave the same players level (and a new game starts the count again)', async () => {
+    const r = await rig();
+    await r.game.begin();
+    for (let n = 1; n <= 15; n++) {
+      const next = await r.game.nextRound();
+      if (next.status !== 'started') throw new Error('expected a round');
+      const y = byId.get(next.songId)!.year;
+      const guesses = [y, y, y + 9, y - 9];
+      for (let i = 0; i < 4; i++) await sendAnswer(r.phones[i], next.roundId, { year: guesses[i], artist: '', lock: true });
+      await r.game.checkAutoEnd();
+    }
+    for (let k = 1; k <= CONFIG.suddenDeathMaxSongs; k++) {
+      const next = await r.game.nextRound();
+      if (next.status !== 'started') throw new Error('expected a round');
+      expect(next.kind).toBe('sudden_death');
+      const y = byId.get(next.songId)!.year;
+      await sendAnswer(r.phones[0], next.roundId, { year: y + 1, artist: '', lock: true });
+      await sendAnswer(r.phones[1], next.roundId, { year: y - 1, artist: '', lock: true });
+      const rv = await r.game.checkAutoEnd();
+      expect(rv!.suddenNo).toBe(k);
+      expect(rv!.outcome.status).toBe(k < CONFIG.suddenDeathMaxSongs ? 'suddenDeath' : 'winner');
+    }
+    const s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    const w = winnerOf(s.room.settings)!;
+    expect(w.decidedBy).toBe('tie');
+    expect([...w.coWinners].sort()).toEqual([r.ids[0], r.ids[1]].sort());
+    expect((await r.game.nextRound()).status).toBe('not-now');
+    await r.game.playAgain();
+    const again = await r.host.state();
+    expect(winnerOf(again.room.settings)).toBeNull();
+    expect(again.room.settings.suddenSongs).toBe(0);
   });
 
   it('sends a tie among the top players to sudden death and ends with a single winner, then plays again without repeats', async () => {
@@ -203,7 +237,7 @@ describe('Closest Year over the fake net', () => {
     s = await r.host.state();
     expect(s.players.map((p) => p.score)).toEqual([75, 75, 0, 0]); // sudden death does not score
     expect(s.room.status).toBe('over');
-    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'suddenDeath' });
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'suddenDeath', coWinners: [] });
     expect(new Set(seen).size).toBe(17);
     expect((await r.game.nextRound()).status).toBe('not-now');
 

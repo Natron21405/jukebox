@@ -1,10 +1,10 @@
 import {
-  audioOutput, CONFIG, applyTimelineOverride, buildTimelineReveal, chooseNextSong, songChoices, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
+  audioOutput, CONFIG, applyTimelineOverride, capSuddenDeath, buildTimelineReveal, chooseNextSong, songChoices, dealStartingHands, everyoneLocked, isPaused, normalizeSettings,
   resolveSuddenDeathRound, startingPairKey, timelineOutcome, timerExpired,
   type Card, type GameSong, type LobbySettings, type Outcome, type Rng, type TimelineRevealPayload,
 } from '../logic';
 import type { AnswerRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
-import { gamePhase, outcomeMismatch, suddenDeathContenders, type NextRound } from './closestYear';
+import { gamePhase, outcomeMismatch, outcomeSettings, suddenDeathContenders, suddenSongsOf, type NextRound } from './closestYear';
 
 /** What the Timeline reveal carries on top of the scored rows: where the game stands now. Public only after the reveal. */
 export interface TimelineReveal extends TimelineRevealPayload {
@@ -12,6 +12,8 @@ export interface TimelineReveal extends TimelineRevealPayload {
   roundsPlayed: number;
   targetCards: number;
   outcome: Outcome;
+  /** Sudden-death songs only: which one in a row this was (for the CONFIG.suddenDeathMaxSongs cap). */
+  suddenNo?: number;
 }
 
 export interface TimelineDeps {
@@ -61,7 +63,7 @@ export class TimelineGame {
       await this.dealMissing((await this.d.session.state()).players);
       await this.d.session.updateRoom({
         mode: 'timeline', status: 'playing',
-        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, coWinners: [], suddenSongs: 0, finalShown: false },
       });
     });
   }
@@ -180,11 +182,12 @@ export class TimelineGame {
         const row = reveal.rows.find((x) => x.playerId === p.id);
         return { ...p, timeline: timelines[p.id] ?? p.timeline, artist_hits: p.artist_hits + (row?.artistHit ? 1 : 0) };
       });
-      const outcome = this.outcomeFor(sudden, settings.targetCards, updated, reveal);
-      const payload: TimelineReveal = { ...reveal, roundsPlayed, targetCards: settings.targetCards, outcome };
+      const suddenNo = sudden ? suddenSongsOf(s.room.settings) + 1 : 0;
+      const outcome = capSuddenDeath(this.outcomeFor(sudden, settings.targetCards, updated, reveal), suddenNo);
+      const payload: TimelineReveal = { ...reveal, roundsPlayed, targetCards: settings.targetCards, outcome, ...(sudden ? { suddenNo } : {}) };
 
       await session.reveal(r.id, payload, changes(s.players, updated));
-      await this.saveOutcome(roundsPlayed, outcome);
+      await this.saveOutcome(roundsPlayed, outcome, suddenNo);
       return payload;
     });
   }
@@ -236,16 +239,8 @@ export class TimelineGame {
     });
   }
 
-  private async saveOutcome(roundsPlayed: number, o: Outcome): Promise<void> {
-    await this.d.session.updateRoom({
-      status: o.status === 'winner' ? 'over' : 'playing',
-      settings: {
-        roundsPlayed,
-        suddenDeath: o.status === 'suddenDeath' ? o.contenders : [],
-        winnerId: o.status === 'winner' ? o.winnerId : null,
-        decidedBy: o.status === 'winner' ? o.decidedBy : null,
-      },
-    });
+  private async saveOutcome(roundsPlayed: number, o: Outcome, suddenNo?: number): Promise<void> {
+    await this.d.session.updateRoom({ status: o.status === 'winner' ? 'over' : 'playing', settings: outcomeSettings(roundsPlayed, o, suddenNo) });
   }
 }
 

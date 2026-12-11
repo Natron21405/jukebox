@@ -94,7 +94,9 @@ export function suddenResultScreen(c: SuddenPhoneCtx, r: RoundRow, rv: { song: P
   }
   const o = rv.outcome;
   const winner = o.status === 'winner' ? c.pub.players.find((p) => p.id === o.winnerId) : null;
-  const line = o.status === 'suddenDeath' ? 'Still tied: one more song.' : winner ? (winner.id === c.playerId ? 'You won the tiebreaker!' : `${winner.name} won the tiebreaker.`) : '';
+  const tie = o.status === 'winner' && o.decidedBy === 'tie' && (o.coWinners?.length ?? 0) > 1;
+  const line = tie ? (o.coWinners!.includes(c.playerId) ? 'Still level after sudden death: you tie for 1st!' : 'Still level after sudden death: a tie for 1st.')
+    : o.status === 'suddenDeath' ? 'Still tied: one more song.' : winner ? (winner.id === c.playerId ? 'You won the tiebreaker!' : `${winner.name} won the tiebreaker.`) : '';
   const done = c.pub.room.status === 'over';
   return phoneScreen('result', {
     cls: 'bz-result',

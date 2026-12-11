@@ -3,13 +3,13 @@ import {
   speedPaused, snippetBoard, snippetClock, snippetGameStats, snippetLive, tiebreakRows,
   type GameSong, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal,
 } from '../logic';
-import { SnippetGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type AnyReveal, type SnippetNextRound } from '../game';
+import { SnippetGame, finalShownOn, gamePhase, suddenDeathContenders, winnerKey, winnerOf, type AnyReveal, type SnippetNextRound } from '../game';
 import { startServerClock, type HostState, type PublicRoomState, type ServerClock } from '../net';
 import { h, show, withTimeout } from './dom';
 import { countdownWave, hostStage, icon, paintCountdownWave } from './kit';
 import {
   audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, overView, pauseButton, pausedOverlay, playerChip, revealTier,
-  revealTop, revealView, roomTag, stageNotice, stageTop, DECIDED_BY, type RevealEntry,
+  revealTop, revealView, roomTag, stageNotice, stageTop, DECIDED_BY, nameList, type RevealEntry,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
@@ -445,7 +445,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const w = winnerOf(s.room.settings);
     const st = loadStats(s);
     // Final places: a tie for 1st settled in sudden death puts the winner alone in 1st, the others by when they got it.
-    const order = finalStandings('snippet', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), w?.winnerId ?? null, tiebreakRows(s.round));
+    const order = finalStandings('snippet', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), winnerKey(w), tiebreakRows(s.round));
     const total = st?.songs ?? songsPlayed(s);
     const win = order[0] && w ? order[0] : null;
     const named = (id: string) => st?.players.get(id)?.named ?? null;
@@ -455,7 +455,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} songs`,
       winner: win ? {
-        name: win.name, score: `${win.total.toLocaleString('en-US')} ${win.total === 1 ? 'point' : 'points'}`,
+        name: w!.decidedBy === 'tie' ? nameList(order.filter((r) => r.rank === 1).map((r) => r.name)) : win.name, score: `${win.total.toLocaleString('en-US')} ${win.total === 1 ? 'point' : 'points'}`,
         stats: named(win.id) === null ? '' : `${named(win.id)} of ${total} songs named${winBest !== null ? ` · best: the ${CONFIG.snippet.clipSeconds[winBest]}s clip` : ''}`,
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,

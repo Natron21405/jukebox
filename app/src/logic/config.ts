@@ -108,6 +108,12 @@ export const CONFIG = {
    * 28 s), then the rest is time to answer. Points slide from CONFIG.blitz.maxPoints to minPoints over it (shown, never
    * added to the totals). It ends early once the places are settled.
    */
+  /**
+   * Sudden death never runs forever (Nathan, 2026-12-11): after this many sudden-death songs in a row that leave the
+   * same players still level, the game ends in a tie between them (every live game).
+   */
+  suddenDeathMaxSongs: 3,
+
   speedSuddenDeath: {
     seconds: 40,
     clipStartSeconds: 1.5,

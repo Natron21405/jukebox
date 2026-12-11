@@ -2,7 +2,7 @@ import {
   CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
   placeChange, rankOf, finalStandings, speedPaused, tiebreakRows, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
 } from '../logic';
-import { finalShownOn, winnerOf, type AnyBlitzReveal } from '../game';
+import { finalShownOn, winnerKey, winnerOf, type AnyBlitzReveal } from '../game';
 import { startServerClock, type GuessRow, type PublicRoomState, type RoundRow, type ServerClock } from '../net';
 import { h, show, type Child } from './dom';
 import { icon, wave } from './kit';
@@ -381,14 +381,16 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   function overScreen() {
     const s = pub!;
     const win = winnerOf(s.room.settings);
-    const rows = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), win?.winnerId ?? null, tiebreakRows(s.round));
+    const rows = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), winnerKey(win), tiebreakRows(s.round));
     const mine = rows.find((r) => r.id === seat.playerId);
     const winner = s.players.find((p) => p.id === (win?.winnerId ?? rows[0]?.id));
     const myScore = me()?.score ?? 0;
     const won = !!winner && winner.id === seat.playerId;
     const gap = winner ? winner.score - myScore : 0;
     const pts = `${myScore.toLocaleString('en-US')} points`;
-    const line = won ? `${pts} · You won!` : !winner ? pts
+    const co = win?.decidedBy === 'tie' ? s.players.filter((p) => win.coWinners.includes(p.id)) : [];
+    const line = co.length > 1 ? (co.some((p) => p.id === seat.playerId) ? `${pts} · You tied for 1st!` : `${pts} · ${co.map((p) => p.name).join(' and ')} tied for 1st`)
+      : won ? `${pts} · You won!` : !winner ? pts
       : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}`
         : `${pts} · ${winner.name} won the tiebreaker`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });

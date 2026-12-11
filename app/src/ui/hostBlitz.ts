@@ -2,13 +2,13 @@ import {
   CONFIG, NAME_TARGET_LABELS, blitzBoard, blitzClock, blitzGameStats, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings,
   ordinal, speedPaused, tiebreakRows, type BlitzReveal, type BlitzSuddenReveal, type GameSong,
 } from '../logic';
-import { BlitzGame, finalShownOn, gamePhase, standing, suddenDeathContenders, winnerOf, type AnyBlitzReveal, type BlitzNextRound } from '../game';
+import { BlitzGame, finalShownOn, gamePhase, standing, suddenDeathContenders, winnerKey, winnerOf, type AnyBlitzReveal, type BlitzNextRound } from '../game';
 import { startServerClock, type HostState, type PlayerRow, type PublicRoomState, type ServerClock } from '../net';
 import { h, show, withTimeout } from './dom';
 import { countdownWave, hostStage, icon, paintCountdownWave } from './kit';
 import {
   audioOnPhones, artistGuess, betweenView, closedView, keepScroll, MODE_NAME, overView, pauseButton, pausedOverlay, playerChip, revealTier, revealTop,
-  revealView, roomTag, stageNotice, stageTop, DECIDED_BY, type RevealEntry,
+  revealView, roomTag, stageNotice, stageTop, DECIDED_BY, nameList, type RevealEntry,
 } from './hostScreens';
 import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
@@ -405,7 +405,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const w = winnerOf(s.room.settings);
     const st = loadStats(s);
     // Final places: a full tie for 1st settled in sudden death puts the winner alone in 1st, the others by when they got it.
-    const order = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), w?.winnerId ?? null, tiebreakRows(s.round));
+    const order = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), winnerKey(w), tiebreakRows(s.round));
     const total = st?.songs ?? songsPlayed(s);
     const win = order[0] && w ? order[0] : null;
     const named = (id: string) => st?.players.get(id)?.named ?? null;
@@ -414,7 +414,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} songs`,
       winner: win ? {
-        name: win.name, score: `${win.total.toLocaleString('en-US')} ${win.total === 1 ? 'point' : 'points'}`,
+        name: w!.decidedBy === 'tie' ? nameList(order.filter((r) => r.rank === 1).map((r) => r.name)) : win.name, score: `${win.total.toLocaleString('en-US')} ${win.total === 1 ? 'point' : 'points'}`,
         stats: named(win.id) === null ? '' : `${named(win.id)} of ${total} songs named`,
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,

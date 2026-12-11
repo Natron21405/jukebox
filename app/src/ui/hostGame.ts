@@ -2,7 +2,7 @@ import {
   CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, statsFor, suddenDeathBoard, tiebreakRows, type GameSong, type GameStats, type RevealRow,
 } from '../logic';
 import {
-  ClosestYearGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type ClosestYearReveal, type NextRound,
+  ClosestYearGame, finalShownOn, gamePhase, suddenDeathContenders, winnerKey, winnerOf, type ClosestYearReveal, type NextRound,
 } from '../game';
 import type { HostSession, HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout } from './dom';
@@ -277,7 +277,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
       auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
         mode, code: deps.code, busy, onNext: () => void next(),
         contenders: tied.map((p) => ({ name: p.name, stat: `${p.score} pts` })),
-        rule: `One more song. Only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song.`,
+        rule: `One more song. Only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song. Still level after ${CONFIG.suddenDeathMaxSongs} songs: it’s a tie.`,
       }, ...alerts());
     }
     const first = roundsPlayed(s) === 0;
@@ -375,7 +375,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const w = winnerOf(s.room.settings);
     const stats = loadStats(s);
     // Final places: a settled tie for first puts the winner alone in 1st, the others by their sudden-death answer.
-    const order = finalStandings('closestYear', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), w?.winnerId ?? null, tiebreakRows(s.round));
+    const order = finalStandings('closestYear', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score })), winnerKey(w), tiebreakRows(s.round));
     const rankOfRow = (r: (typeof order)[number]) => r.rank;
     const st = (id: string) => (stats ? statsFor(stats, id) : null);
     const total = stats?.rounds ?? roundsPlayed(s);
@@ -385,7 +385,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} rounds`,
       winner: win ? {
-        name: win.name, score: `${win.total} ${win.total === 1 ? 'point' : 'points'}`,
+        name: w!.decidedBy === 'tie' ? nameList(order.filter((r) => r.rank === 1).map((r) => r.name)) : win.name, score: `${win.total} ${win.total === 1 ? 'point' : 'points'}`,
         stats: ws ? `${ws.artists} of ${total} artists` : '',
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,

@@ -1,10 +1,10 @@
 import {
-  CONFIG, applyBlitzOverride, audioOutput, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, buildBlitzRows, chooseNextSong, isGuessRight,
+  CONFIG, applyBlitzOverride, capSuddenDeath, audioOutput, blitzLive, blitzOutcome, blitzPoints, blitzRoundDone, buildBlitzRows, chooseNextSong, isGuessRight,
   makeBlitzLive, nameTarget, normalizeSettings, songChoices, speedPaused, pauseLive, resumeLive, liveSeg,
   type BlitzReveal, type BlitzStanding, type BlitzSuddenReveal, type GameSong, type LobbySettings, type Outcome, type Rng,
 } from '../logic';
 import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
-import { gamePhase, outcomeMismatch, suddenDeathContenders, type GamePhase } from './closestYear';
+import { gamePhase, outcomeMismatch, outcomeSettings, suddenDeathContenders, suddenSongsOf, type GamePhase } from './closestYear';
 import { checkNewGuesses } from './guessChecker';
 import { suddenDone, suddenLiveSeconds, suddenOverride, suddenResult, suddenRoundSeconds } from './speedSudden';
 
@@ -71,7 +71,7 @@ export class BlitzGame {
     return this.serial(async () => {
       await this.d.session.updateRoom({
         mode: 'blitz', status: 'playing',
-        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, coWinners: [], suddenSongs: 0, finalShown: false },
       });
     });
   }
@@ -225,13 +225,15 @@ export class BlitzGame {
       if (r.kind === 'sudden_death') {
         const contenders = suddenDeathContenders(s.room.settings);
         const exact = suddenLiveSeconds(r.live);
-        const { rows, outcome } = suddenResult(contenders, guesses, (text) => isGuessRight(text, song, target), exact);
+        const res = suddenResult(contenders, guesses, (text) => isGuessRight(text, song, target), exact);
+        const suddenNo = suddenSongsOf(s.room.settings) + 1;
+        const outcome = capSuddenDeath(res.outcome, suddenNo);
         const played = roundsPlayedOf(s.room.settings);
         const reveal: BlitzSuddenReveal = {
-          mode: 'blitz', kind: 'sudden_death', song: songInfo, target, seconds: exact, rows, roundsPlayed: played, roundsTotal: st.blitzSongs, outcome,
+          mode: 'blitz', kind: 'sudden_death', song: songInfo, target, seconds: exact, rows: res.rows, roundsPlayed: played, roundsTotal: st.blitzSongs, outcome, suddenNo,
         };
         await session.reveal(r.id, reveal, []);
-        await this.saveOutcome(played, outcome);
+        await this.saveOutcome(played, outcome, suddenNo);
         return reveal;
       }
       const rows = buildBlitzRows(s.players.map((p) => p.id), guesses.map((g) => ({
@@ -248,7 +250,7 @@ export class BlitzGame {
         mode: 'blitz', kind: 'normal', target, seconds, rows, roundsPlayed, roundsTotal: st.blitzSongs, outcome, song: songInfo,
       };
       await session.reveal(r.id, reveal, changes(s.players, updated));
-      await this.saveOutcome(roundsPlayed, outcome);
+      await this.saveOutcome(roundsPlayed, outcome, 0);
       return reveal;
     });
   }
@@ -266,10 +268,11 @@ export class BlitzGame {
       if (any.kind === 'sudden_death') {
         const res = suddenOverride(any.rows, any.seconds, guessId, value);
         if (!res) return null;
-        const payload: BlitzSuddenReveal = { ...any, rows: res.rows, outcome: res.outcome };
+        const outcome = capSuddenDeath(res.outcome, any.suddenNo ?? 0);
+        const payload: BlitzSuddenReveal = { ...any, rows: res.rows, outcome };
         await session.reveal(r.id, payload, []);
         await session.markGuess(guessId, res.mark.verdict, res.mark.points).catch(() => null);
-        await this.saveOutcome(any.roundsPlayed, res.outcome);
+        await this.saveOutcome(any.roundsPlayed, outcome);
         return payload;
       }
       const old = any;
@@ -301,16 +304,8 @@ export class BlitzGame {
     });
   }
 
-  private async saveOutcome(roundsPlayed: number, o: Outcome): Promise<void> {
-    await this.d.session.updateRoom({
-      status: o.status === 'winner' ? 'over' : 'playing',
-      settings: {
-        roundsPlayed,
-        suddenDeath: o.status === 'suddenDeath' ? o.contenders : [],
-        winnerId: o.status === 'winner' ? o.winnerId : null,
-        decidedBy: o.status === 'winner' ? o.decidedBy : null,
-      },
-    });
+  private async saveOutcome(roundsPlayed: number, o: Outcome, suddenNo?: number): Promise<void> {
+    await this.d.session.updateRoom({ status: o.status === 'winner' ? 'over' : 'playing', settings: outcomeSettings(roundsPlayed, o, suddenNo) });
   }
 }
 

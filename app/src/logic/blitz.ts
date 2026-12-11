@@ -192,6 +192,8 @@ export interface BlitzSuddenReveal {
   roundsPlayed: number;
   roundsTotal: number;
   outcome: Outcome;
+  /** Which sudden-death song in a row this was (1, 2, 3…), for the CONFIG.suddenDeathMaxSongs cap. Older reveals: none. */
+  suddenNo?: number;
 }
 
 // ------------------------------------------------------------------ a phone's answer box

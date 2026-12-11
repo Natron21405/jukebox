@@ -41,6 +41,7 @@ describe('Blitz and Snippet: Play again and Change settings after the final resu
   let ticker: ReturnType<typeof setInterval> | undefined;
   beforeEach(() => {
     CONFIG.blitz.countdownMs = 150;
+    CONFIG.blitz.lockoutMs = 50;
     Object.assign(CONFIG.snippet, { countdownMs: 150, nextClipMs: 100, stageGraceMs: 100 });
     resetSuggesters();
     void loadSuggesters(async () => ({ titles: POOL.map((s) => s.title), artists: POOL.map((s) => s.artists[0]) }));
@@ -82,7 +83,9 @@ describe('Blitz and Snippet: Play again and Change settings after the final resu
     return { backend, hostRoot, phones, title, phoneKvs };
   }
 
-  /** Five songs. Blitz: everyone names it at once. Snippet: Ana names it on the first clip, Ben and Cy pass every clip. */
+  /**
+   * Five songs. Blitz: Ana names it, Ben and Cy guess wrong until they are out of tries (if everyone named it at once
+   * they could tie on points, and a tie for 1st now plays sudden death). Snippet: Ana names it on the first clip, Ben and Cy pass every clip. */
   async function playGame(mode: 'blitz' | 'snippet', o: Awaited<ReturnType<typeof setup>>, label: string) {
     const { hostRoot, phones } = o;
     for (let n = 1; n <= 5; n++) {
@@ -92,7 +95,8 @@ describe('Blitz and Snippet: Play again and Change settings after the final resu
       while (stage(hostRoot) === 'listening') {
         for (const [i, p] of phones.entries()) {
           if (!open(p)) continue;
-          if (mode === 'blitz' || i === 0) answer(p, t);
+          if (i === 0) answer(p, t);
+          else if (mode === 'blitz') answer(p, 'Nothing Like It At All');
           else { const pass = q<HTMLButtonElement>(p, '[data-action=pass]'); if (pass && !pass.disabled) pass.click(); }
         }
         await sleep(30);

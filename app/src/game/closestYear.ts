@@ -1,5 +1,5 @@
 import {
-  audioOutput, CONFIG, applyOverride, buildReveal, chooseNextSong, songChoices, closestYearOutcome, everyoneLocked, isPaused, isClosestYearOver,
+  audioOutput, CONFIG, applyOverride, capSuddenDeath, buildReveal, chooseNextSong, songChoices, closestYearOutcome, everyoneLocked, isPaused, isClosestYearOver,
   normalizeSettings, resolveSuddenDeathRound, timerExpired,
   type GameSong, type LobbySettings, type Outcome, type RevealPayload, type Rng,
 } from '../logic';
@@ -11,6 +11,8 @@ export interface ClosestYearReveal extends RevealPayload {
   roundsPlayed: number;
   roundsTotal: number;
   outcome: Outcome;
+  /** Sudden-death songs only: which one in a row this was (1, 2, 3…), for the CONFIG.suddenDeathMaxSongs cap. */
+  suddenNo?: number;
 }
 
 export type GamePhase = 'between' | 'listening' | 'closed' | 'reveal' | 'over';
@@ -28,8 +30,27 @@ export function suddenDeathContenders(settings: Record<string, unknown>): string
   const v = settings.suddenDeath;
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
-export function winnerOf(settings: Record<string, unknown>): { winnerId: string; decidedBy: string } | null {
-  return typeof settings.winnerId === 'string' ? { winnerId: settings.winnerId, decidedBy: String(settings.decidedBy ?? '') } : null;
+export function winnerOf(settings: Record<string, unknown>): { winnerId: string; decidedBy: string; coWinners: string[] } | null {
+  if (typeof settings.winnerId !== 'string') return null;
+  const co = Array.isArray(settings.coWinners) ? settings.coWinners.filter((x): x is string => typeof x === 'string') : [];
+  return { winnerId: settings.winnerId, decidedBy: String(settings.decidedBy ?? ''), coWinners: co };
+}
+/** What finalStandings needs: everyone sharing 1st when the game ended in a tie, else the one winner. */
+export const winnerKey = (w: ReturnType<typeof winnerOf>): string | string[] | null =>
+  !w ? null : w.coWinners.length > 1 ? w.coWinners : w.winnerId;
+/** Sudden-death songs played in a row since the tie (room.settings.suddenSongs; 0 when there is no tie). */
+export const suddenSongsOf = (settings: Record<string, unknown>) => (typeof settings.suddenSongs === 'number' ? settings.suddenSongs : 0);
+/** The room-settings fields that record an outcome (shared by every live game's saveOutcome). */
+export function outcomeSettings(roundsPlayed: number, o: Outcome, suddenNo?: number): Record<string, unknown> {
+  return {
+    roundsPlayed,
+    suddenDeath: o.status === 'suddenDeath' ? o.contenders : [],
+    winnerId: o.status === 'winner' ? o.winnerId : null,
+    decidedBy: o.status === 'winner' ? o.decidedBy : null,
+    coWinners: o.status === 'winner' && o.coWinners ? o.coWinners : [],
+    // Left out by a repair, so the count stays as it was.
+    ...(suddenNo === undefined ? {} : { suddenSongs: suddenNo }),
+  };
 }
 /** The host has put the final results on its screen, so phones may show the winner too (both modes). */
 export function finalShownOn(settings: Record<string, unknown>): boolean {
@@ -100,7 +121,7 @@ export class ClosestYearGame {
     return this.serial(async () => {
       await this.d.session.updateRoom({
         mode: 'closest_year', status: 'playing',
-        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, coWinners: [], suddenSongs: 0, finalShown: false },
       });
     });
   }
@@ -206,11 +227,12 @@ export class ClosestYearGame {
         const row = reveal.rows.find((x) => x.playerId === p.id);
         return { ...p, score: p.score + (row?.total ?? 0), artist_hits: p.artist_hits + (row && !sudden && row.artistHit ? 1 : 0) };
       });
-      const outcome = this.outcomeFor(sudden, roundsPlayed, settings.rounds, updated, reveal);
-      const payload: ClosestYearReveal = { ...reveal, roundsPlayed, roundsTotal: settings.rounds, outcome };
+      const suddenNo = sudden ? suddenSongsOf(s.room.settings) + 1 : 0;
+      const outcome = capSuddenDeath(this.outcomeFor(sudden, roundsPlayed, settings.rounds, updated, reveal), suddenNo);
+      const payload: ClosestYearReveal = { ...reveal, roundsPlayed, roundsTotal: settings.rounds, outcome, ...(sudden ? { suddenNo } : {}) };
 
       await session.reveal(r.id, payload, changes(s.players, updated));
-      await this.saveOutcome(roundsPlayed, outcome);
+      await this.saveOutcome(roundsPlayed, outcome, suddenNo);
       return payload;
     });
   }
@@ -235,8 +257,8 @@ export class ClosestYearGame {
       const updated = s.players.map((p) => (p.id === playerId
         ? { ...p, score: p.score + scoreDelta, artist_hits: p.artist_hits + (old.kind === 'normal' ? hitDelta : 0) }
         : p));
-      const outcome = this.outcomeFor(old.kind === 'sudden_death', old.roundsPlayed, old.roundsTotal, updated, reveal);
-      const payload: ClosestYearReveal = { ...reveal, roundsPlayed: old.roundsPlayed, roundsTotal: old.roundsTotal, outcome };
+      const outcome = capSuddenDeath(this.outcomeFor(old.kind === 'sudden_death', old.roundsPlayed, old.roundsTotal, updated, reveal), old.suddenNo ?? 0);
+      const payload: ClosestYearReveal = { ...reveal, roundsPlayed: old.roundsPlayed, roundsTotal: old.roundsTotal, outcome, ...(old.suddenNo ? { suddenNo: old.suddenNo } : {}) };
       await session.reveal(r.id, payload, changes(s.players, updated));
       await this.saveOutcome(old.roundsPlayed, outcome);
       return payload;
@@ -267,16 +289,8 @@ export class ClosestYearGame {
     });
   }
 
-  private async saveOutcome(roundsPlayed: number, o: Outcome): Promise<void> {
-    await this.d.session.updateRoom({
-      status: o.status === 'winner' ? 'over' : 'playing',
-      settings: {
-        roundsPlayed,
-        suddenDeath: o.status === 'suddenDeath' ? o.contenders : [],
-        winnerId: o.status === 'winner' ? o.winnerId : null,
-        decidedBy: o.status === 'winner' ? o.decidedBy : null,
-      },
-    });
+  private async saveOutcome(roundsPlayed: number, o: Outcome, suddenNo?: number): Promise<void> {
+    await this.d.session.updateRoom({ status: o.status === 'winner' ? 'over' : 'playing', settings: outcomeSettings(roundsPlayed, o, suddenNo) });
   }
 }
 

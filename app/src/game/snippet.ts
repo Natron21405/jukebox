@@ -1,12 +1,12 @@
 import {
-  CONFIG, applySnippetOverride, audioOutput, blitzLive, blitzPoints, buildSnippetRows,
+  CONFIG, applySnippetOverride, capSuddenDeath, audioOutput, blitzLive, blitzPoints, buildSnippetRows,
   chooseNextSong, isGuessRight, makeBlitzLive, makeSnippetLive, nameTarget, normalizeSettings, snippetLive,
   snippetMaxSeconds, snippetOutcome, snippetPoints, snippetStep, songChoices, speedPaused, pauseLive, resumeLive,
   resumeSnippetLive, liveSeg, speedSuddenSeconds,
   type GameSong, type LobbySettings, type Outcome, type Rng, type SnippetReveal, type SnippetSuddenReveal,
 } from '../logic';
 import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
-import { gamePhase, outcomeMismatch, suddenDeathContenders, type GamePhase } from './closestYear';
+import { gamePhase, outcomeMismatch, outcomeSettings, suddenDeathContenders, suddenSongsOf, type GamePhase } from './closestYear';
 import { checkNewGuesses } from './guessChecker';
 import { suddenDone, suddenLiveSeconds, suddenOverride, suddenResult, suddenRoundSeconds } from './speedSudden';
 
@@ -68,7 +68,7 @@ export class SnippetGame {
     return this.serial(async () => {
       await this.d.session.updateRoom({
         mode: 'snippet', status: 'playing',
-        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, finalShown: false },
+        settings: { roundsPlayed: 0, suddenDeath: [], winnerId: null, decidedBy: null, coWinners: [], suddenSongs: 0, finalShown: false },
       });
     });
   }
@@ -253,12 +253,14 @@ export class SnippetGame {
       if (r.kind === 'sudden_death') {
         const contenders = suddenDeathContenders(s.room.settings);
         const seconds = suddenLiveSeconds(r.live);
-        const { rows, outcome } = suddenResult(contenders, guesses, checker, seconds);
+        const res = suddenResult(contenders, guesses, checker, seconds);
+        const suddenNo = suddenSongsOf(s.room.settings) + 1;
+        const outcome = capSuddenDeath(res.outcome, suddenNo);
         const reveal: SnippetSuddenReveal = {
-          mode: 'snippet', kind: 'sudden_death', song: songInfo, target, seconds, rows, roundsPlayed, roundsTotal: st.snippetSongs, outcome,
+          mode: 'snippet', kind: 'sudden_death', song: songInfo, target, seconds, rows: res.rows, roundsPlayed, roundsTotal: st.snippetSongs, outcome, suddenNo,
         };
         await session.reveal(r.id, reveal, []);
-        await this.saveOutcome(roundsPlayed, outcome);
+        await this.saveOutcome(roundsPlayed, outcome, suddenNo);
         return reveal;
       }
 
@@ -274,7 +276,7 @@ export class SnippetGame {
       const outcome = snippetOutcome(played, st.snippetSongs, updated);
       const reveal: SnippetReveal = { mode: 'snippet', kind: 'normal', song: songInfo, target, rows, roundsPlayed: played, roundsTotal: st.snippetSongs, outcome };
       await session.reveal(r.id, reveal, changes(s.players, updated));
-      await this.saveOutcome(played, outcome);
+      await this.saveOutcome(played, outcome, 0);
       return reveal;
     });
   }
@@ -292,10 +294,11 @@ export class SnippetGame {
       if (old.kind === 'sudden_death') {
         const res = suddenOverride(old.rows, old.seconds, guessId, value);
         if (!res) return null;
-        const payload: SnippetSuddenReveal = { ...old, rows: res.rows, outcome: res.outcome };
+        const outcome = capSuddenDeath(res.outcome, old.suddenNo ?? 0);
+        const payload: SnippetSuddenReveal = { ...old, rows: res.rows, outcome };
         await session.reveal(r.id, payload, []);
         await session.markGuess(guessId, res.mark.verdict, res.mark.points).catch(() => null);
-        await this.saveOutcome(old.roundsPlayed, res.outcome);
+        await this.saveOutcome(old.roundsPlayed, outcome);
         return payload;
       }
       const res = applySnippetOverride(old.rows, guessId, value);
@@ -323,16 +326,8 @@ export class SnippetGame {
     });
   }
 
-  private async saveOutcome(roundsPlayed: number, o: Outcome): Promise<void> {
-    await this.d.session.updateRoom({
-      status: o.status === 'winner' ? 'over' : 'playing',
-      settings: {
-        roundsPlayed,
-        suddenDeath: o.status === 'suddenDeath' ? o.contenders : [],
-        winnerId: o.status === 'winner' ? o.winnerId : null,
-        decidedBy: o.status === 'winner' ? o.decidedBy : null,
-      },
-    });
+  private async saveOutcome(roundsPlayed: number, o: Outcome, suddenNo?: number): Promise<void> {
+    await this.d.session.updateRoom({ status: o.status === 'winner' ? 'over' : 'playing', settings: outcomeSettings(roundsPlayed, o, suddenNo) });
   }
 }
 

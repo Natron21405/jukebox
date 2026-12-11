@@ -3,7 +3,11 @@ import { yearDistance } from './scoring';
 
 export type Outcome =
   | { status: 'continue' }
-  | { status: 'winner'; winnerId: string; decidedBy: 'target' | 'artistHits' | 'score' | 'suddenDeath' | 'time' }
+  | {
+    status: 'winner'; winnerId: string; decidedBy: 'target' | 'artistHits' | 'score' | 'suddenDeath' | 'time' | 'tie';
+    /** decidedBy 'tie': everyone who shares 1st (winnerId is the first of them). */
+    coWinners?: string[];
+  }
   | { status: 'suddenDeath'; contenders: string[] };
 
 // ---------- Timeline ----------
@@ -80,4 +84,13 @@ export function resolveSuddenDeathRound(guesses: readonly SuddenDeathGuess[], tr
   const top = guesses.filter((g) => dist(g) === best);
   if (top.length === 1) return { status: 'winner', winnerId: top[0].id, decidedBy: 'suddenDeath' };
   return { status: 'suddenDeath', contenders: top.map((g) => g.id) };
+}
+
+/**
+ * After sudden-death song number `songNo` (1 for the first one after the tie): if it left players still level and that
+ * was the last allowed (CONFIG.suddenDeathMaxSongs), the game ends as a tie between them. Otherwise unchanged.
+ */
+export function capSuddenDeath(o: Outcome, songNo: number, max: number = CONFIG.suddenDeathMaxSongs): Outcome {
+  if (o.status !== 'suddenDeath' || songNo < max || o.contenders.length === 0) return o;
+  return { status: 'winner', winnerId: o.contenders[0], decidedBy: 'tie', coWinners: [...o.contenders] };
 }

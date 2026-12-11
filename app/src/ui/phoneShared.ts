@@ -1,5 +1,5 @@
 import { CONFIG, bestRound, finalStandings, gameStats, normalizeSettings, tiebreakRows, ordinal, statsFor, type BoardMode } from '../logic';
-import { suddenDeathContenders, winnerOf } from '../game';
+import { suddenDeathContenders, winnerKey, winnerOf } from '../game';
 import type { MyState, PlayerRow, PublicRoomState, RoundRow, StoredSeat } from '../net';
 import { h, type Child } from './dom';
 import { icon, wave } from './kit';
@@ -209,7 +209,7 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
   const list = players(c);
   const total = (p: PlayerRow) => (tl ? p.timeline.length : p.score);
   const win = winnerOf(c.my.room.settings);
-  const rows = finalStandings(boardMode(c.mode), list.map((p) => ({ id: p.id, name: p.name, total: total(p), hits: p.artist_hits })), win?.winnerId ?? null, tiebreakRows(c.my.round));
+  const rows = finalStandings(boardMode(c.mode), list.map((p) => ({ id: p.id, name: p.name, total: total(p), hits: p.artist_hits })), winnerKey(win), tiebreakRows(c.my.round));
   const me = rows.find((r) => r.id === c.my.player.id);
   const top = rows[0];
   const winner = list.find((p) => p.id === (win?.winnerId ?? top?.id));
@@ -217,7 +217,9 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
   const myTotal = total(c.my.player);
   const won = !!winner && winner.id === c.my.player.id;
   const gap = winner ? total(winner) - myTotal : 0;
-  const line = won ? `${unit(myTotal)} · You won!`
+  const co = win?.decidedBy === 'tie' ? list.filter((p) => win.coWinners.includes(p.id)) : [];
+  const line = co.length > 1 ? (co.some((p) => p.id === c.my.player.id) ? `${unit(myTotal)} · You tied for 1st!` : `${unit(myTotal)} · ${co.map((p) => p.name).join(' and ')} tied for 1st`)
+    : won ? `${unit(myTotal)} · You won!`
     : !winner ? unit(myTotal)
     : gap > 0 ? `${unit(myTotal)} · ${gap} behind ${winner.name}`
     : `${unit(myTotal)} · ${winner.name} won the tiebreak`;

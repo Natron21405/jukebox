@@ -267,10 +267,30 @@ describe('Blitz sudden death over the fake net', () => {
     expect(sdr.outcome).toEqual({ status: 'winner', winnerId: bo.seat.playerId, decidedBy: 'suddenDeath' });
     s = await r.host.state();
     expect(s.room.status).toBe('over');
-    expect(winnerOf(s.room.settings)).toEqual({ winnerId: bo.seat.playerId, decidedBy: 'suddenDeath' });
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: bo.seat.playerId, decidedBy: 'suddenDeath', coWinners: [] });
     expect(s.players.map((p) => [p.score, p.artist_hits])).toEqual([[0, 0], [0, 0], [0, 0]]); // sudden-death points never count
     const order = finalStandings('blitz', s.players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.artist_hits })), bo.seat.playerId, tiebreakRows(s.round));
     expect(order.map((x) => [x.id, x.rank])).toEqual([[bo.seat.playerId, 1], [cy.seat.playerId, 2], [ana.seat.playerId, 3]]);
+  });
+
+  it('three sudden-death songs in a row that nobody gets end the game in a tie', async () => {
+    const r = await rig();
+    await r.game.begin();
+    const [ana, bo] = r.phones;
+    await r.host.updateRoom({ settings: { roundsPlayed: 5, suddenDeath: [ana.seat.playerId, bo.seat.playerId] } });
+    for (let k = 1; k <= CONFIG.suddenDeathMaxSongs; k++) {
+      const sd = await r.game.nextRound();
+      if (sd.status !== 'started') throw new Error('no sudden-death round');
+      r.tick(CONFIG.blitz.countdownMs + CONFIG.speedSuddenDeath.seconds * 1000 + CONFIG.host.closeGraceMs);
+      const rv = (await r.game.check()) as BlitzSuddenReveal;
+      expect(rv.suddenNo).toBe(k);
+      expect(rv.outcome.status).toBe(k < CONFIG.suddenDeathMaxSongs ? 'suddenDeath' : 'winner');
+    }
+    const s = await r.host.state();
+    expect(s.room.status).toBe('over');
+    const w = winnerOf(s.room.settings)!;
+    expect(w.decidedBy).toBe('tie');
+    expect([...w.coWinners].sort()).toEqual([ana.seat.playerId, bo.seat.playerId].sort());
   });
 
   it('only the tied players answer; nobody gets it: another sudden-death song; Count it can settle it', async () => {

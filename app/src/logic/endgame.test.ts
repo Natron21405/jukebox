@@ -125,3 +125,21 @@ describe('sudden death rounds', () => {
     expect(() => resolveSuddenDeathRound([], 1990)).toThrow();
   });
 });
+
+describe('sudden death never runs forever', () => {
+  it('turns a third tie in a row into a shared win, and leaves earlier ones alone', async () => {
+    const { capSuddenDeath } = await import('./endgame');
+    const tied = { status: 'suddenDeath' as const, contenders: ['a', 'b'] };
+    expect(capSuddenDeath(tied, 1)).toEqual(tied);
+    expect(capSuddenDeath(tied, 2)).toEqual(tied);
+    expect(capSuddenDeath(tied, 3)).toEqual({ status: 'winner', winnerId: 'a', decidedBy: 'tie', coWinners: ['a', 'b'] });
+    const won = { status: 'winner' as const, winnerId: 'b', decidedBy: 'suddenDeath' as const };
+    expect(capSuddenDeath(won, 3)).toEqual(won);
+  });
+  it('puts everyone in a shared win in 1st, then the others from the tie by the last song', async () => {
+    const { finalStandings } = await import('./leaderboard');
+    const players = [{ id: 'a', name: 'Ana', total: 9 }, { id: 'b', name: 'Bo', total: 9 }, { id: 'c', name: 'Cy', total: 9 }, { id: 'd', name: 'Di', total: 2 }];
+    const rows = finalStandings('closestYear', players, ['a', 'b'], [{ playerId: 'a', distance: 1 }, { playerId: 'b', distance: 1 }]);
+    expect(rows.map((r) => [r.id, r.rank])).toEqual([['a', 1], ['b', 1], ['c', 3], ['d', 4]]);
+  });
+});

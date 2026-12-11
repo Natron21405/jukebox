@@ -243,7 +243,7 @@ describe('Timeline over the fake net', () => {
     expect(last!.outcome).toEqual({ status: 'winner', winnerId: r.ids[0], decidedBy: 'artistHits' });
     const s = await r.host.state();
     expect(s.room.status).toBe('over');
-    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'artistHits' });
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'artistHits', coWinners: [] });
     expect(gamePhase(s)).toBe('over');
     expect(s.players.map((p) => p.timeline.length)).toEqual(cards);
     expect(timelinePhoneView((await r.phones[4].state())!).over).toBe(true);
@@ -303,7 +303,7 @@ describe('Timeline over the fake net', () => {
     expect(sd2.outcome).toEqual({ status: 'winner', winnerId: r.ids[1], decidedBy: 'suddenDeath' });
     s = await r.host.state();
     expect(s.room.status).toBe('over');
-    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[1], decidedBy: 'suddenDeath' });
+    expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[1], decidedBy: 'suddenDeath', coWinners: [] });
     expect(s.players.map((p) => p.timeline.length)).toEqual([12, 12, 12, 2, 2]);
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen).toHaveLength(12);

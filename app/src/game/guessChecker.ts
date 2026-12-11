@@ -14,13 +14,13 @@ export async function checkNewGuesses(
   judge: (g: HostGuessRow) => { verdict: GuessVerdict; points: number } | null,
 ): Promise<HostGuessRow[]> {
   const all = await session.guesses(roundId);
-  const out: HostGuessRow[] = [];
-  for (const g of all) {
-    if (g.verdict !== null) { out.push(g); continue; }
+  // New guesses are marked all at once, not one after another: with 15-20 players answering together, one round trip
+  // each in a row held the last verdict back by a second or two.
+  return Promise.all(all.map(async (g) => {
+    if (g.verdict !== null) return g;
     const v = judge(g);
-    if (!v) { out.push(g); continue; }
+    if (!v) return g;
     const marked = await session.markGuess(g.id, v.verdict, v.points);
-    out.push(marked ? { ...g, ...marked, text: g.text } : g);
-  }
-  return out;
+    return marked ? { ...g, ...marked, text: g.text } : g;
+  }));
 }

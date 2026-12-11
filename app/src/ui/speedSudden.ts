@@ -23,7 +23,7 @@ export function suddenExplainer(o: {
   return suddenDeathView({
     auto: o.auto, mode: o.mode, code: o.code, busy: o.busy, onNext: o.onNext,
     contenders: tied.map((p) => ({ name: p.name, stat: `${p.score.toLocaleString('en-US')} pts` })),
-    rule: `Sudden death! The song just plays. First to name the ${o.what} wins.\nOnly ${nameList(tied.map((p) => p.name))} answer, ${CONFIG.blitz.maxTries} tries each.${more}`,
+    rule: `Sudden death! The song just plays. First to name the ${o.what} wins.\nOnly ${nameList(tied.map((p) => p.name))} answer, ${CONFIG.blitz.maxTries} tries each.${more}\nStill level after ${CONFIG.suddenDeathMaxSongs} songs: it’s a tie.`,
   }, ...extra);
 }
 

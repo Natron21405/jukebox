@@ -20,6 +20,11 @@ export function applyChange(s: PublicRoomState, c: Change): PublicRoomState {
   switch (c.table) {
     case 'rooms': {
       if (c.row.id !== s.room.id || c.event === 'DELETE') return s;
+      // A late, out-of-order notice must never step back: an older game, or the "back to the lobby" half of Start
+      // (new game, then playing) arriving after the "playing" half. The lobby always comes with a new game number,
+      // so once a game number has left the lobby, a lobby row with that number is old news.
+      if (c.row.game_no < s.room.game_no) return s;
+      if (c.row.game_no === s.room.game_no && c.row.status === 'lobby' && s.room.status !== 'lobby') return s;
       // A new game (Play Again) makes the old game's round stale, even if its DELETE never reaches us.
       const stale = s.round !== null && s.round.game_no < c.row.game_no;
       return { ...s, room: c.row, round: stale ? null : s.round, locked: stale ? [] : s.locked, guesses: stale ? [] : s.guesses };

@@ -1,7 +1,7 @@
 import {
   CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, suddenDeathBoard, tiebreakRows, type GameSong, type GameStats, type TimelineRevealRow,
 } from '../logic';
-import { TimelineGame, finalShownOn, gamePhase, suddenDeathContenders, winnerOf, type NextRound, type TimelineReveal } from '../game';
+import { TimelineGame, finalShownOn, gamePhase, suddenDeathContenders, winnerKey, winnerOf, type NextRound, type TimelineReveal } from '../game';
 import type { HostState, PlayerRow, PublicRoomState } from '../net';
 import { h, show, withTimeout } from './dom';
 import { icon, paintCountdownWave, resultMark, yearResult } from './kit';
@@ -217,7 +217,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
       auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
         mode, code: deps.code, busy, onNext: () => void next(),
         contenders: tied.map((p) => ({ name: p.name, stat: `${plural(p.timeline.length, 'card')} · ${plural(p.artist_hits, 'artist')}` })),
-        rule: `Tied at ${plural(cards, 'card')} and ${plural(hits, 'artist')}. One more song: only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song.`,
+        rule: `Tied at ${plural(cards, 'card')} and ${plural(hits, 'artist')}. One more song: only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song. Still level after ${CONFIG.suddenDeathMaxSongs} songs: it’s a tie.`,
       }, ...alerts());
     }
     const first = roundsPlayed(s) === 0;
@@ -330,7 +330,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     const stats = loadStats(s);
     const goal = target(s);
     // Final places: a settled tie for first puts the winner alone in 1st, the others by their sudden-death answer.
-    const order = finalStandings('timeline', s.players.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })), w?.winnerId ?? null, tiebreakRows(s.round));
+    const order = finalStandings('timeline', s.players.map((p) => ({ id: p.id, name: p.name, total: p.timeline.length, hits: p.artist_hits })), winnerKey(w), tiebreakRows(s.round));
     const rankOfRow = (r: (typeof order)[number]) => r.rank;
     const st = (id: string) => (stats ? statsFor(stats, id) : null);
     const total = stats?.rounds ?? roundsPlayed(s);
@@ -339,7 +339,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · first to ${goal} cards`,
       winner: win ? {
-        name: win.name, score: plural(win.total, 'card'),
+        name: w!.decidedBy === 'tie' ? nameList(order.filter((r) => r.rank === 1).map((r) => r.name)) : win.name, score: plural(win.total, 'card'),
         stats: ws ? `Finished in round ${total} · ${win.hits} of ${total} artists` : '',
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,

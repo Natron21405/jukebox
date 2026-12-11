@@ -193,3 +193,89 @@ describe('turn-based server: Group', () => {
     expect((await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'A' })).ok).toBe(false);
   });
 });
+
+describe('turn-based server: a song that will not play, and giving up', () => {
+  it('swaps a dead song for a spare while nobody has played it, else counts it as a miss', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
+    const before = f.peek(c.code)!.songs.map((s) => s.id);
+    const first = ok(await f.api.start(c.code, c.token));
+    f.advance(5000);
+    const sk = ok(await f.api.skip(c.code, c.token, first.song.index));
+    if (sk.kind !== 'swapped') throw new Error('expected a swap');
+    expect(sk.song.index).toBe(0);
+    expect(sk.song.elapsedMs).toBe(0); // a fresh clock
+    expect(sk.song.clipUrl).not.toBe(first.song.clipUrl);
+    const after = f.peek(c.code)!;
+    expect(after.songs[0].id).not.toBe(before[0]);
+    expect(before).not.toContain(after.songs[0].id); // never a song already in the match
+    expect(after.songs.slice(1).map((s) => s.id)).toEqual(before.slice(1));
+    expect(after.swaps).toBe(1);
+    // Skipping a song not started, or a later one, is refused.
+    expect((await f.api.skip(c.code, c.token, 3)).ok).toBe(false);
+    await playSet(f.api, c.code, c.token, 5);
+
+    // Sam joins; song 1 played fine for Nathan, so Sam's skip counts as a miss (0 points) and he moves on.
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    ok(await f.api.start(c.code, s.token));
+    const miss = ok(await f.api.skip(c.code, s.token, 0));
+    if (miss.kind !== 'missed') throw new Error('expected a miss');
+    expect(miss.points).toBe(0);
+    expect(miss.view.me?.next).toBe(1);
+    expect(miss.played?.index).toBe(0);
+    expect(f.peek(c.code)!.swaps).toBe(1);
+  });
+
+  it('stops swapping after the cap', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
+    let kinds: string[] = [];
+    for (let i = 0; i < CONFIG.turns.maxSwaps + 1; i++) {
+      ok(await f.api.start(c.code, c.token));
+      const r = ok(await f.api.skip(c.code, c.token, f.peek(c.code)!.players[0].next));
+      kinds = [...kinds, r.kind];
+    }
+    expect(kinds).toEqual([...Array(CONFIG.turns.maxSwaps).fill('swapped'), 'missed']);
+  });
+
+  it('Duel: giving up hands the other player the win; alone, nobody wins', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'blitz', kind: 'duel', settings: {}, name: 'Nathan' }));
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    const g = ok(await f.api.giveUp(c.code, s.token));
+    expect(g.view.status).toBe('over');
+    expect(g.view.end).toBe('gave-up');
+    expect(g.view.winners).toEqual([c.view.me!.id]);
+    expect(g.view.players.find((p) => p.name === 'Sam')?.gaveUp).toBe(true);
+    expect((await f.api.giveUp(c.code, c.token)).ok).toBe(false); // already over
+    // The series counts it.
+    const re = ok(await f.api.rematch(c.code, c.token));
+    expect(ok(await f.api.view(re.code, c.token)).view.series?.rows.find((r) => r.name === 'Nathan')?.wins).toBe(1);
+
+    const solo = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Leo' }));
+    const sg = ok(await f.api.giveUp(solo.code, solo.token));
+    expect(sg.view.status).toBe('over');
+    expect(sg.view.winners).toEqual([]);
+    expect(sg.view.canJoin).toBe(false);
+  });
+
+  it('Group: a player who gives up is out and the rest play on; the last one left wins', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { sets: 2, perSet: 3 }, name: 'Ana' }));
+    const b = ok(await f.api.join({ code: c.code, name: 'Ben', tokens: [] }));
+    const d = ok(await f.api.join({ code: c.code, name: 'Cy', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3);
+    await playSet(f.api, c.code, b.token, 3);
+    // Cy gives up mid set 1: Ana and Ben were done with it, so set 2 opens at once.
+    const g = ok(await f.api.giveUp(c.code, d.token));
+    expect(g.view.status).toBe('open');
+    expect(g.view.me?.outAt).toBe(1);
+    expect(g.view.openSet).toBe(2);
+    expect((await f.api.start(c.code, d.token)).ok).toBe(false);
+    // Ben gives up too: Ana is the only one left and wins.
+    const g2 = ok(await f.api.giveUp(c.code, b.token));
+    expect(g2.view.status).toBe('over');
+    expect(g2.view.end).toBe('gave-up');
+    expect(g2.view.winners).toEqual([c.view.me!.id]);
+  });
+});

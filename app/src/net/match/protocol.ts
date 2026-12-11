@@ -9,6 +9,8 @@ export type MatchRequest =
   | { action: 'view'; code: string; token?: string | null }
   | { action: 'start'; code: string; token: string }
   | { action: 'answer'; code: string; token: string; index: number; input: unknown; elapsedMs: number | null }
+  | { action: 'skip'; code: string; token: string; index: number }
+  | { action: 'give-up'; code: string; token: string }
   | { action: 'rematch'; code: string; token: string }
   | { action: 'list'; items: Array<{ code: string; token: string }> };
 
@@ -21,6 +23,8 @@ export type MatchResponse =
   | { ok: true; token: string; kind: 'new' | 'resumed'; view: MatchView }
   | { ok: true; view: MatchView }
   | { ok: true; song: StartedSong }
+  | { ok: true; kind: 'swapped'; song: StartedSong }
+  | { ok: true; kind: 'missed'; final: boolean; points: number; r: unknown; played: PlayedSong | null; view: MatchView }
   | { ok: true; final: boolean; points: number; r: unknown; played: PlayedSong | null; view: MatchView }
   | { ok: true; code: string }
   | { ok: true; views: MatchView[]; gone: string[] };

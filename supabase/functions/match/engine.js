@@ -134,7 +134,13 @@ var CONFIG = {
     /** Closest Year tie-break (fewer total years off): a song with no usable year counts as this far off. */
     noAnswerYearsOff: 50,
     /** A phone keeps at most this many matches in Your games (oldest dropped). */
-    maxRemembered: 30
+    maxRemembered: 30,
+    /**
+     * A song whose clip will not play can be skipped: if nobody has finished it yet it is swapped for a spare song (at
+     * most this many per match); otherwise (it played for someone, so it is likely the phone's connection) it counts as
+     * a miss for the player who skipped.
+     */
+    maxSwaps: 5
   },
   /** Year picker on the phone (Closest Year). */
   yearPicker: {
@@ -1166,6 +1172,48 @@ function answerSong(m, p, index, input, reportedMs, now) {
   }
   return { ok: true, outcome: { final: out.final, points: out.points, r: out.r, played: out.final ? playedSong(m, index) : null } };
 }
+function canSwap(m, index) {
+  return (m.swaps ?? 0) < T.maxSwaps && !m.players.some((q) => q.results[index]?.final);
+}
+function skipSong(m, p, index, spare, now) {
+  if (m.status !== "open") return { ok: false, reason: "over" };
+  if (p.outAt !== null) return { ok: false, reason: "out" };
+  if (index !== p.next) return { ok: false, reason: "wrong-song" };
+  const res = p.results[index];
+  if (!res || res.final) return { ok: false, reason: "not-started" };
+  if (spare && canSwap(m, index) && !m.songs.some((s) => s.id === spare.id)) {
+    m.songs[index] = spare;
+    m.swaps = (m.swaps ?? 0) + 1;
+    for (const q of m.players) if (q.results[index] && !q.results[index].final) q.results.length = Math.min(q.results.length, index);
+    m.updatedAt = now;
+    const started = startSong(m, p, now);
+    if (started.ok) return { ok: true, kind: "swapped", song: started.song };
+    return { ok: false, reason: started.reason === "out" ? "out" : "over" };
+  }
+  const out = turnRules(m.game).timeout({ prev: res.r, song: m.songs[index], settings: m.settings, data: p.data });
+  res.r = out.r;
+  res.points = out.points;
+  if (out.data !== void 0) p.data = out.data;
+  res.final = true;
+  res.answeredAt = now;
+  p.score += out.points;
+  p.next = index + 1;
+  p.lastPlayedAt = now;
+  m.updatedAt = now;
+  tick(m, now);
+  return { ok: true, kind: "missed", outcome: { final: true, points: out.points, r: out.r, played: playedSong(m, index) } };
+}
+function giveUp(m, p, now) {
+  if (m.status !== "open") return { ok: false, reason: "over" };
+  if (p.outAt !== null) return { ok: false, reason: "out" };
+  p.outAt = Math.max(1, m.openedAt.length);
+  p.gaveUp = true;
+  m.updatedAt = now;
+  const left = active(m);
+  if (m.kind === "duel" || left.length < 2) finish(m, "gave-up", now, left.map((q) => q.id));
+  else tick(m, now);
+  return { ok: true };
+}
 function playedSong(m, index) {
   const s = m.songs[index];
   const results = {};
@@ -1190,6 +1238,7 @@ function viewOf(m, token, now, brief = false) {
     score: p.score,
     done: p.next,
     outAt: p.outAt,
+    ...p.gaveUp ? { gaveUp: true } : {},
     info: rules.publicInfo(p.data),
     lastPlayedAt: p.lastPlayedAt,
     me: p === me,
@@ -1383,6 +1432,29 @@ async function handleMatch(d, req) {
         if (!p) return fail("no-seat");
         const r = answerSong(m, p, typeof req.index === "number" ? req.index : -1, req.input, req.elapsedMs, now);
         return r.ok ? { ok: true, ...r.outcome, view: viewOf(m, p.token, now) } : fail(r.reason);
+      });
+    case "skip": {
+      let spare;
+      return withMatch(d, req.code, async (m, now) => {
+        const p = seatOf(m, tokenOf(req.token));
+        if (!p) return fail("no-seat");
+        const index = typeof req.index === "number" ? req.index : -1;
+        if (spare === void 0 && index === p.next && canSwap(m, index)) {
+          const inMatch = new Set(m.songs.map((s) => s.id));
+          const pool = (await d.store.songs(m.settings.decades)).filter((s) => !inMatch.has(s.id));
+          spare = pickMatchSongs(pool, m.settings, 1, m.series.usedSongs, d.rng)?.[0] ?? null;
+        }
+        const r = skipSong(m, p, index, spare ?? null, now);
+        if (!r.ok) return fail(r.reason);
+        return r.kind === "swapped" ? { ok: true, kind: "swapped", song: r.song } : { ok: true, kind: "missed", ...r.outcome, view: viewOf(m, p.token, now) };
+      });
+    }
+    case "give-up":
+      return withMatch(d, req.code, (m, now) => {
+        const p = seatOf(m, tokenOf(req.token));
+        if (!p) return fail("no-seat");
+        const r = giveUp(m, p, now);
+        return r.ok ? { ok: true, view: viewOf(m, p.token, now) } : fail(r.reason);
       });
     case "rematch": {
       const token = tokenOf(req.token);

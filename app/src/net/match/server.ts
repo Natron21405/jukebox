@@ -3,9 +3,9 @@ import type { GameMode } from '../../logic/lobby';
 import type { Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import {
-  answerSong, cleanMatchCode, createMatch, hasTurnRules, joinMatch, keepMs, newMatchCode, normalizeMatchSettings, pickMatchSongs,
+  answerSong, canSwap, cleanMatchCode, giveUp, skipSong, createMatch, hasTurnRules, joinMatch, keepMs, newMatchCode, normalizeMatchSettings, pickMatchSongs,
   rematchArgs, seatOf, startSong, tick, viewOf,
-  type MatchKind, type MatchState,
+  type MatchKind, type MatchSong, type MatchState,
 } from '../../logic/match';
 import type { MatchRequest, MatchResponse } from './protocol';
 
@@ -125,6 +125,32 @@ export async function handleMatch(d: ServerDeps, req: MatchRequest): Promise<Mat
         if (!p) return fail('no-seat');
         const r = answerSong(m, p, typeof req.index === 'number' ? req.index : -1, req.input, req.elapsedMs, now);
         return r.ok ? { ok: true, ...r.outcome, view: viewOf(m, p.token, now) } : fail(r.reason);
+      });
+
+    case 'skip': {
+      // A spare is only looked up when the song can still be swapped (nobody has finished it).
+      let spare: MatchSong | null | undefined;
+      return withMatch(d, req.code, async (m, now) => {
+        const p = seatOf(m, tokenOf(req.token));
+        if (!p) return fail('no-seat');
+        const index = typeof req.index === 'number' ? req.index : -1;
+        if (spare === undefined && index === p.next && canSwap(m, index)) {
+          const inMatch = new Set(m.songs.map((s) => s.id));
+          const pool = (await d.store.songs(m.settings.decades)).filter((s) => !inMatch.has(s.id));
+          spare = pickMatchSongs(pool, m.settings, 1, m.series.usedSongs, d.rng)?.[0] ?? null;
+        }
+        const r = skipSong(m, p, index, spare ?? null, now);
+        if (!r.ok) return fail(r.reason);
+        return r.kind === 'swapped' ? { ok: true, kind: 'swapped', song: r.song } : { ok: true, kind: 'missed', ...r.outcome, view: viewOf(m, p.token, now) };
+      });
+    }
+
+    case 'give-up':
+      return withMatch(d, req.code, (m, now) => {
+        const p = seatOf(m, tokenOf(req.token));
+        if (!p) return fail('no-seat');
+        const r = giveUp(m, p, now);
+        return r.ok ? { ok: true, view: viewOf(m, p.token, now) } : fail(r.reason);
       });
 
     case 'rematch': {

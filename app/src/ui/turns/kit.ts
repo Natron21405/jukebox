@@ -45,13 +45,21 @@ export function silentTurnSound(now: () => number = Date.now, log: string[] = []
 
 /**
  * Start a clip; if the phone blocks sound, show a big "Tap to hear the song" button in `slot` and start it from that
- * tap. Resolves with the local time the sound started.
+ * tap. Resolves with the local time the sound started. If the clip still will not play from a tap (it is gone, or the
+ * connection is), "Skip this song" appears under the retry button when `skip` is given.
  */
-export function startOrTap(slot: HTMLElement, start: () => Promise<number>): Promise<number> {
+export function startOrTap(slot: HTMLElement, start: () => Promise<number>, skip?: () => void): Promise<number> {
   return start().catch(() => new Promise<number>((resolve) => {
     const btn = bigButton('Tap to hear the song', { 'data-action': 'tap-to-hear' }, 'primary', () => {
       btn.disabled = true;
-      start().then((t) => { btn.remove(); resolve(t); }, () => { btn.disabled = false; btn.textContent = 'Song won’t play · tap to retry'; });
+      start().then((t) => { slot.replaceChildren(); resolve(t); }, () => {
+        btn.disabled = false;
+        btn.textContent = 'Song won’t play · tap to retry';
+        if (skip && !slot.querySelector('[data-action=skip-song]')) {
+          const sk = bigButton('Skip this song', { 'data-action': 'skip-song' }, 'secondary', () => { sk.disabled = true; skip(); });
+          slot.append(h('p', { class: 'tb-skip-note', 'data-skip-note': '' }, 'If it played for nobody yet, you get a new song instead. If someone else has played it, it counts as a miss.'), sk);
+        }
+      });
     });
     btn.prepend(icon('speaker', 22));
     slot.replaceChildren(btn);
@@ -74,6 +82,8 @@ export interface TurnSongDeps {
   next(view: MatchView): void;
   /** The result screen's button: "Next song" or "See set results". */
   nextLabel: string;
+  /** The clip will not play: swap it for a spare or close it as a miss (the match page takes over). */
+  skip?: () => void;
 }
 
 export interface TurnSongScreen { stop(): void }

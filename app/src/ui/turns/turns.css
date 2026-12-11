@@ -91,3 +91,13 @@
 /* On the wide stage each game is one line ("Closest Year vs Sam · Your turn · 24 h left"). */
 .home-turns .yg-line { display: inline; margin-left: 8px; }
 @media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) { .home-wrap .home-turns .yg-line { display: block; margin-left: 0; } }
+
+/* Skip a song whose clip will not play; Give up; Hide in Your games */
+.tb-skip-note { margin: 4px 0 0; font-size: 15px; line-height: 1.35; color: var(--muted); text-align: center; }
+.tb-giveup { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.tb-giveup p { margin: 0; font-size: 17px; line-height: 1.35; text-align: center; }
+.yg-item { display: flex; align-items: stretch; gap: 6px; }
+.yg-item > .yg-row { flex: 1; min-width: 0; }
+.yg-hide { flex: none; width: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.yg-hide:hover, .yg-hide:focus-visible { color: var(--text); background: var(--surface-2, rgba(255,255,255,.06)); }
+.tb-tap { display: flex; flex-direction: column; gap: 8px; }

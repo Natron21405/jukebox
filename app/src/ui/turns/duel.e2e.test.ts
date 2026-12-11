@@ -17,6 +17,7 @@ async function until<T>(f: () => T | null | undefined | false, what: string, tri
   for (let i = 0; i < tries; i++) { const v = f(); if (v) return v; await tick(); }
   throw new Error(`timed out waiting for ${what}`);
 }
+const ok = <T extends { ok: boolean }>(r: T) => { if (!r.ok) throw new Error('failed'); return r as Extract<T, { ok: true }>; };
 const q = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => root.querySelector<T>(sel);
 
 interface Phone { root: HTMLElement; kv: KV; hash: string; shared: string[]; stop?: () => Promise<void> }
@@ -169,5 +170,64 @@ describe('Duel through the phone screens', () => {
     expect(matchStore(other.kv).get(code)?.name).toBe('Nathan');
     expect(replaced).toEqual([`https://example.invalid/jukebox/#/m/${code}`]);
     await page.stop();
+  });
+  it('a song that will not play can be skipped; Give up asks first; a finished game can be hidden', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const nathan = phone();
+    mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
+    name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
+    q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();
+    await until(() => nathan.hash.startsWith('#/m/'), 'the match link');
+    const code = nathan.hash.slice(4);
+    const dead = f.peek(code)!.songs[0].previewUrl;
+    const played: string[] = [];
+    const sound = { ...silentTurnSound(), async play(url: string) { if (url === dead) throw new Error('gone'); played.push(url); return Date.now(); } };
+    const page = await mountMatch(nathan.root, {
+      api: f.api, kv: nathan.kv, code, pageUrl: () => 'https://example.invalid/jukebox/', go: (h) => { nathan.hash = h; },
+      sound, share: async () => 'shared',
+    });
+    (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=play-set]'), 'Play')).click();
+    (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=tap-to-hear]'), 'Tap to hear')).click();
+    const skip = await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=skip-song]'), 'Skip this song');
+    expect(q(nathan.root, '[data-skip-note]')!.textContent).toContain('new song');
+    skip.click();
+    await until(() => played.length === 1, 'the new song’s clip');
+    expect(played[0]).not.toBe(dead);
+    expect(q(nathan.root, '[data-action=skip-song]')).toBeNull();
+    expect(q(nathan.root, '[data-stage=answer]')).not.toBeNull();
+    expect(f.peek(code)!.songs[0].previewUrl).toBe(played[0]);
+    await page.stop();
+
+    // Back on the turn screen: Give up asks first, Keep playing puts the button back.
+    await open(nathan, f, code);
+    (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=give-up]'), 'Give up')).click();
+    expect(q(nathan.root, '[data-give-up]')!.textContent).toContain('The duel ends here.');
+    q<HTMLButtonElement>(nathan.root, '[data-action=cancel-give-up]')!.click();
+    expect(q(nathan.root, '[data-give-up]')).toBeNull();
+    // A friend joins; then Nathan gives up for real and Sam wins.
+    const sam = ok(await f.api.join({ code, name: 'Sam', tokens: [] }));
+    await open(nathan, f, code);
+    (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=give-up]'), 'Give up')).click();
+    expect(q(nathan.root, '[data-give-up]')!.textContent).toContain('Sam wins the duel.');
+    q<HTMLButtonElement>(nathan.root, '[data-action=confirm-give-up]')!.click();
+    const fin = await until(() => q(nathan.root, '[data-turns=final]'), 'the final');
+    expect(fin.getAttribute('data-end')).toBe('gave-up');
+    expect(fin.textContent).toContain('You gave up');
+    expect(q(nathan.root, '[data-player=Nathan]')!.textContent).toContain('Gave up');
+    const sv = ok(await f.api.view(code, sam.token)).view;
+    expect(sv.winners).toEqual([sv.me!.id]);
+    await nathan.stop?.();
+
+    // Your games: the finished game has Hide; hiding takes it off the list but keeps the seat.
+    const home = document.createElement('div');
+    document.body.append(home);
+    mountHome(home, nathan.kv, f.api);
+    const hide = await until(() => home.querySelector<HTMLButtonElement>(`[data-match-item="${code}"] [data-action=hide-game]`), 'Hide');
+    expect(home.querySelector(`[data-match="${code}"]`)!.textContent).toContain('You gave up');
+    hide.click();
+    expect(home.querySelector(`[data-match="${code}"]`)).toBeNull();
+    expect(matchStore(nathan.kv).get(code)?.hidden).toBe(true);
+    expect(matchStore(nathan.kv).tokens()).toHaveLength(1);
   });
 });

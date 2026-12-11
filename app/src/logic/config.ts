@@ -146,6 +146,12 @@ export const CONFIG = {
     noAnswerYearsOff: 50,
     /** A phone keeps at most this many matches in Your games (oldest dropped). */
     maxRemembered: 30,
+    /**
+     * A song whose clip will not play can be skipped: if nobody has finished it yet it is swapped for a spare song (at
+     * most this many per match); otherwise (it played for someone, so it is likely the phone's connection) it counts as
+     * a miss for the player who skipped.
+     */
+    maxSwaps: 5,
   },
 
   /** Year picker on the phone (Closest Year). */

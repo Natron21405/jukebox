@@ -12,7 +12,8 @@ import './turns.css';
  */
 export function yourGames(kv: KV, api: MatchApi | undefined, max = 4): HTMLElement | null {
   const store = matchStore(kv);
-  const stored = store.all();
+  const shown = () => store.all().filter((m) => !m.hidden);
+  const stored = shown();
   if (stored.length === 0) return null;
   const list = h('div', { class: 'yg', 'data-your-games': '' });
   const rowFor = (m: StoredMatch, v: MatchView | null) => {
@@ -21,13 +22,24 @@ export function yourGames(kv: KV, api: MatchApi | undefined, max = 4): HTMLEleme
       ? (others.length ? `${MODE_LABELS[m.game]} vs ${others[0]}` : `${MODE_LABELS[m.game]} duel`)
       : `${MODE_LABELS[m.game]} · ${others.length ? nameList([m.name, ...others].slice(0, 3)) + (others.length > 2 ? ' …' : '') : 'group'}`;
     const line = v ? listLine(v) : { text: `Game ${formatMatchCode(m.code)}`, tone: 'wait' as const };
-    return h('a', { class: `yg-row ${line.tone}`, href: `#/m/${m.code}`, 'data-match': m.code, 'data-tone': line.tone },
+    const row = h('a', { class: `yg-row ${line.tone}`, href: `#/m/${m.code}`, 'data-match': m.code, 'data-tone': line.tone },
       icon(modeInfo(m.game).icon, 28),
       h('span', {}, h('span', { class: 'yg-title' }, title), h('span', { class: 'yg-line' }, line.text)),
       icon('chevronRight', 22, 'chev'));
+    // Hide: only once the game is over for this seat (a game still going is left with Give up, inside it).
+    if (!v || line.tone !== 'done') return row;
+    const hide = h('button', { class: 'yg-hide', type: 'button', 'data-action': 'hide-game', 'aria-label': `Hide ${title} from Your games`, title: 'Hide' }, icon('x', 20));
+    hide.addEventListener('click', () => {
+      store.hide(m.code);
+      if (shown().length === 0) { list.remove(); return; }
+      paint(last);
+    });
+    return h('div', { class: 'yg-item', 'data-match-item': m.code }, row, hide);
   };
+  let last = new Map<string, MatchView>();
   const paint = (views: Map<string, MatchView>) => {
-    const rows = store.all()
+    last = views;
+    const rows = shown()
       .map((m) => ({ m, v: views.get(m.code) ?? null }))
       // Your turn first, then waiting, then finished; newest first within each.
       .sort((a, b) => rank(a.v) - rank(b.v) || b.m.savedAt - a.m.savedAt)

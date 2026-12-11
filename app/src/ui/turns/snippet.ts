@@ -132,7 +132,7 @@ export function snippetSong(d: TurnSongDeps) {
     phase = { kind: 'ready', until };
     paint();
     const len = clipMs(stage);
-    void startOrTap(tapSlot, () => d.sound.segment({ url: song.clipUrl, offsetSeconds: C.clipStartSeconds, startAt: until, lengthMs: len })).then((zero) => {
+    void startOrTap(tapSlot, () => d.sound.segment({ url: song.clipUrl, offsetSeconds: C.clipStartSeconds, startAt: until, lengthMs: len }), d.skip).then((zero) => {
       const startAt = Math.max(zero, until);
       const go = () => {
         if (stopped || my !== gen || phase.kind !== 'ready') return;

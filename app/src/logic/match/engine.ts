@@ -331,6 +331,68 @@ export function answerSong(m: MatchState, p: MatchPlayer, index: number, input: 
   return { ok: true, outcome: { final: out.final, points: out.points, r: out.r, played: out.final ? playedSong(m, index) : null } };
 }
 
+export type SkipFail = 'over' | 'out' | 'not-started' | 'wrong-song';
+export type SkipResult =
+  | { ok: true; kind: 'swapped'; song: StartedSong }
+  | { ok: true; kind: 'missed'; outcome: Omit<AnswerOutcome, 'view'> }
+  | { ok: false; reason: SkipFail };
+
+/** Can the song at `index` still be swapped for a spare (nobody has finished it, and swaps are left)? */
+export function canSwap(m: MatchState, index: number): boolean {
+  return (m.swaps ?? 0) < T.maxSwaps && !m.players.some((q) => q.results[index]?.final);
+}
+
+/**
+ * The player's clip will not play. If nobody has finished the song yet, it is swapped for `spare` for everyone (the
+ * clip is most likely gone for good) and the player starts the new song with a fresh clock. If someone has already
+ * played it (it worked for them) or there is no spare, it closes as no answer for this player.
+ */
+export function skipSong(m: MatchState, p: MatchPlayer, index: number, spare: MatchSong | null, now: number): SkipResult {
+  if (m.status !== 'open') return { ok: false, reason: 'over' };
+  if (p.outAt !== null) return { ok: false, reason: 'out' };
+  if (index !== p.next) return { ok: false, reason: 'wrong-song' };
+  const res = p.results[index];
+  if (!res || res.final) return { ok: false, reason: 'not-started' };
+  if (spare && canSwap(m, index) && !m.songs.some((s) => s.id === spare.id)) {
+    m.songs[index] = spare;
+    m.swaps = (m.swaps ?? 0) + 1;
+    // Anyone part-way through the old song starts the new one afresh.
+    for (const q of m.players) if (q.results[index] && !q.results[index].final) q.results.length = Math.min(q.results.length, index);
+    m.updatedAt = now;
+    const started = startSong(m, p, now);
+    if (started.ok) return { ok: true, kind: 'swapped', song: started.song };
+    return { ok: false, reason: started.reason === 'out' ? 'out' : 'over' };
+  }
+  const out = turnRules(m.game).timeout({ prev: res.r, song: m.songs[index], settings: m.settings, data: p.data });
+  res.r = out.r;
+  res.points = out.points;
+  if (out.data !== undefined) p.data = out.data;
+  res.final = true;
+  res.answeredAt = now;
+  p.score += out.points;
+  p.next = index + 1;
+  p.lastPlayedAt = now;
+  m.updatedAt = now;
+  tick(m, now);
+  return { ok: true, kind: 'missed', outcome: { final: true, points: out.points, r: out.r, played: playedSong(m, index) } };
+}
+
+/**
+ * Give up. Duel: the other player wins (no winner if nobody had joined). Group: the player is out from this set on;
+ * if fewer than 2 are left playing, the game ends with whoever is left as the winner.
+ */
+export function giveUp(m: MatchState, p: MatchPlayer, now: number): { ok: true } | { ok: false; reason: 'over' | 'out' } {
+  if (m.status !== 'open') return { ok: false, reason: 'over' };
+  if (p.outAt !== null) return { ok: false, reason: 'out' };
+  p.outAt = Math.max(1, m.openedAt.length);
+  p.gaveUp = true;
+  m.updatedAt = now;
+  const left = active(m);
+  if (m.kind === 'duel' || left.length < 2) finish(m, 'gave-up', now, left.map((q) => q.id));
+  else tick(m, now);
+  return { ok: true };
+}
+
 // ------------------------------------------------------------------ what a seat sees
 
 function playedSong(m: MatchState, index: number): PlayedSong {
@@ -356,7 +418,7 @@ export function viewOf(m: MatchState, token: string | null, now: number, brief =
   const me = seatOf(m, token);
   const over = m.status === 'over';
   const players: PlayerView[] = m.players.map((p) => ({
-    id: p.id, name: p.name, score: p.score, done: p.next, outAt: p.outAt, info: rules.publicInfo(p.data),
+    id: p.id, name: p.name, score: p.score, done: p.next, outAt: p.outAt, ...(p.gaveUp ? { gaveUp: true } : {}), info: rules.publicInfo(p.data),
     lastPlayedAt: p.lastPlayedAt, me: p === me, ...(over ? { data: p.data } : {}),
   }));
   const cur = me ? me.results[me.next] : undefined;

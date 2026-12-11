@@ -21,6 +21,9 @@ export interface MatchApi {
   view(code: string, token: string | null): Promise<Res<{ view: MatchView }>>;
   start(code: string, token: string): Promise<Res<{ song: StartedSong }>>;
   answer(code: string, token: string, index: number, input: unknown, elapsedMs: number | null): Promise<Res<{ final: boolean; points: number; r: unknown; played: PlayedSong | null; view: MatchView }>>;
+  /** The clip will not play: a spare song in its place (`swapped`), or the song closes as a miss (`missed`). */
+  skip(code: string, token: string, index: number): Promise<Res<{ kind: 'swapped'; song: StartedSong } | { kind: 'missed'; final: boolean; points: number; r: unknown; played: PlayedSong | null; view: MatchView }>>;
+  giveUp(code: string, token: string): Promise<Res<{ view: MatchView }>>;
   rematch(code: string, token: string): Promise<Res<{ code: string }>>;
   list(items: Array<{ code: string; token: string }>): Promise<Res<{ views: MatchView[]; gone: string[] }>>;
 }
@@ -35,6 +38,8 @@ export function matchApi(send: Transport): MatchApi {
     view: (code, token) => call({ action: 'view', code, token }),
     start: (code, token) => call({ action: 'start', code, token }),
     answer: (code, token, index, input, elapsedMs) => call({ action: 'answer', code, token, index, input, elapsedMs }),
+    skip: (code, token, index) => call({ action: 'skip', code, token, index }),
+    giveUp: (code, token) => call({ action: 'give-up', code, token }),
     rematch: (code, token) => call({ action: 'rematch', code, token }),
     list: (items) => call({ action: 'list', items }),
   };
@@ -98,7 +103,11 @@ export function fakeMatchServer(o: { songs: Song[]; now?: number; rng?: Rng } = 
 // ------------------------------------------------------------------ the phone's own list of matches
 
 /** A match this phone has a seat in (Your games). The token is the seat's secret. */
-export interface StoredMatch { code: string; token: string; name: string; game: GameMode; kind: MatchKind; savedAt: number }
+export interface StoredMatch {
+  code: string; token: string; name: string; game: GameMode; kind: MatchKind; savedAt: number;
+  /** Hidden from Your games. The seat token stays, so the link (or a rematch) still finds the seat; opening it un-hides it. */
+  hidden?: boolean;
+}
 
 export const MATCHES_KEY = 'jukebox.matches';
 
@@ -116,6 +125,8 @@ export const matchStore = (kv: KV) => {
     /** Remember a seat (newest first). */
     put(m: StoredMatch) { save([m, ...load().filter((x) => x.code !== m.code)]); },
     remove(code: string) { save(load().filter((x) => x.code !== code)); },
+    /** Take a match off Your games but keep its seat (see StoredMatch.hidden). */
+    hide(code: string) { save(load().map((x) => (x.code === code ? { ...x, hidden: true } : x))); },
     /** Every seat token this phone holds (sent on join, so a rematch or a second visit finds its seat). */
     tokens: () => [...new Set(load().map((m) => m.token))],
   };

@@ -97,7 +97,7 @@ export function timelineSong(d: TurnSongDeps) {
   }));
   paint();
 
-  void startOrTap(tapSlot, () => d.sound.play(song.clipUrl, song.elapsedMs / 1000)).then((startedAt) => {
+  void startOrTap(tapSlot, () => d.sound.play(song.clipUrl, song.elapsedMs / 1000), d.skip).then((startedAt) => {
     if (stopped || sent) return;
     endAt = startedAt + Math.max(0, limit - song.elapsedMs);
     cutoff = setTimeout(() => void send(picker.value(), 'Time is up'), Math.max(0, endAt - now()));

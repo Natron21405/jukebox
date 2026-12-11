@@ -1,7 +1,7 @@
 import { CONFIG, MODE_LABELS, suggestName } from '../../logic';
 import {
   formatMatchCode, matchFacts, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
-  type MatchView, type PlayedSong,
+  type MatchView, type PlayedSong, type StartedSong,
 } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
 import type { KV } from '../../net';
@@ -240,7 +240,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         lastSet >= 1 ? setTable(v, lastSet) : scoreCard(v, 'Players'),
         footNote('Turn your sound up or put in headphones.'),
       ],
-      foot: [btn, rejoinButton()],
+      foot: [btn, rejoinButton(), giveUpButton(v)],
       attrs: { 'data-turns': 'turn', 'data-set': String(set) },
     });
   }
@@ -263,17 +263,19 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         last >= 1 ? setTable(v, last) : scoreCard(v, 'Players'),
         codeLine(),
       ],
-      foot: [sendButton(v, 'primary'), homeButton(), rejoinButton()],
+      foot: [sendButton(v, 'primary'), homeButton(), rejoinButton(), giveUpButton(v)],
       attrs: { 'data-turns': 'wait' },
     });
   }
 
   function outScreen(v: MatchView) {
     const out = v.me!.outAt!;
+    const gaveUp = meOf(v).gaveUp === true;
     return phoneScreen('out', {
       head: [topRow(chip(v), 'OUT')],
       body: [
-        heroMessage(icon('clock', 48, 'ic-muted'), 'You’re out of this one', `Set ${out} ran out of time before you finished it, so the game went on without you.`),
+        heroMessage(icon(gaveUp ? 'ended' : 'clock', 48, 'ic-muted'), gaveUp ? 'You gave up' : 'You’re out of this one',
+          gaveUp ? 'The others play on without you. This page keeps the scores.' : `Set ${out} ran out of time before you finished it, so the game went on without you.`),
         scoreCard(v, 'Scores'),
       ],
       foot: [startOwn(), homeButton()],
@@ -285,10 +287,16 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const me = meOf(v);
     const won = v.winners.includes(me.id);
     const top = v.players.filter((p) => v.winners.includes(p.id));
+    const quitters = v.players.filter((p) => p.gaveUp);
+    const alone = v.players.length < 2;
     const title = v.end === 'nobody' ? 'Nobody joined in time'
+      : v.end === 'gave-up' && (me.gaveUp || alone) ? 'You gave up'
       : won ? (v.winners.length > 1 ? 'You tied for first' : 'You win!')
       : top.length > 1 ? `${nameList(top.map((p) => p.name))} tie` : top.length ? `${top[0].name} wins` : 'Game over';
     const why = v.end === 'nobody' ? `Nobody else joined within ${CONFIG.turns.turnHours} hours.`
+      : v.end === 'gave-up' ? (alone ? 'Nobody else had joined, so the game ended there.'
+        : me.gaveUp ? (top.length ? `${nameList(top.map((p) => p.name))} ${top.length > 1 ? 'share' : 'gets'} the win.` : 'The game ended there.')
+        : `${nameList(quitters.map((p) => p.name))} gave up, so the ${v.kind === 'duel' ? 'duel' : 'game'} ended there${won ? ' and you win it' : ''}.`)
       : v.end === 'expired' ? (v.kind === 'duel'
         ? `A set ran out of time, so the duel ended there${won ? ' and you win it' : ''}.`
         : 'Not enough players finished the last set in time, so the game ended there.')
@@ -304,7 +312,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         extra,
         songsList(v),
       ],
-      foot: v.end === 'nobody' ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary')],
+      foot: v.end === 'nobody' || alone ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary')],
       attrs: { 'data-turns': 'final', 'data-end': v.end ?? '' },
     });
   }
@@ -327,23 +335,40 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const r = await api.start(code, token);
     if (stopped) return;
     if (!r.ok) { playing = false; await load(); return; }
+    mountSong(r.song);
+  }
+
+  function mountSong(s: StartedSong) {
+    if (!token || !view || stopped) return;
     const screens = TURN_SCREENS[view.game];
     if (!screens) { playing = false; failed(); return; }
-    const s = r.song;
     const per = view.settings.perSet;
     const endsSet = (s.index + 1) % per === 0 || s.index + 1 >= view.total;
     songScreen?.stop();
     const before = view;
+    const next = (after: MatchView) => {
+      songScreen?.stop(); songScreen = null;
+      view = after;
+      if (endsSet) setDone(after, setNoOf(after, s.index));
+      else if (after.me?.canPlay) void playNext();
+      else hub();
+    };
+    let skipping = false;
     songScreen = screens.song({
       root, view: before, song: s, sound, now,
       answer: (input, elapsedMs) => api.answer(code, token!, s.index, input, elapsedMs),
       nextLabel: endsSet ? 'See set results' : 'Next song',
-      next: (after) => {
-        songScreen?.stop(); songScreen = null;
-        view = after;
-        if (endsSet) setDone(after, setNoOf(after, s.index));
-        else if (after.me?.canPlay) void playNext();
-        else hub();
+      next,
+      // The clip will not play: a spare song in its place, or (it played for someone else) a miss, and on.
+      skip: async () => {
+        if (skipping) return;
+        skipping = true;
+        const r = await api.skip(code, token!, s.index);
+        if (stopped) return;
+        skipping = false;
+        if (!r.ok) { songScreen?.stop(); songScreen = null; playing = false; await load(); return; }
+        if (r.kind === 'swapped') { sound.stop(); mountSong(r.song); return; }
+        next(r.view);
       },
     });
   }
@@ -403,6 +428,37 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     return b;
   }
 
+  /**
+   * "Give up": a quiet button that first asks (in the page, no pop-up) and says what happens: in a Duel the other
+   * player wins; in a Group the others play on.
+   */
+  function giveUpButton(v: MatchView) {
+    const b = h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'give-up' }, 'Give up this game');
+    b.addEventListener('click', () => {
+      const opp = v.players.find((p) => !p.me && p.outAt === null);
+      const others = v.players.filter((p) => !p.me && p.outAt === null).length;
+      const what = v.kind === 'duel'
+        ? (opp ? `${opp.name} wins the duel.` : 'The duel ends here.')
+        : others >= 2 ? 'You’re out, and the others play on.' : others === 1 ? `The game ends and ${v.players.find((p) => !p.me && p.outAt === null)!.name} wins.` : 'The game ends here.';
+      const msg = errorLine('', { 'data-message': 'give-up' });
+      const yes = bigButton('Yes, give up', { 'data-action': 'confirm-give-up' }, 'secondary', () => {
+        if (!token) return;
+        yes.disabled = true; no.disabled = true;
+        void api.giveUp(code, token).then((r) => {
+          if (stopped) return;
+          if (r.ok) { view = r.view; hub(); return; }
+          yes.disabled = false; no.disabled = false;
+          msg.querySelector('.ph-error-text')!.textContent = r.reason === 'network' ? 'That did not go through. Check your connection and try again.' : 'This game has already moved on.';
+          if (r.reason !== 'network') void load();
+        });
+      });
+      const no = bigButton('Keep playing', { 'data-action': 'cancel-give-up' }, 'primary', () => box.replaceWith(b));
+      const box = h('div', { class: 'tb-giveup', 'data-give-up': '' }, h('p', {}, `Give up? ${what}`), yes, no, msg);
+      b.replaceWith(box);
+    });
+    return b;
+  }
+
   function codeLine() {
     const input = h('input', { class: 'ph-input tb-link', readonly: true, value: link(), 'aria-label': 'Game link', onfocus: (e: Event) => (e.target as HTMLInputElement).select() });
     return h('div', { class: 'tb-code', 'data-code-line': '' }, h('span', {}, `Game ${formatMatchCode(code)}`), input);
@@ -412,7 +468,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   function scoreCard(v: MatchView, label: string) {
     const rows = standings(v).map((p) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
       h('span', { class: 'tb-name' }, p.name, v.winners.includes(p.id) ? h('span', { class: 'tb-crown' }, ' · winner') : null),
-      h('span', { class: 'tb-sub' }, p.outAt !== null ? `Left · missed set ${p.outAt}` : progress(v, p.done)),
+      h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? `Left · missed set ${p.outAt}` : progress(v, p.done)),
       h('span', { class: 'tb-pts' }, String(p.score))));
     return card(label, null, ...rows);
   }
@@ -428,7 +484,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       const pts = songs.reduce((a, s) => a + (s.results[p.id]?.points ?? 0), 0);
       return h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
         h('span', { class: 'tb-name' }, p.name),
-        h('span', { class: 'tb-sub' }, p.outAt !== null ? 'Left' : done ? `+${pts} this set` : 'not played it yet'),
+        h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? 'Left' : done ? `+${pts} this set` : 'not played it yet'),
         h('span', { class: 'tb-pts' }, String(p.score)));
     });
     return card(`Set ${set}`, 'total', ...rows);

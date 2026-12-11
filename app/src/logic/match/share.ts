@@ -90,10 +90,12 @@ export function listLine(v: MatchView): { text: string; tone: 'go' | 'wait' | 'd
     const meId = v.me?.id;
     const won = !!meId && v.winners.includes(meId);
     if (v.end === 'nobody') return { text: 'Nobody joined in time', tone: 'done' };
+    if (v.players.find((p) => p.me)?.gaveUp || (v.end === 'gave-up' && v.players.length < 2)) return { text: 'You gave up', tone: 'done' };
     if (won) return { text: v.winners.length > 1 ? 'Shared first place' : 'You won', tone: 'done' };
     const top = v.players.filter((p) => v.winners.includes(p.id)).map((p) => p.name);
     return { text: top.length ? `${nameList(top)} won` : 'Over', tone: 'done' };
   }
+  if (phase === 'out' && v.players.find((p) => p.me)?.gaveUp) return { text: 'You gave up', tone: 'done' };
   if (phase === 'out') return { text: `Out after set ${(v.me?.outAt ?? 1) - 1}`, tone: 'done' };
   const left = timeLeftText(v);
   if (phase === 'play') {

@@ -11,9 +11,10 @@ export type MatchKind = 'duel' | 'group';
 export type MatchStatus = 'open' | 'over';
 /**
  * How a match ended: `done` every set was played; `expired` a set's time ran out (a Duel, or a Group with fewer than 2
- * players left); `nobody` the time ran out before a second player took a seat.
+ * players left); `nobody` the time ran out before a second player took a seat; `gave-up` a player gave up and fewer
+ * than 2 were left playing.
  */
-export type MatchEnd = 'done' | 'expired' | 'nobody';
+export type MatchEnd = 'done' | 'expired' | 'nobody' | 'gave-up';
 
 /** What the starter chose. Everything else is the party game's default. */
 export interface MatchSettings {
@@ -66,6 +67,8 @@ export interface MatchPlayer {
   next: number;
   /** Group: the set this player missed (they were removed when its time ran out). Null while in. */
   outAt: number | null;
+  /** They gave up (outAt is then the set they gave up in). */
+  gaveUp?: boolean;
   /** The game's own running data (Closest Year: years off; Timeline: the cards). */
   data: unknown;
   lastPlayedAt: number | null;
@@ -102,6 +105,8 @@ export interface MatchState {
   series: SeriesState;
   /** The rematch's code, once someone asked for one. */
   rematch: string | null;
+  /** Songs swapped for a spare because their clip would not play (capped by CONFIG.turns.maxSwaps). */
+  swaps?: number;
 }
 
 // ------------------------------------------------------------------ what a phone sees
@@ -133,6 +138,8 @@ export interface PlayerView {
   done: number;
   /** Set this player missed and was removed at (Group), or null. */
   outAt: number | null;
+  /** They gave up. */
+  gaveUp?: boolean;
   /** The game's public summary of the player (Timeline: card count). */
   info: unknown;
   lastPlayedAt: number | null;

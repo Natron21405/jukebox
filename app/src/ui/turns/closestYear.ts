@@ -90,7 +90,7 @@ export function closestYearSong(d: TurnSongDeps) {
   paint();
 
   // The clip starts where this song has got to (a reload resumes it); the timer runs from when the sound starts.
-  void startOrTap(tapSlot, () => d.sound.play(song.clipUrl, song.elapsedMs / 1000)).then((startedAt) => {
+  void startOrTap(tapSlot, () => d.sound.play(song.clipUrl, song.elapsedMs / 1000), d.skip).then((startedAt) => {
     if (stopped || sent) return;
     endAt = startedAt + Math.max(0, limit - song.elapsedMs);
     cutoff = setTimeout(() => void send({ year: picker.touched() ? picker.value() : null, artist: artist.value }, 'Time is up'), Math.max(0, endAt - now()));

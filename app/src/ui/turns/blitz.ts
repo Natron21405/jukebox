@@ -127,7 +127,7 @@ export function blitzSong(d: TurnSongDeps) {
   else {
     void startOrTap(tapSlot, () => d.sound.segment({
       url: song.clipUrl, offsetSeconds: CONFIG.blitz.clipStartSeconds + song.elapsedMs / 1000, startAt: now(), lengthMs: remaining,
-    })).then((t) => {
+    }), d.skip).then((t) => {
       if (stopped || done || timeUp) return;
       startedAt = t;
       endAt = t + remaining;

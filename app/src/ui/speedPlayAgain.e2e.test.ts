@@ -29,7 +29,7 @@ const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.
 const root = () => { const el = document.createElement('div'); document.body.append(el); return el; };
 const fire = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 const stage = (el: Element) => q(el, '[data-stage]')?.getAttribute('data-stage') ?? '(none)';
-const open = (p: HTMLElement) => { const i = q<HTMLInputElement>(p, '[data-role=guess]'); return !!i && !i.readOnly; };
+const open = (p: HTMLElement) => { const i = q<HTMLInputElement>(p, '[data-role=guess]'); return !!i && i.dataset.closed !== 'true'; };
 const answer = (p: HTMLElement, text: string) => {
   const i = q<HTMLInputElement>(p, '[data-role=guess]')!; i.value = text; fire(i, 'input'); fire(q(p, '.guess-row')!, 'submit');
 };

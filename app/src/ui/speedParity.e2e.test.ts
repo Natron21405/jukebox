@@ -30,7 +30,7 @@ const root = () => { const el = document.createElement('div'); document.body.app
 const fire = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 const stage = (el: Element) => q(el, '[data-stage]')?.getAttribute('data-stage') ?? '(none)';
 const box = (p: HTMLElement) => q<HTMLInputElement>(p, '[data-role=guess]');
-const open = (p: HTMLElement) => { const i = box(p); return !!i && !i.readOnly; };
+const open = (p: HTMLElement) => { const i = box(p); return !!i && i.dataset.closed !== 'true'; };
 const type = (p: HTMLElement, text: string) => { const i = box(p)!; i.value = text; fire(i, 'input'); };
 const submit = (p: HTMLElement) => fire(q(p, '.guess-row')!, 'submit');
 
@@ -95,7 +95,7 @@ describe('Blitz and Snippet: the same care as Closest Year around a song', () =>
   /** "Get ready": the box is there but nothing can be typed or sent, and the server got nothing. */
   async function expectGetReady(p: HTMLElement, guesses: () => Promise<unknown[]>) {
     const i = box(p)!;
-    expect(i.readOnly).toBe(true);
+    expect(i.dataset.closed).toBe('true');
     expect(q<HTMLButtonElement>(p, '[data-action=submit-guess]')!.disabled).toBe(true);
     expect(q(p, '[data-action=submit-guess]')!.textContent).toBe('Get ready');
     i.value = 'Marmalade Kite 1'; // as if a key got through: Submit and Enter still send nothing
@@ -157,7 +157,7 @@ describe('Blitz and Snippet: the same care as Closest Year around a song', () =>
     // Both pass the first clip: the next clip's beat is "Get ready" again (nothing typed blind for more points).
     for (const p of phones) q(p.el, '[data-action=pass]')!.click();
     await until(() => (q(ana.el, '[data-playing]')?.textContent ?? '').startsWith('Next clip'), 'next clip coming');
-    expect(box(ana.el)!.readOnly).toBe(true);
+    expect(box(ana.el)!.dataset.closed).toBe('true');
     expect(q<HTMLButtonElement>(ana.el, '[data-action=pass]')!.disabled).toBe(true);
     await until(() => open(ana.el), 'clip 2 open');
 

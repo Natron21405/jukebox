@@ -44,6 +44,8 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   /** Sudden death: when this phone first saw each wrong verdict (server ms); the wait runs from there. */
   const wrongSeen = new Map<string, number>();
   let sending = false;
+  /** The clip (round|stage) whose typed answer was already sent when its time ran out. */
+  let autoSent = '';
   let sendError = '';
   let errorStage = -1;
   let audioKey = '';
@@ -197,6 +199,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     box = createGuessBox({
       label: NAME_TARGET_LABELS[target()], placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
+      exact: (typed) => suggester?.exact(typed) ?? null,
       onSubmit: (text) => void send(text),
       submitLabel: lockLabel, extra, keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });
@@ -298,6 +301,12 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     }
     box.setDisabled(false);
     setPass(true);
+    // This clip's answer time is nearly up: send what is typed, once per clip.
+    const auto = `${r.id}|${stage}`;
+    if (c.phase === 'window' && c.msLeft <= CONFIG.guessing.autoSendMs && st.kind === 'ready' && autoSent !== auto) {
+      autoSent = auto;
+      if (box.autoSend()) return;
+    }
     if (sendError && errorStage === stage) box.setStatus(sendError, 'wrong');
     else if (st.kind === 'ready' && st.last === 'wrong') box.setStatus('Not it. Try again on this clip.', 'wrong');
     else box.setStatus('');
@@ -344,6 +353,10 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     if (c.phase === 'ready') { b.setDisabled(true, 'Get ready'); b.setStatus(''); return; }
     if (c.phase === 'over') { b.setDisabled(true, 'Time’s up'); return; }
     b.setDisabled(false);
+    if (c.phase === 'playing' && c.msLeft <= CONFIG.guessing.autoSendMs && st.kind === 'ready' && autoSent !== `${r.id}|sd`) {
+      autoSent = `${r.id}|sd`;
+      if (b.autoSend()) return;
+    }
     if (sendError) b.setStatus(sendError, 'wrong');
     else if (st.kind === 'ready' && st.triesLeft < CONFIG.blitz.maxTries) b.setStatus(st.triesLeft === 1 ? 'Not it. Last try!' : `Not it. ${st.triesLeft} tries left.`, 'wrong');
     else b.setStatus('');

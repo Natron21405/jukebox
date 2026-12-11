@@ -40,7 +40,7 @@ async function open(p: Phone, f: FakeMatchServer, code: string) {
 /** The answer box, once the sound has started and it takes a try. */
 const ready = (p: Phone) => until(() => {
   const i = q<HTMLInputElement>(p.root, '[data-stage=answer] [data-role=guess]');
-  return i && !i.readOnly && i;
+  return i && i.dataset.closed !== 'true' && i;
 }, 'the answer box');
 
 async function guess(p: Phone, text: string) {
@@ -97,7 +97,7 @@ describe('Blitz Duel through the phone screens', () => {
     // Song 2: a miss, the wait, then right.
     await guess(nathan, 'Glass Canyon Nowhere');
     await until(() => /try again in/.test(q(nathan.root, '[data-guess-status]')!.textContent ?? ''), 'the wait');
-    expect(q<HTMLInputElement>(nathan.root, '[data-role=guess]')!.readOnly).toBe(true);
+    expect(q<HTMLInputElement>(nathan.root, '[data-role=guess]')!.dataset.closed).toBe('true');
     f.advance(CONFIG.blitz.lockoutMs + 100);
     await ready(nathan);
     expect(q(nathan.root, '[data-guess-status]')!.textContent).toBe('Not it. Last try!');
@@ -153,6 +153,17 @@ describe('Blitz Duel through the phone screens', () => {
     // ---- Sam, set 2: Nathan has not played these yet.
     await playSet(sam);
     for (let i = 3; i < 6; i++) {
+      if (i === 3) {
+        // Typed but never sent: just before the time runs out, the phone sends it (the marked suggestion).
+        const b = await ready(sam);
+        b.value = titleOf(f, code, i); fire(b, 'input');
+        f.advance(20_000 - CONFIG.guessing.autoSendMs + 50);
+        await until(() => q(sam.root, '[data-stage=result]'), 'Sam song 3 sent by itself', 2000);
+        expect(q(sam.root, '[data-mark=right]')).not.toBeNull();
+        expect(q(sam.root, '[data-other=Nathan]')!.textContent).toContain('hasn’t played it yet');
+        await next(sam);
+        continue;
+      }
       await guess(sam, titleOf(f, code, i));
       await until(() => q(sam.root, '[data-stage=result]'), `Sam song ${i}`);
       expect(q(sam.root, '[data-other=Nathan]')!.textContent).toContain('hasn’t played it yet');

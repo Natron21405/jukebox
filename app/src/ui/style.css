@@ -222,6 +222,25 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-rename { display: flex; flex-direction: column; }
 .ph-rename .ph-msg.name-msg[hidden] { display: block; visibility: hidden; }
 .code-boxes { position: relative; height: 96px; }
+/* Short phone screens (small phones, or tall browser bars): the join page still fits without scrolling. */
+@media (max-height: 720px) {
+  .ph-logo { padding-top: 24px; gap: 8px; }
+  .ph-logo svg { width: 64px; height: 64px; }
+  .ph-logo-name { font-size: 36px; line-height: 42px; }
+  .ph-logo-tag { font-size: 16px; }
+  .ph-join-fields { padding: 12px 16px; }
+  .ph-field-label.name-label { margin-top: 20px; }
+  .code-boxes { height: 76px; }
+  .code-box { font-size: 38px; }
+}
+@media (max-height: 600px) {
+  .ph-logo { padding-top: 12px; flex-direction: row; justify-content: center; gap: 10px; }
+  .ph-logo svg { width: 44px; height: 44px; }
+  .ph-logo-name { font-size: 30px; line-height: 36px; }
+  .ph-logo-tag { display: none; }
+  .code-boxes { height: 68px; }
+  .ph-field-label { margin-bottom: 6px; }
+}
 .code-box-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; height: 100%; }
 .code-box {
   border-radius: 14px; background: var(--surface); border: 2px solid var(--line); display: flex; align-items: center; justify-content: center;

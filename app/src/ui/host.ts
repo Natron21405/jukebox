@@ -311,6 +311,10 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
             h('div', { class: 'title' },
               h('h2', {}, 'Players'),
               h('span', { class: 'count', 'data-count': String(players.length) }, players.length ? `${players.length} joined${away ? ` · ${away} away` : ''}` : '')),
+            // Removing someone sits right by the list (it was only in the Host menu, where nobody found it).
+            !kickMode && players.length > 0 && h('button', {
+              class: 'hbtn remove-start', type: 'button', 'data-action': 'kick-start', onclick: () => { menuOpen = false; kickMode = true; kickArmed = null; render(); },
+            }, icon('kick', 22), 'Remove a player'),
             kickMode && h('div', { class: 'kick-bar' },
               h('span', {}, 'Tap × to remove a player'),
               h('button', { class: 'hbtn', 'data-action': 'kick-mode', 'aria-pressed': 'true', onclick: () => { kickMode = false; kickArmed = null; render(); } }, 'Done'))),

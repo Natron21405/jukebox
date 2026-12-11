@@ -852,6 +852,31 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .how-steps .tut-art { max-width: 420px; }
 @media (min-width: 700px) { .how-steps .tut-step-block { flex-direction: row; align-items: center; gap: 28px; } .how-steps .tut-art, .how-steps .tut-practice { width: 360px; flex: none; } }
 .how-foot { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+/* How to host on a computer: the six steps in a 3 x 2 grid, so the whole guide fits one screen without scrolling. */
+@media (min-width: 1000px) {
+  .how-page[data-guide=host] { max-width: 1240px; padding: 16px 32px; gap: 12px; }
+  .how-page[data-guide=host] .how-title { font-size: 32px; margin: 0; }
+  .how-page[data-guide=host] .how-intro { font-size: 17px; }
+  .how-page[data-guide=host] .how-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 28px; }
+  .how-page[data-guide=host] .how-steps .tut-step-block { flex-direction: column; align-items: stretch; gap: 6px; font-size: 16px; }
+  .how-page[data-guide=host] .how-steps .tut-art { width: auto; max-width: none; height: 84px; min-height: 0; overflow: hidden; padding: 0.5em; font-size: 0.85em; }
+  .how-page[data-guide=host] .tut-title { font-size: 21px; }
+  .how-page[data-guide=host] .how-foot { margin-top: 0; }
+  .how-page[data-guide=host] .how-foot .hbtn { height: 48px; font-size: 18px; }
+}
+/* A laptop screen with the browser bars (about 640-720 px tall): tighter still, so it all fits. */
+@media (min-width: 1000px) and (max-height: 820px) {
+  .how-page[data-guide=host] { padding: 8px 32px; gap: 6px; }
+  .how-page[data-guide=host] .how-top { height: 36px; }
+  .how-page[data-guide=host] .how-title { font-size: 26px; line-height: 1.1; }
+  .how-page[data-guide=host] .how-tab { padding: 6px 14px; font-size: 16px; }
+  .how-page[data-guide=host] .how-intro { font-size: 15px; }
+  .how-page[data-guide=host] .how-steps { gap: 10px 28px; }
+  .how-page[data-guide=host] .how-steps .tut-step-block { font-size: 15px; gap: 4px; line-height: 1.35; }
+  .how-page[data-guide=host] .how-steps .tut-art { height: 56px; font-size: 0.72em; padding: 0.3em; }
+  .how-page[data-guide=host] .tut-title { font-size: 18px; }
+  .how-page[data-guide=host] .how-foot .hbtn { height: 42px; font-size: 16px; padding: 0 18px; }
+}
 .how-foot .hbtn { height: 56px; font-size: 20px; padding: 0 24px; }
 .home-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .home-how { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 24px; text-decoration: none; padding: 8px 20px; border-radius: 999px; background: var(--surface); }
@@ -861,9 +886,9 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .host-guide-cover { position: absolute; inset: 0; z-index: 20; background: var(--bg); padding: var(--host-pad-y) var(--host-pad-x); display: flex; flex-direction: column; gap: 24px; }
 .host-guide-head { display: flex; align-items: center; justify-content: space-between; }
 .host-guide-head h2 { margin: 0; font-size: 52px; }
-.host-guide-steps { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; }
-.host-guide-steps .tut-step-block { font-size: 19px; gap: 8px; }
-.host-guide-steps .tut-art { height: 120px; min-height: 0; flex: none; overflow: hidden; padding: 0.6em; }
+.host-guide-steps { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 20px 32px; }
+.host-guide-steps .tut-step-block { font-size: 18px; gap: 6px; }
+.host-guide-steps .tut-art { height: 100px; min-height: 0; flex: none; overflow: hidden; padding: 0.5em; }
 .host-guide-steps .tut-title { font-size: 26px; }
 .tut-art > .tut-practice { padding: 0; background: none; width: 100%; }
 .tut-modes { font-size: 0.85em; }
@@ -1363,3 +1388,6 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .reveal .rows .bz-answers.open { font-size: 22px; line-height: 28px; gap: 6px; overflow: visible; }
 .reveal .rows .bz-answers.open .judge-one { height: 30px; font-size: 18px; padding: 0 10px; }
 .reveal .rows .bz-answers.open .ic { width: 20px; height: 20px; }
+
+/* Lobby: "Remove a player" beside the Players heading. */
+.players-head .remove-start { height: 48px; font-size: 20px; padding: 0 16px; gap: 8px; }

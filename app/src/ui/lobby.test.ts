@@ -412,8 +412,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     await tick();
 
     const kickBtn = () => q(host.root, '[data-player=Bo] [data-action=kick]')!;
-    q(host.root, '[data-action=host-menu]')!.click();
-    q(host.root, '[data-action=kick-mode]')!.click();
+    q(host.root, '[data-action=kick-start]')!.click(); // "Remove a player" beside the Players heading
     await tick();
     kickBtn().click(); // first tap only arms it
     await tick();

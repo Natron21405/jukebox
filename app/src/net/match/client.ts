@@ -17,7 +17,7 @@ export type Res<T> = ({ ok: true } & T) | Fail;
 
 export interface MatchApi {
   create(a: { game: GameMode; kind: MatchKind; settings: Record<string, unknown>; name: string }): Promise<Res<{ code: string; token: string; view: MatchView }>>;
-  join(a: { code: string; name: string; tokens: string[] }): Promise<Res<{ token: string; kind: 'new' | 'resumed'; view: MatchView }>>;
+  join(a: { code: string; name: string; tokens: string[]; reclaim?: boolean }): Promise<Res<{ token: string; kind: 'new' | 'resumed'; view: MatchView }>>;
   view(code: string, token: string | null): Promise<Res<{ view: MatchView }>>;
   start(code: string, token: string): Promise<Res<{ song: StartedSong }>>;
   answer(code: string, token: string, index: number, input: unknown, elapsedMs: number | null): Promise<Res<{ final: boolean; points: number; r: unknown; played: PlayedSong | null; view: MatchView }>>;

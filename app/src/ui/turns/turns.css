@@ -91,3 +91,9 @@
 /* On the wide stage each game is one line ("Closest Year vs Sam · Your turn · 24 h left"). */
 .home-turns .yg-line { display: inline; margin-left: 8px; }
 @media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) { .home-wrap .home-turns .yg-line { display: block; margin-left: 0; } }
+
+/* "I'm <name>": take a lost seat back on a game nobody new can join */
+.tb-lost { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.tb-lost-text { margin: 0; color: var(--muted, #a9a3b5); font-size: 15px; line-height: 1.4; text-align: center; }
+.tb-me-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tb-me { width: auto; min-height: 44px; padding: 8px 18px; font-size: 16px; }

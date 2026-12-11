@@ -126,12 +126,12 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const say = (t: string) => { msg.querySelector('.ph-error-text')!.textContent = t; msg.hidden = !t; };
     const btn = bigButton(v.kind === 'duel' ? 'Take the challenge' : 'Join the game', { 'data-action': 'join-match', type: 'submit' });
     const paint = () => { btn.disabled = !name.value.trim(); };
-    name.addEventListener('input', () => { say(''); paint(); });
+    name.addEventListener('input', () => { say(''); root.querySelector('[data-action=reclaim]')?.remove(); paint(); });
     paint();
-    const join = async () => {
+    const join = async (reclaim = false) => {
       if (!name.value.trim()) return;
       btn.disabled = true; btn.textContent = 'Joining…';
-      const r = await api.join({ code, name: name.value, tokens: store.tokens() });
+      const r = await api.join({ code, name: name.value, tokens: store.tokens(), ...(reclaim ? { reclaim: true } : {}) });
       if (stopped) return;
       if (r.ok) {
         try { kv.setItem(NAME_KEY, name.value.trim()); } catch { /* not remembered */ }
@@ -139,7 +139,10 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       }
       btn.textContent = v.kind === 'duel' ? 'Take the challenge' : 'Join the game';
       paint();
-      if (r.reason === 'taken') say(`${name.value.trim()} is taken here. Try ${suggestName(name.value.trim())}?`);
+      if (r.reason === 'taken') {
+        say(`${name.value.trim()} is taken here. Try ${suggestName(name.value.trim())}, or if that's you on another phone, take your seat back.`);
+        msg.after(meButton(name.value.trim(), () => void join(true)));
+      }
       else if (r.reason === 'too-long') say(`Names can be up to ${CONFIG.maxNameLength} letters.`);
       else if (r.reason === 'full' || r.reason === 'closed' || r.reason === 'over') void load();
       else say('That did not go through. Check your connection and try again.');
@@ -161,12 +164,30 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         heroMessage(icon(v.kind === 'duel' ? 'bolt' : 'note', 48, 'ic-accent'), title, text),
         v.players.length ? scoreCard(v, over ? 'Final scores' : v.canJoin ? 'Players' : 'Scores') : null,
         !over && v.canJoin ? form : null,
+        !over && !v.canJoin ? lostSeat(v) : null,
       ],
       foot: !over && v.canJoin ? [btn] : [startOwn()],
       attrs: { 'data-turns': 'claim' },
     }));
     if (!over && v.canJoin && !name.value) name.focus();
   }
+
+  /** On a game nobody new can join: a player who opened the link on another phone or browser taps their name. */
+  function lostSeat(v: MatchView) {
+    const seats = v.players.filter((p) => p.outAt === null);
+    if (!seats.length) return null;
+    return h('div', { class: 'tb-lost', 'data-lost-seat': '' },
+      h('p', { class: 'tb-lost-text' }, 'Playing in this game on another phone or browser? Tap your name to carry on here.'),
+      h('div', { class: 'tb-me-row' }, ...seats.map((p) => meButton(p.name, async () => {
+        const r = await api.join({ code, name: p.name, tokens: store.tokens(), reclaim: true });
+        if (stopped) return;
+        if (r.ok) { remember(r.view, r.token); view = r.view; hub(); } else void load();
+      }))));
+  }
+
+  const meButton = (who: string, onTap: () => void) => h('button', {
+    type: 'button', class: 'pbtn secondary tb-me', 'data-action': 'reclaim', 'data-name': who, onclick: onTap,
+  }, `I'm ${who}`);
 
   const startOwn = () => bigButton('Start your own', { 'data-action': 'start-own' }, 'primary', () => deps.go('#/turns'));
 
@@ -234,8 +255,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const text = alone
       ? `Your set is in. Send the link: ${v.kind === 'duel' ? 'whoever opens it first' : 'anyone who opens it before set 2'} plays the same songs.`
       : v.kind === 'duel'
-        ? `${others[0]?.name ?? 'They'} ${left ? `has ${left.replace(' left', '')}` : 'has a day'} to play. If the time runs out, you win.`
-        : `The next set opens once everyone has played, or when the time runs out${left ? ` (${left})` : ''}.`;
+        ? `${others[0]?.name ?? 'They'} plays next, whenever they like. Not sure they got the link? Send it again, it's the same game.`
+        : `The next set opens once everyone has played, or when the time runs out${left ? ` (${left})` : ''}. Not sure they got the link? Send it again.`;
     const last = Math.floor(v.me!.next / v.settings.perSet);
     return phoneScreen('wait', {
       head: [topRow(chip(v), `SET ${Math.max(1, last)} OF ${v.settings.sets}`)],

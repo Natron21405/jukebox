@@ -218,4 +218,26 @@ describe('the shared How to play after lobby Start (host + phones on the fake ba
     for (const p of t.phones) await p.app.stop();
     await t.host.stop();
   });
+
+  it('a player taking their own seat back (same name, another phone) does not get the walkthrough again', async () => {
+    const t = await setup();
+    t.hostRoot.querySelector<HTMLButtonElement>('[data-action=start]')!.click();
+    await tick(40);
+    t.hostRoot.querySelector<HTMLButtonElement>('[data-action=tutorial-skip]')!.click();
+    await tick(80);
+    const code = t.hostRoot.querySelector('[data-room-code]')?.getAttribute('data-room-code') ?? '';
+    await t.phones[0].app.stop(); // Ana's phone goes away
+    t.advance(10 * 60_000); // long enough that her seat counts as free to take back
+    await tick(40);
+    const root = document.createElement('div'); document.body.append(root);
+    const app = await mountPhone(root, { backend: t.backend, kv: memoryKV(), initialCode: code });
+    root.querySelector<HTMLInputElement>('#name')!.value = 'Ana';
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await tick(60);
+    expect(root.querySelector('[data-you]')).not.toBeNull(); // she is back in her seat
+    expect(document.querySelectorAll('[data-guide]:not([data-synced])')).toHaveLength(0);
+    await app.stop();
+    for (const p of t.phones.slice(1)) await p.app.stop();
+    await t.host.stop();
+  });
 });

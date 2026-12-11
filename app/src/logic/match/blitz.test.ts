@@ -26,7 +26,7 @@ describe('Blitz turn rules', () => {
     expect(out.final).toBe(true);
     expect(out.points).toBe(blitzPoints(6800, title.blitzSeconds));
     expect(out.r).toEqual({ tries: [{ text: 'paper lantern waltz', right: true, ms: 6800 }], rightMs: 6800 });
-    expect(out.data).toEqual({ timeMs: 6800, named: 1 });
+    expect(out.data).toEqual({ timeMs: 6800, fastMs: 6800, named: 1 });
     expect(blitzTurns.tiebreak(out.data)).toBe(6800);
   });
 
@@ -34,11 +34,12 @@ describe('Blitz turn rules', () => {
     const one = go({ input: { text: 'Glass Canyon' }, elapsedMs: 3000 });
     expect(one).toMatchObject({ final: false, points: 0 });
     expect(one.data).toBeUndefined();
-    const two = go({ input: { text: 'Paper Lantern Waltz' }, prev: one.r, elapsedMs: 9000, data: { timeMs: 1000, named: 1 } });
+    const two = go({ input: { text: 'Paper Lantern Waltz' }, prev: one.r, elapsedMs: 9000, data: { timeMs: 1000, fastMs: 1000, named: 1 } });
     expect(two.final).toBe(true);
     expect(two.points).toBe(blitzPoints(9000, title.blitzSeconds));
     expect((two.r as BzResult).tries.map((t) => t.right)).toEqual([false, true]);
-    expect(two.data).toEqual({ timeMs: 10_000, named: 2 });
+    expect(two.data).toEqual({ timeMs: 10_000, fastMs: 1000, named: 2 });
+    expect(blitzTurns.tiebreak(two.data)).toBe(1000); // the fastest right answer, not the total
   });
 
   it('out of tries: final with 0, tie-break unchanged', () => {
@@ -73,7 +74,7 @@ describe('Blitz turn rules', () => {
     // junk earlier results and data are read as none
     const out = go({ input: { text: 'Paper Lantern Waltz' }, prev: { tries: 'x' }, data: 'junk', elapsedMs: Number.NaN });
     expect(out.final).toBe(true);
-    expect(out.data).toEqual({ timeMs: 0, named: 1 });
+    expect(out.data).toEqual({ timeMs: 0, fastMs: 0, named: 1 });
     expect(blitzTurns.tiebreak(null)).toBe(0);
     // a long text is cut
     const long = go({ input: { text: 'x'.repeat(500) } });
@@ -88,7 +89,7 @@ describe('Blitz turn rules', () => {
 
   it('starts players at 0 and shows the running data publicly', () => {
     const d = blitzTurns.initPlayer(null) as BzData;
-    expect(d).toEqual({ timeMs: 0, named: 0 });
-    expect(blitzTurns.publicInfo({ timeMs: 12, named: 2 })).toEqual({ timeMs: 12, named: 2 });
+    expect(d).toEqual({ timeMs: 0, fastMs: 0, named: 0 });
+    expect(blitzTurns.publicInfo({ timeMs: 12, named: 2 })).toEqual({ timeMs: 12, fastMs: 12, named: 2 }); // an older match: the total stands in
   });
 });

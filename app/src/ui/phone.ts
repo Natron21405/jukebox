@@ -203,7 +203,8 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
           const r = await joinGame(backend, kv, { code: c, name: name.value });
           if (stopped) return;
           busy = false;
-          if (r.ok) { await enter(r.seat, true); return; }
+          // The walkthrough is for someone new to this game; a player taking their own seat back (same name) skips it.
+          if (r.ok) { await enter(r.seat, r.kind === 'new'); return; }
           if (r.reason === 'no-room') { codeBad = c; sayCode(['No game uses ', h('b', {}, c), '. Check the code on the host’s screen.']); }
           else if (r.reason === 'full') { codeBad = c; sayCode(JOIN_MESSAGES.full); }
           else if (r.reason === 'closed') { codeBad = c; sayCode(JOIN_MESSAGES.closed); }

@@ -204,7 +204,7 @@ describe('Blitz Duel through the phone screens', () => {
     const m = f.peek(code)!;
     const [pn, ps] = m.players;
     expect(m.winners).toEqual([pn.score > ps.score ? pn.id : ps.id]);
-    expect(pn.data).toEqual({ timeMs: 4000 + 3100 + 5000 + 0 + 0, named: 5 });
+    expect(pn.data).toEqual({ timeMs: 4000 + 3100 + 5000 + 0 + 0, fastMs: 0, named: 5 }); // the tie-break is the fastest right answer
     await nathan.stop?.();
   });
 });

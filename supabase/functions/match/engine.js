@@ -620,7 +620,12 @@ function isGuessRight(guess, song, target) {
 }
 
 // app/src/logic/match/blitz.ts
-var dataOf = (d) => isObj(d) ? { timeMs: num(d.timeMs), named: num(d.named) } : { timeMs: 0, named: 0 };
+var dataOf = (d) => {
+  if (!isObj(d)) return { timeMs: 0, fastMs: 0, named: 0 };
+  const timeMs = num(d.timeMs), named = num(d.named);
+  const fastMs = typeof d.fastMs === "number" && Number.isFinite(d.fastMs) ? d.fastMs : named > 0 ? timeMs : 0;
+  return { timeMs, fastMs, named };
+};
 function bzResultOf(r) {
   const x = isObj(r) ? r : {};
   const tries = Array.isArray(x.tries) ? x.tries.filter(isObj).map((t) => ({ text: str(t.text, CONFIG.guessing.maxGuessLength), right: t.right === true, ms: num(t.ms) })) : [];
@@ -631,7 +636,7 @@ var blitzTurns = {
   game: "blitz",
   limitMs: (s) => s.blitzSeconds * 1e3,
   initShared: () => null,
-  initPlayer: () => ({ timeMs: 0, named: 0 }),
+  initPlayer: () => ({ timeMs: 0, fastMs: 0, named: 0 }),
   answer({ input, prev, song, settings, data, elapsedMs }) {
     const before = bzResultOf(prev);
     const i = isObj(input) ? input : {};
@@ -643,12 +648,12 @@ var blitzTurns = {
     const r = { tries: [...before.tries, { text, right, ms }], rightMs: right ? ms : null };
     if (right) {
       const d = dataOf(data);
-      return { r, points: blitzPoints(ms, settings.blitzSeconds), final: true, data: { timeMs: d.timeMs + ms, named: d.named + 1 } };
+      return { r, points: blitzPoints(ms, settings.blitzSeconds), final: true, data: { timeMs: d.timeMs + ms, fastMs: d.named > 0 ? Math.min(d.fastMs, ms) : ms, named: d.named + 1 } };
     }
     return { r, points: 0, final: r.tries.length >= CONFIG.blitz.maxTries };
   },
   timeout: ({ prev }) => closed(bzResultOf(prev)),
-  tiebreak: (d) => dataOf(d).timeMs,
+  tiebreak: (d) => dataOf(d).fastMs,
   publicInfo: (d) => dataOf(d)
 };
 

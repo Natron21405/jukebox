@@ -154,7 +154,7 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     await until(() => q(cy, '[data-sudden-intro=watch]') !== null, 'Cy watches');
     const st2 = await backend.hostGetState(creds.roomId, creds.hostToken);
     const sd = POOL.find((s) => s.id === st2.round!.song_id)!;
-    await until(() => !q<HTMLInputElement>(ben, '[data-role=guess]')!.readOnly, 'sudden-death box open');
+    await until(() => q<HTMLInputElement>(ben, '[data-role=guess]')!.dataset.closed !== 'true', 'sudden-death box open');
     type(ana, 'Not This');
     submit(ana);
     await until(() => /Not it/.test(q(ana, '[data-guess-status]')?.textContent ?? ''), 'Ana: Not it');

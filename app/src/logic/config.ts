@@ -57,6 +57,8 @@ export const CONFIG = {
     maxReportedEarlyMs: 3000,
     /** Guesses sent before the song (or clip) starts are refused; this much slack covers phone clocks a little ahead. */
     earlyStartSlackMs: 300,
+    /** When time is about to run out, whatever is typed (and not sent) is sent this long before the end. */
+    autoSendMs: 400,
   },
 
   /** Clock sync: phones and host ask the server for the time this many times and keep the fastest round trip. */

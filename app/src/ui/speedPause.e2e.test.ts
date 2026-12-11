@@ -109,7 +109,7 @@ describe('Pause and End game in Blitz and Snippet (host + 2 phones, fake network
     expect(q<HTMLButtonElement>(hostRoot, '[data-action=pause]')!.disabled).toBe(true);
     await until(() => phones.every((p) => q(p, '[data-playing]')?.hasAttribute('data-paused') === true), 'phones show Paused');
     for (const p of phones) {
-      expect(q<HTMLInputElement>(p, '[data-role=guess]')!.readOnly).toBe(true);
+      expect(q<HTMLInputElement>(p, '[data-role=guess]')!.dataset.closed).toBe('true');
       expect(q(p, '[data-guess-status]')!.textContent).toContain('paused');
     }
     // Typing goes on while paused (the box keeps it), and the clock stands still.

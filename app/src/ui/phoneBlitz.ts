@@ -42,6 +42,8 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
   /** The song the answer box was built for: a rebuild for the same song keeps what was typed. */
   let boxRound = '';
   let ticker: ReturnType<typeof setInterval> | undefined;
+  /** The round whose typed answer was already sent when time ran out. */
+  let autoSent = '';
   let suggester: Suggester | null = null;
   let suggesterFor_: NameTarget | null = null;
   /** Guesses this phone sent this song, until the public copy arrives (so "Checking…" shows at once). */
@@ -154,7 +156,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     sending = false;
     if (stopped) return;
     if (!res) sendError = 'That did not go through. Check your connection and try again.';
-    else if (res.ok) sent.push(res.guess);
+    else if (res.ok) { sent.push(res.guess); box?.clear(); } // a miss starts the next try from an empty box
     else sendError = guessRefusalText(res.reason);
     draw();
     paintPlay();
@@ -184,6 +186,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     box = createGuessBox({
       label, placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
+      exact: (typed) => suggester?.exact(typed) ?? null,
       onSubmit: (text) => void send(text),
       keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });
@@ -256,6 +259,11 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     if (c.phase === 'ready') { box.setDisabled(true, 'Get ready'); box.setStatus(''); return; }
     if (c.phase === 'over') { box.setDisabled(true, 'Time’s up'); return; }
     box.setDisabled(false);
+    // Time is nearly up: send what is typed, once per song, so a half-sent answer still counts.
+    if (c.phase === 'playing' && c.msLeft <= CONFIG.guessing.autoSendMs && st.kind === 'ready' && autoSent !== r.id) {
+      autoSent = r.id;
+      if (box.autoSend()) return;
+    }
     if (sendError) box.setStatus(sendError, 'wrong');
     else if (st.kind === 'ready' && st.triesLeft < CONFIG.blitz.maxTries) box.setStatus(st.triesLeft === 1 ? 'Not it. Last try!' : `Not it. ${st.triesLeft} tries left.`, 'wrong');
     else box.setStatus('');

@@ -36,6 +36,7 @@ export function blitzSong(d: TurnSongDeps) {
   let timeUp = false;
   let startedAt: number | null = null;
   let cutoff: ReturnType<typeof setTimeout> | undefined;
+  let autoSent = false;
   let suggester: Suggester | null = null;
   void suggesterFor(target).then((s) => { suggester = s; }, () => undefined);
 
@@ -48,13 +49,21 @@ export function blitzSong(d: TurnSongDeps) {
     label: NAME_TARGET_LABELS[target],
     placeholder: target === 'artist' ? 'Who sings it?' : 'What’s the song called?',
     suggest: (typed) => suggester?.suggest(typed) ?? [],
+    exact: (typed) => suggester?.exact(typed) ?? null,
     onSubmit: (text) => void tryText(text),
   });
   const pointsLine = h('div', { class: 'bz-points', 'data-points-now': '' });
   const tapSlot = h('div', { class: 'tb-tap' });
   const retrySlot = h('div', { class: 'tbz-retry' });
   const paintPoints = () => { pointsLine.textContent = `Up to ${blitzPoints(elapsed(), seconds)} points`; };
-  const ticker = setInterval(paintPoints, 200);
+  const ticker = setInterval(() => {
+    paintPoints();
+    // Just before time runs out, send what is typed (if anything), once, so a half-sent answer still counts.
+    if (!autoSent && startedAt !== null && !busy && !done && !timeUp && now() >= endAt - CONFIG.guessing.autoSendMs) {
+      autoSent = true;
+      box.autoSend();
+    }
+  }, 100);
   const triesLine = () => {
     const left = CONFIG.blitz.maxTries - tries.length;
     if (tries.length === 0) box.setStatus('');
@@ -179,7 +188,7 @@ export function blitzSong(d: TurnSongDeps) {
     stop() {
       stopped = true;
       clearTimeout(cutoff);
-      clearInterval(ticker);
+        clearInterval(ticker);
       timer.stop();
       box.destroy();
     },

@@ -113,8 +113,8 @@ describe('Blitz end to end (host + 3 phones, fake network, fake audio)', () => {
     submit(ben);
     await until(() => /Not it · try again in/.test(q(ben, '[data-guess-status]')?.textContent ?? ''), 'Ben sees Not it with a countdown');
     expect(q<HTMLButtonElement>(ben, '[data-action=submit-guess]')!.disabled).toBe(true);
-    await until(() => !q<HTMLButtonElement>(ben, '[data-action=submit-guess]')!.disabled, 'Ben may try again');
-    expect(q(ben, '[data-guess-status]')!.textContent).toBe('Not it. Last try!');
+    await until(() => q(ben, '[data-guess-status]')!.textContent === 'Not it. Last try!', 'Ben may try again');
+    expect(q<HTMLInputElement>(ben, '[data-role=guess]')!.value).toBe(''); // the miss is cleared for the next try
     type(ben, song.title.toUpperCase());
     submit(ben);
     await until(() => q(ben, '[data-stage=got]') !== null, 'Ben got it');
@@ -122,7 +122,7 @@ describe('Blitz end to end (host + 3 phones, fake network, fake audio)', () => {
     // Cy: two wrong tries, then out.
     type(cy, 'Wrong One');
     submit(cy);
-    await until(() => !q<HTMLButtonElement>(cy, '[data-action=submit-guess]')!.disabled && /Last try/.test(q(cy, '[data-guess-status]')!.textContent ?? ''), 'Cy second try');
+    await until(() => q(cy, '[data-guess-status]')!.textContent === 'Not it. Last try!', 'Cy second try');
     type(cy, 'Totally Different');
     submit(cy);
     await until(() => q(cy, '[data-stage=out]') !== null || q(cy, '[data-stage=result]') !== null, 'Cy out of tries');

@@ -29,7 +29,7 @@ const root = () => { const el = document.createElement('div'); document.body.app
 const fire = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 const type = (p: HTMLElement, text: string) => { const i = q<HTMLInputElement>(p, '[data-role=guess]')!; i.value = text; fire(i, 'input'); };
 const submit = (p: HTMLElement) => fire(q(p, '.guess-row')!, 'submit');
-const open = (p: HTMLElement) => { const i = q<HTMLInputElement>(p, '[data-role=guess]'); return !!i && !i.readOnly; };
+const open = (p: HTMLElement) => { const i = q<HTMLInputElement>(p, '[data-role=guess]'); return !!i && i.dataset.closed !== 'true'; };
 
 describe('Blitz sudden death end to end (host + 3 phones, fake network, fake audio)', () => {
   const saved = { ...CONFIG.blitz };

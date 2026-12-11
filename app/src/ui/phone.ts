@@ -529,6 +529,12 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     await endSession();
     seat = found;
     offerGuide = fresh;
+    // Keep the address in step with the game this phone is in. A phone that joined game B from a page opened for game
+    // A's code (#/join/A) would otherwise, on any reload (iPhones reload a tab that sat in the background), read that A
+    // as "join A" and drop its seat in B, landing on the join form with the old code filled in.
+    try {
+      if (/^#\/join(\/|$)/.test(location.hash) && location.hash !== `#/join/${found.code}`) history.replaceState(history.state, '', `#/join/${found.code}`);
+    } catch { /* no history (tests): nothing to keep in step */ }
     renderSeat();
     session = await startPhoneSession(backend, found);
     unconn = session.onConnection?.(onConnection) ?? null;

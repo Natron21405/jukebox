@@ -585,6 +585,26 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     }
   });
 
+  it('a phone opened for an old code that joins a new game stays in the new game after a reload', async () => {
+    const backend = createFakeBackend();
+    const oldHost = await startHost(backend);
+    const oldCode = roomCode(oldHost.root);
+    const newHost = await startHost(backend);
+    const newCode = roomCode(newHost.root);
+    history.replaceState(null, '', `#/join/${oldCode}`); // the page was opened from the old game's QR code
+    const kv = memoryKV();
+    const p = await startPhone(backend, kv, oldCode);
+    await submitJoin(p.root, newCode, 'Ann'); // ...then joined the new game by typing its code
+    await tick();
+    expect(location.hash).toBe(`#/join/${newCode}`); // the address follows the game
+    await p.app.stop();
+    // A reload reads the code from the address: back in the new game, not the join form with the old code.
+    const again = await startPhone(backend, kv, location.hash.split('/')[2], false);
+    await tick(); await tick();
+    expect(q(again.root, '[data-you]')).not.toBeNull();
+    expect(q<HTMLInputElement>(again.root, '#code')).toBeNull();
+  });
+
   it('after the final results, the host screen leaving closes the old game on the phones', async () => {
     const before = { ...CONFIG.net };
     CONFIG.net.hostAwaySeconds = 0.03;

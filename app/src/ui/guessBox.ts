@@ -7,8 +7,8 @@ import { icon } from './kit';
  * keyboard never covers it, with the suggestions right under it:
  *
  *   [ type here …                ] [Submit]
- *   suggestion 1 · suggestion 2 · …          (top CONFIG.guessing.suggestions, tap one to send it; the marked one is
- *                                             what Submit sends when the typed text is not a full name)
+ *   suggestion 1 · suggestion 2 · …          (top CONFIG.guessing.suggestions, tap one to send it; Submit sends
+ *                                             exactly what is typed)
  *   status line                              ("Checking…", "Not it · try again in 3", "Last try")
  *   extra slot                               (Snippet: "Pass, play more")
  *
@@ -21,11 +21,6 @@ export interface GuessBoxOptions {
   placeholder: string;
   /** Suggestions for what has been typed (Suggester.suggest), or [] while the list is still loading. */
   suggest: (typed: string) => string[];
-  /**
-   * The name that is exactly what was typed (Suggester.exact), or null. When the typed text is not a full name, Submit
-   * sends the first suggestion instead (it is marked), so Submit and tapping a suggestion behave the same way.
-   */
-  exact?: (typed: string) => string | null;
   /** Send a guess (typed and Submit, Enter, or a tapped suggestion). Ignored while disabled or locked out. */
   onSubmit: (text: string) => void;
   /** The button's label (Blitz "Submit", Snippet "Lock in"). Change it later with setSubmitLabel. */
@@ -56,7 +51,7 @@ export interface GuessBox {
   el: HTMLElement;
   input: HTMLInputElement;
   value(): string;
-  /** What Submit would send now: the exact name typed, else the first suggestion, else the typed text; '' when empty. */
+  /** What Submit would send now: exactly what is typed (trimmed); '' when empty. */
   pick(): string;
   /**
    * Time is running out: send whatever is in the box (as Submit would), unless it is empty, turned off or locked out.
@@ -109,32 +104,18 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
     if (text !== undefined) submit.textContent = text;
     else if (!off && !locked) submit.textContent = label;
   };
-  /** The suggestions for what is typed, and the one Submit sends (null: Submit sends the typed text as it is). */
-  const choices = (): { names: string[]; chosen: string | null } => {
-    const typed = input.value;
-    if (typed.trim() === '') return { names: [], chosen: null };
-    const names = o.suggest(typed).slice(0, CONFIG.guessing.suggestions);
-    const exact = o.exact?.(typed) ?? null;
-    if (exact) return { names, chosen: exact };
-    return { names, chosen: names[0] ?? null };
-  };
-  const pick = () => {
-    const text = input.value.trim();
-    if (!text) return '';
-    return choices().chosen ?? text;
-  };
+  const pick = () => input.value.trim();
   let listKey = '';
   const paintList = () => {
-    const { names: all, chosen } = choices();
-    const names = off || locked ? [] : all;
+    const typed = input.value;
+    const names = off || locked || typed.trim() === '' ? [] : o.suggest(typed).slice(0, CONFIG.guessing.suggestions);
     // The game repaints the box many times a second: only rebuild the buttons when they change, or a tap that lands
     // between pointerdown and click hits a button that was just replaced and does nothing (it took several taps).
-    const key = JSON.stringify([names, chosen]);
+    const key = JSON.stringify(names);
     if (key === listKey) return;
     listKey = key;
     list.replaceChildren(...names.map((n) => h('li', {}, h('button', {
-      class: `ph-suggest guess-pick${n === chosen ? ' top' : ''}`, type: 'button', 'data-suggestion': n,
-      ...(n === chosen ? { 'data-chosen': '', 'aria-current': 'true' } : {}),
+      class: 'ph-suggest guess-pick', type: 'button', 'data-suggestion': n,
       // pointerdown keeps the keyboard up on phones (the input does not lose focus before the tap lands)
       onpointerdown: (e: Event) => e.preventDefault(),
       onclick: () => { if (off || locked) return; input.value = n; o.onSubmit(n); },
@@ -144,7 +125,6 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   const send = () => {
     const text = pick();
     if (!text || off || locked) return false;
-    if (input.value !== text) { input.value = text; keep(); }
     o.onSubmit(text);
     return true;
   };

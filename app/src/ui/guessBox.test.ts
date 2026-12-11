@@ -11,7 +11,7 @@ function make() {
   const sent: string[] = [];
   const box = createGuessBox({
     label: 'Song title', placeholder: '…',
-    suggest: (t) => s.suggest(t), exact: (t) => s.exact(t),
+    suggest: (t) => s.suggest(t),
     onSubmit: (t) => sent.push(t),
   });
   document.body.replaceChildren(box.el);
@@ -21,29 +21,12 @@ function make() {
 }
 
 describe('guess box', () => {
-  it('Submit sends the marked first suggestion for a partial name, so it matches tapping it', () => {
+  it('Submit sends exactly what was typed, never a suggestion in its place', () => {
     const { box, sent, type, submit } = make();
-    type('quiet h');
-    const marked = box.el.querySelector('[data-chosen]');
-    expect(marked?.textContent).toBe('Quiet Harbor');
-    expect(box.pick()).toBe('Quiet Harbor');
+    type('quiet h ');
+    expect(box.el.querySelectorAll('[data-suggestion]').length).toBeGreaterThan(0);
     submit();
-    expect(sent).toEqual(['Quiet Harbor']);
-    expect(box.input.value).toBe('Quiet Harbor');
-  });
-
-  it('a full name typed is sent as that name, even when it is not the first suggestion', () => {
-    const { sent, type, submit } = make();
-    type('paper');
-    submit();
-    expect(sent).toEqual(['Paper']);
-  });
-
-  it('with no suggestion the typed text goes as it is', () => {
-    const { sent, type, submit } = make();
-    type('Zzz nothing');
-    submit();
-    expect(sent).toEqual(['Zzz nothing']);
+    expect(sent).toEqual(['quiet h']);
   });
 
   it('a suggestion tap sends that name', () => {
@@ -91,15 +74,6 @@ describe('guess box', () => {
     box.destroy();
     box.setDisabled(false);
     expect(box.autoSend()).toBe(true);
-    expect(sent).toEqual(['Quiet Harbor']);
-  });
-});
-
-describe('Suggester.exact', () => {
-  it('finds a full name ignoring case, punctuation and a leading The', () => {
-    const s = new Suggester(['The Paper Lantern', 'Quiet Harbor']);
-    expect(s.exact('paper lantern')).toBe('The Paper Lantern');
-    expect(s.exact('quiet-harbor!')).toBe('Quiet Harbor');
-    expect(s.exact('quiet')).toBeNull();
+    expect(sent).toEqual(['quiet']);
   });
 });

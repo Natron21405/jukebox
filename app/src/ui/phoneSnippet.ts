@@ -199,7 +199,6 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     box = createGuessBox({
       label: NAME_TARGET_LABELS[target()], placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
-      exact: (typed) => suggester?.exact(typed) ?? null,
       onSubmit: (text) => void send(text),
       submitLabel: lockLabel, extra, keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
     });

@@ -585,6 +585,28 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     }
   });
 
+  it('after the final results, the host screen leaving closes the old game on the phones', async () => {
+    const before = { ...CONFIG.net };
+    CONFIG.net.hostAwaySeconds = 0.03;
+    CONFIG.net.hostGoneSeconds = 0.08;
+    try {
+      const backend = createFakeBackend();
+      const host = await startHost(backend);
+      const code = roomCode(host.root);
+      const p = await startPhone(backend, memoryKV(), code);
+      await submitJoin(p.root, code, 'Ann');
+      const creds = backend.hostCredsFor(code);
+      await backend.hostUpdateRoom(creds.roomId, creds.hostToken, { status: 'over' });
+      await new Promise((r) => setTimeout(r, 60));
+      await host.app.stop(); // the host closes the tab (the room is still there)
+      await new Promise((r) => setTimeout(r, 120));
+      expect(q(p.root, '[data-ended=ended]')).not.toBeNull();
+      expect(p.root.textContent).toContain('The host ended the game');
+    } finally {
+      Object.assign(CONFIG.net, before);
+    }
+  });
+
   it('End game shows "The host ended the game", never the host-away cover', async () => {
     const before = { ...CONFIG.net };
     CONFIG.net.hostAwaySeconds = 0.03;

@@ -58,15 +58,6 @@ export class Suggester {
    * 3. from fuzzyFromLetters letters on, the start of the name or of a later word is one letter off ("beyonse").
    * Accents, punctuation, case and a leading "The" are ignored.
    */
-  /** The name that is exactly what was typed (ignoring accents, punctuation, case and a leading "The"), most popular first, or null. */
-  exact(typed: string): string | null {
-    const q = normalizeTitle(typed);
-    if (!q) return null;
-    const qc = q.replace(/ /g, '');
-    const e = this.entries.find((x) => x.norm === q) ?? this.entries.find((x) => x.compact === qc);
-    return e ? e.display : null;
-  }
-
   suggest(typed: string, limit: number = CONFIG.guessing.suggestions): string[] {
     const q = normalizeTitle(typed);
     if (!q) return [];

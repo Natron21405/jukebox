@@ -1,13 +1,13 @@
 import { keepScreenAwake } from './wakeLock';
 import {
-  MODE_LABELS, checkCanStart, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
+  CONFIG, MODE_LABELS, checkCanStart, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
   type GameMode, type GameSetup, type GameSong,
 } from '../logic';
 import {
   HostSession, clearOldHostStorage, createHostRoom, loadPublicState, setupStore, watchRoom,
   type Backend, type KV, type PlayerRow, type PublicRoomState,
 } from '../net';
-import { h, show } from './dom';
+import { h, show, withTimeout } from './dom';
 import { hostStage, icon, wave } from './kit';
 import { htmlClipPlayer, type ClipPlayer, type HostGame } from './hostGame';
 import { HOST_SCREENS, makeAll } from './modeScreens';
@@ -131,7 +131,12 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
           : h('p', { class: 'big-line' }, 'Setting up your game…'),
         retry && h('button', { class: 'hbtn primary', 'data-action': 'create', onclick: () => void create() }, 'Try again'))));
   }
-  const homeLink = () => h('a', { class: 'hbtn quiet', href: HOME_HASH, 'data-action': 'home' }, icon('home', 24), 'Home');
+  /**
+   * Home from the host page: this room can never be hosted again (its key lives only in this page), so close it and
+   * every phone shows "The host ended the game" instead of waiting on it. Best effort; the link goes home either way.
+   */
+  const closeRoomOnLeave = () => { if (session) void withTimeout(session.deleteRoom(true), CONFIG.net.actionTimeoutSeconds * 1000).catch(() => undefined); };
+  const homeLink = () => h('a', { class: 'hbtn quiet', href: HOME_HASH, 'data-action': 'home', onclick: closeRoomOnLeave }, icon('home', 24), 'Home');
 
   function playerItem(p: PlayerRow) {
     const armed = kickArmed === p.id;
@@ -257,7 +262,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
       item('open-songs', 'note', 'Song settings', openSongs),
       hasPlayers && item('kick-mode', 'kick', 'Remove a player', () => { kickMode = true; kickArmed = null; render(); }),
       h('hr', {}),
-      h('a', { class: 'menu-item', role: 'menuitem', href: HOME_HASH, 'data-action': 'home', onclick: close }, icon('home', 28), 'Home'));
+      h('a', { class: 'menu-item', role: 'menuitem', href: HOME_HASH, 'data-action': 'home', onclick: () => { closeRoomOnLeave(); close(); } }, icon('home', 28), 'Home'));
   }
 
   function lobbyView(s: PublicRoomState) {

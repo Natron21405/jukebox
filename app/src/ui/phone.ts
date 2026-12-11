@@ -470,7 +470,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   function paintHostCover(stage: 'away' | 'gone') {
     if (stopped || !seat || hostHere === true) return;
     if (!cover.hidden) return; // this phone is the one cut off: "Reconnecting…" says so
-    if (state?.room.status === 'over') return; // the game is finished: keep the final standings on screen
+    // The game is finished and the host's screen has left (closed, gone home, or another game): this old game can never
+    // carry on, so leave it ("The host ended the game") rather than keep the phone on its final standings for good.
+    if (state?.room.status === 'over') { void gone('ended'); return; }
     const { name } = seat;
     hostCover.replaceChildren(phoneScreen('host-away', {
       attrs: { 'data-host-stage': stage },

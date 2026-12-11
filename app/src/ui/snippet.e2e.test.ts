@@ -137,6 +137,10 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     expect(q(hostRoot, '[data-action=next]')!.textContent).toContain('Final results');
 
     // Count it on Ben's wrong first answer: he moves to the 1-second clip, level with Ana: sudden death.
+    // Only Ben's latest answer shows; "+1 more" opens his whole list, each with its own Count it.
+    expect(row('Ben').querySelectorAll('[data-guess]').length).toBe(1);
+    q<HTMLButtonElement>(row('Ben'), '[data-action=more-guesses]')!.click();
+    await until(() => row('Ben').querySelectorAll('[data-guess]').length === 2, 'Ben\'s full list');
     q(row('Ben'), '[data-stage="0"] [data-override=true]')!.click();
     await until(() => row('Ben').getAttribute('data-round') === String(CONFIG.snippet.points[0]), 'Count it scored');
     await until(() => q(hostRoot, '[data-action=next]')!.textContent!.includes('Sudden death'), 'sudden death button');

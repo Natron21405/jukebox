@@ -1332,3 +1332,15 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 /* Home: a smaller mark and title leave room for Host again. */
 .home-stage { gap: 26px; }
 .home-stage .home-title { font-size: 76px; line-height: 80px; }
+
+/* Snippet reveal: one guess per row, "+N more" opens that player's whole list in place (the row grows). */
+.bz-more {
+  align-self: flex-start; height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: var(--surface); color: var(--muted);
+  font: inherit; font-size: 16px; font-weight: 700; line-height: 26px; cursor: pointer; white-space: nowrap;
+}
+.bz-more:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.reveal .rows .bz-answers:not(.open) { gap: 2px; }
+.reveal .rows .lb-row:has(.bz-answers.open) { height: auto; min-height: var(--row-h); padding-top: 10px; padding-bottom: 10px; }
+.reveal .rows .bz-answers.open { font-size: 22px; line-height: 28px; gap: 6px; overflow: visible; }
+.reveal .rows .bz-answers.open .judge-one { height: 30px; font-size: 18px; padding: 0 10px; }
+.reveal .rows .bz-answers.open .ic { width: 20px; height: 20px; }

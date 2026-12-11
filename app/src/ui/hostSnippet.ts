@@ -384,16 +384,35 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     return closedView({ stageTag: songTag(s), stageRest: MODE_NAME[mode], code: deps.code, line: 'Counting up the scores…', onShow: () => void endNow() }, ...alerts());
   }
 
-  /** The Answer cell: each typed guess with its mark and the host's one override control (Count it / Reject / Undo). */
-  function answerCell(guesses: ReadonlyArray<{ id: string; text: string; checker: boolean; override: boolean | null }>, tag: (i: number) => Record<string, string>) {
+  /**
+   * The Answer cell: one guess per player with its mark and the host's override control (Count it / Reject / Undo).
+   * Only the most recent guess shows (Nathan: a player with many wrong clips spilled into the rows below), unless the
+   * host already ruled on an earlier one: then that one stays, so its Undo is still there. "+N more" opens the whole
+   * list in that row (the row grows; others move down), each guess with its own Count it; "Show less" closes it.
+   */
+  const openRows = new Set<string>();
+  function answerCell(key: string, guesses: ReadonlyArray<{ id: string; text: string; checker: boolean; override: boolean | null }>, tag: (i: number) => Record<string, string>) {
     if (guesses.length === 0) {
       return h('span', { class: 'c-artist bz-answers', 'data-mark': 'answer', 'data-ok': 'none' }, h('span', { class: 'typed none' }, 'No answer'));
     }
-    return h('span', { class: `bz-answers${guesses.length > 1 ? ' two' : ''}${guesses.length > 2 ? ' many' : ''}`, 'data-mark': 'answer' },
-      ...guesses.map((g, i) => {
-        const ok = g.override ?? g.checker;
-        return artistGuess({ playerId: g.id, typed: g.text, hit: ok, override: g.override, set: override, attrs: { 'data-guess': g.id, 'data-ok': String(ok), ...tag(i) } });
-      }));
+    const one = (i: number) => {
+      const g = guesses[i];
+      const ok = g.override ?? g.checker;
+      return artistGuess({ playerId: g.id, typed: g.text, hit: ok, override: g.override, set: override, attrs: { 'data-guess': g.id, 'data-ok': String(ok), ...tag(i) } });
+    };
+    const open = guesses.length > 1 && openRows.has(key);
+    const toggle = (label: string) => h('button', {
+      class: 'bz-more', type: 'button', 'data-action': open ? 'fewer-guesses' : 'more-guesses',
+      onclick: () => { if (open) openRows.delete(key); else openRows.add(key); draw(); },
+    }, label);
+    if (open) {
+      return h('span', { class: 'bz-answers open', 'data-mark': 'answer', 'data-guesses': String(guesses.length) },
+        ...guesses.map((_, i) => one(i)), toggle('Show less'));
+    }
+    let i = guesses.length - 1;
+    for (let k = guesses.length - 1; k >= 0; k--) if (guesses[k].override !== null) { i = k; break; }
+    return h('span', { class: 'bz-answers', 'data-mark': 'answer', 'data-guesses': String(guesses.length) },
+      one(i), guesses.length > 1 ? toggle(`+${guesses.length - 1} more`) : null);
   }
 
   function revealScreen(s: HostState) {
@@ -411,7 +430,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
         guess: [r?.stage != null
           ? h('span', { class: 'c-guess bz-when sn-clip', 'data-clip': String(r.stage) }, `${CONFIG.snippet.clipSeconds[r.stage]}s clip`)
           : h('span', { class: 'c-guess bz-when none', 'data-clip': '' }, r && r.guesses.length === 0 && r.passes.length > 0 ? 'Passed' : '—')],
-        artist: answerCell(r?.guesses ?? [], (i) => ({ 'data-stage': String(r!.guesses[i].stage) })),
+        artist: answerCell(`${s.round!.id}|${b.id}`, r?.guesses ?? [], (i) => ({ 'data-stage': String(r!.guesses[i].stage) })),
         round: h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, pts > 0 ? `+${pts.toLocaleString('en-US')}` : '0'),
         total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
@@ -436,7 +455,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     return suddenRevealScreen_({
       s, rv, mode, code: deps.code, busy, stageClass: 'reveal-blitz reveal-snippet',
       auto: (label) => auto.view(`reveal:${s.round!.id}`, normalizeSettings(s.room.settings).autoAdvance, label),
-      answerCell: (r) => answerCell(r?.guesses ?? [], (i) => ({ 'data-try': String(r!.guesses[i].tryNo) })),
+      answerCell: (r) => answerCell(`${s.round!.id}|${r?.playerId ?? ''}`, r?.guesses ?? [], (i) => ({ 'data-try': String(r!.guesses[i].tryNo) })),
       onNext: () => onRevealNext(rv.outcome.status, s),
     }, ...alerts());
   }

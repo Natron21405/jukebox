@@ -43,7 +43,7 @@ const MAX_RETRIES = 4;
 const fail = (reason: string): MatchResponse => ({ ok: false, reason });
 const tokensOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string' && t.length >= 16 && t.length <= 64).slice(0, CONFIG.turns.maxRemembered + 5) : []);
 const tokenOf = (v: unknown): string | null => (typeof v === 'string' && v.length >= 16 && v.length <= 64 ? v : null);
-const deleteAfter = (m: MatchState) => m.updatedAt + keepMs();
+const deleteAfter = (m: MatchState) => m.updatedAt + keepMs(m);
 
 /** Load a match, tick it, run `act`, save if it changed (retrying on a clash). */
 async function withMatch(d: ServerDeps, rawCode: unknown, act: (m: MatchState, now: number) => MatchResponse | Promise<MatchResponse>): Promise<MatchResponse> {

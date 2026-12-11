@@ -60,28 +60,33 @@ describe('turn-based server: Duel', () => {
     expect(v.songs.length).toBe(15);
   });
 
-  it('closes a duel after 24 hours as a win for whoever played', async () => {
+  it('never times out a duel: it waits, then carries on when the other player comes back', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 2, perSet: 3 }, name: 'Nathan' }));
     const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
-    await playSet(f.api, c.code, c.token, 3, 1800); // no usable year: 0 points
+    await playSet(f.api, c.code, c.token, 3, 1800);
     await playSet(f.api, c.code, s.token, 3, 1960);
-    await playSet(f.api, c.code, s.token, 3, 1960); // Sam is through set 2, Nathan never plays it
-    f.advance(CONFIG.turns.turnHours * HOUR + 1);
-    const v = ok(await f.api.view(c.code, c.token)).view;
+    await playSet(f.api, c.code, s.token, 3, 1960); // Sam is through set 2, Nathan hasn't played it
+    f.advance(30 * 24 * HOUR);
+    let v = ok(await f.api.view(c.code, c.token)).view;
+    expect(v.status).toBe('open');
+    expect(v.sets[1].deadline).toBeNull();
+    await playSet(f.api, c.code, c.token, 3, 1800);
+    v = ok(await f.api.view(c.code, c.token)).view;
     expect(v.status).toBe('over');
-    expect(v.end).toBe('expired');
+    expect(v.end).toBe('done');
     expect(v.winners).toEqual(['p2']);
   });
 
-  it('ends with no winner when nobody takes the second seat', async () => {
+  it('keeps a duel open for its second player however long it takes', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
     await playSet(f.api, c.code, c.token, 5);
-    f.advance(25 * HOUR);
+    f.advance(60 * 24 * HOUR);
     const v = ok(await f.api.view(c.code, c.token)).view;
-    expect(v.end).toBe('nobody');
-    expect(v.winners).toEqual([]);
+    expect(v.status).toBe('open');
+    expect(v.canJoin).toBe(true);
+    ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
   });
 
   it('resumes a started song on the same clock and closes it as no answer once far too late', async () => {

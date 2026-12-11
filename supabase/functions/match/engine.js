@@ -114,6 +114,8 @@ var CONFIG = {
     turnHours: 24,
     /** Finished or closed matches (and ones nobody touched) are deleted after this many days without activity. */
     keepDays: 14,
+    /** A Duel has no time limit (Nathan, 2026-12-11): an open one is kept this long after its last turn. */
+    duelKeepDays: 365,
     /** The match code: this many characters from the alphabet below (shown as two groups of 4: K7QF-29XB). */
     codeLength: 8,
     /** No 0/O, 1/I/L, 5/S, 2/Z: easy to read back. */
@@ -786,7 +788,8 @@ function chooseNextSong(pool, f, rng) {
 var T = CONFIG.turns;
 var HOUR = 36e5;
 var turnMs = () => T.turnHours * HOUR;
-var keepMs = () => T.keepDays * 24 * HOUR;
+var setDeadline = (m, i) => m.kind === "duel" || m.openedAt[i] === void 0 ? null : m.openedAt[i] + turnMs();
+var keepMs = (m) => (m?.kind === "duel" && m.status === "open" ? T.duelKeepDays : T.keepDays) * 24 * HOUR;
 var clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 var pickInt = (raw, r, fallback) => clamp(typeof raw === "number" && Number.isFinite(raw) ? Math.round(raw) : fallback, r.min, r.max);
 function normalizeMatchSettings(raw) {
@@ -937,16 +940,12 @@ function tick(m, now) {
       changed = true;
       continue;
     }
-    const deadline = m.openedAt[k - 1] + turnMs();
-    if (now < deadline) break;
+    const deadline = setDeadline(m, k - 1);
+    if (deadline === null || now < deadline) break;
     changed = true;
     const through = inPlay.filter((p) => finishedSet(m, p, k));
     if (m.players.length < 2) {
       finish(m, "nobody", deadline, []);
-      break;
-    }
-    if (m.kind === "duel") {
-      finish(m, "expired", deadline, through.length === 1 ? [through[0].id] : topOf(m, inPlay));
       break;
     }
     if (through.length === 0) {
@@ -1077,7 +1076,7 @@ function viewOf(m, token, now, brief = false) {
     sets: Array.from({ length: m.settings.sets }, (_, i) => ({
       no: i + 1,
       openedAt: m.openedAt[i] ?? null,
-      deadline: m.openedAt[i] !== void 0 ? m.openedAt[i] + turnMs() : null
+      deadline: setDeadline(m, i)
     })),
     openSet: m.openedAt.length,
     players,
@@ -1169,7 +1168,7 @@ var MAX_RETRIES = 4;
 var fail = (reason) => ({ ok: false, reason });
 var tokensOf = (v) => Array.isArray(v) ? v.filter((t) => typeof t === "string" && t.length >= 16 && t.length <= 64).slice(0, CONFIG.turns.maxRemembered + 5) : [];
 var tokenOf = (v) => typeof v === "string" && v.length >= 16 && v.length <= 64 ? v : null;
-var deleteAfter = (m) => m.updatedAt + keepMs();
+var deleteAfter = (m) => m.updatedAt + keepMs(m);
 async function withMatch(d, rawCode, act) {
   const code = typeof rawCode === "string" ? cleanMatchCode(rawCode) : "";
   if (code.length !== CONFIG.turns.codeLength) return fail("no-match");

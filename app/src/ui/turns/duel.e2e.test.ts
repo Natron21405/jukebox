@@ -137,4 +137,37 @@ describe('Duel through the phone screens', () => {
     await until(() => home.querySelectorAll('[data-your-games] .yg-row[data-tone]').length === 2 && home.querySelector('[data-tone=go]'), 'Your games');
     expect(home.querySelector('[data-tone=go]')!.getAttribute('data-match')).toBe(again);
   });
+  it('a rejoin link takes the seat back on another phone and leaves the address bar', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const nathan = phone();
+    mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
+    name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
+    q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();
+    await until(() => nathan.hash.startsWith('#/m/'), 'the match link');
+    const code = nathan.hash.slice(4);
+    await open(nathan, f, code);
+    await playSet(nathan);
+    await open(nathan, f, code); // back later: the wait screen
+    (await until(() => q<HTMLButtonElement>(nathan.root, '[data-turns=wait] [data-action=rejoin-link]'), 'the rejoin button')).click();
+    await until(() => nathan.shared.length, 'the rejoin share');
+    const url = nathan.shared[0].split(' ').pop()!;
+    expect(url).toMatch(new RegExp(`#/m/${code}/seat/[A-Za-z0-9_-]{16,64}$`));
+    expect(nathan.shared[0]).toContain('Keep this link to yourself');
+    await nathan.stop?.();
+
+    // A fresh browser (nothing stored) opens the link: it is Nathan again, waiting on his opponent.
+    const other = phone();
+    const replaced: string[] = [];
+    const seat = url.split('/seat/')[1];
+    const page = await mountMatch(other.root, {
+      api: f.api, kv: other.kv, code, seat, replaceUrl: (u) => replaced.push(u), pageUrl: () => 'https://example.invalid/jukebox/',
+      go: (h) => { other.hash = h; }, sound: silentTurnSound(), share: async () => 'shared',
+    });
+    await until(() => q(other.root, '[data-turns=wait]') || q(other.root, '[data-turns=turn]'), 'Nathan’s seat');
+    expect(q(other.root, '[data-turns=claim]')).toBeNull();
+    expect(matchStore(other.kv).get(code)?.name).toBe('Nathan');
+    expect(replaced).toEqual([`https://example.invalid/jukebox/#/m/${code}`]);
+    await page.stop();
+  });
 });

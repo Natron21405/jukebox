@@ -3,7 +3,7 @@ import { cleanMatchCode } from '../logic/match/engine';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
 export type Route = { page: 'home' } | { page: 'host'; again?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
-  | { page: 'turns' } | { page: 'match'; code: string };
+  | { page: 'turns' } | { page: 'match'; code: string; seat?: string };
 
 function safeDecode(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
@@ -19,6 +19,7 @@ function safeDecode(s: string): string {
  *   #/how[/closest-year|timeline|blitz|snippet|host]  How to play: the rules of each game and how to host
  *   #/turns        start a turn-based game (Duel or Group) played by message
  *   #/m/K7QF29XB   a turn-based match (the link players send each other)
+ *   #/m/K7QF29XB/seat/TOKEN  a player's own rejoin link: takes their seat back on another phone or browser
  *   anything else  the home page
  */
 export function parseRoute(hash: string): Route {
@@ -26,7 +27,11 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'host') return parts[1] === 'again' ? { page: 'host', again: true } : { page: 'host' };
   if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
   if (parts[0] === 'turns') return { page: 'turns' };
-  if (parts[0] === 'm' && parts[1]) return { page: 'match', code: cleanMatchCode(safeDecode(parts[1])) };
+  if (parts[0] === 'm' && parts[1]) {
+    const code = cleanMatchCode(safeDecode(parts[1]));
+    const seat = parts[2] === 'seat' && parts[3] ? safeDecode(parts[3]) : '';
+    return /^[A-Za-z0-9_-]{16,64}$/.test(seat) ? { page: 'match', code, seat } : { page: 'match', code };
+  }
   if (parts[0] === 'join') return { page: 'phone', code: parts[1] ? cleanRoomCode(safeDecode(parts[1])) : '' };
   return { page: 'home' };
 }

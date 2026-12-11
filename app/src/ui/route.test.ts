@@ -18,6 +18,9 @@ describe('routes', () => {
     expect(parseRoute('#/turns')).toEqual({ page: 'turns' });
     expect(parseRoute('#/m/k7qf-39xb')).toEqual({ page: 'match', code: 'K7QF39XB' });
     expect(parseRoute('#/m')).toEqual({ page: 'home' });
+    const token = '0b6f1c9e-2d4a-4c1b-9f3e-7a8b9c0d1e2f';
+    expect(parseRoute(`#/m/k7qf39xb/seat/${token}`)).toEqual({ page: 'match', code: 'K7QF39XB', seat: token });
+    expect(parseRoute('#/m/K7QF39XB/seat/short')).toEqual({ page: 'match', code: 'K7QF39XB' }); // a broken token is dropped
   });
   it('builds the join link on the same site and path, dropping any old query or hash', () => {
     expect(joinUrl('https://example.github.io/jukebox/?x=1#/host', 'ABCD')).toBe('https://example.github.io/jukebox/#/join/ABCD');

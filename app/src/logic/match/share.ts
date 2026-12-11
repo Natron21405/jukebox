@@ -113,6 +113,17 @@ export function matchUrl(pageUrl: string, code: string): string {
   return u.toString();
 }
 
+/**
+ * A player's own rejoin link: the match address plus their seat, so they can carry on in another browser or on another
+ * phone (a seat is otherwise only remembered by the browser that took it). Anyone with it plays as them.
+ */
+export function seatUrl(pageUrl: string, code: string, token: string): string {
+  const u = new URL(pageUrl);
+  u.search = '';
+  u.hash = `#/m/${code}/seat/${encodeURIComponent(token)}`;
+  return u.toString();
+}
+
 /** Seconds a set takes, roughly, for the start page ("about 4 min a turn"). */
 export function turnMinutes(perSet: number, secondsPerSong: number): number {
   return Math.max(1, Math.round((perSet * (secondsPerSong + 15)) / 60));

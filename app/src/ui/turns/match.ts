@@ -1,6 +1,6 @@
 import { CONFIG, MODE_LABELS, suggestName } from '../../logic';
 import {
-  formatMatchCode, matchFacts, matchUrl, nameList, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
+  formatMatchCode, matchFacts, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
   type MatchView, type PlayedSong,
 } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
@@ -27,6 +27,10 @@ export interface MatchPageDeps {
   sound?: TurnSound;
   now?: () => number;
   share?: ShareFn;
+  /** From a rejoin link (#/m/CODE/seat/TOKEN): take this seat back in this browser. */
+  seat?: string;
+  /** Takes the seat out of the address bar once it is remembered (tests leave it out). */
+  replaceUrl?: (url: string) => void;
 }
 
 export interface MatchPage { stop(): Promise<void> }
@@ -59,9 +63,22 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   document.addEventListener('visibilitychange', onVisible);
 
   // ------------------------------------------------------------------ loading
+  let seatFromLink = deps.seat ?? null;
+  const replaceUrl = deps.replaceUrl ?? ((url: string) => { try { history.replaceState(null, '', url); } catch { /* not in a browser */ } });
+
   async function load() {
     if (stopped) return;
     if (!view) show(loadingScreen());
+    // A rejoin link: this browser takes the seat back, and the seat leaves the address bar (it is a key to the seat).
+    if (seatFromLink) {
+      const seat = seatFromLink;
+      seatFromLink = null;
+      const r = await api.join({ code, name: '', tokens: [seat] });
+      if (stopped) return;
+      replaceUrl(link());
+      if (r.ok && r.kind === 'resumed') { remember(r.view, r.token); view = r.view; hub(); return; }
+      if (!r.ok && r.reason === 'no-match') { gone(); return; }
+    }
     if (token) {
       const r = await api.view(code, token);
       if (stopped) return;
@@ -223,7 +240,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         lastSet >= 1 ? setTable(v, lastSet) : scoreCard(v, 'Players'),
         footNote('Turn your sound up or put in headphones.'),
       ],
-      foot: [btn],
+      foot: [btn, rejoinButton()],
       attrs: { 'data-turns': 'turn', 'data-set': String(set) },
     });
   }
@@ -234,9 +251,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const title = alone ? (v.kind === 'duel' ? 'Send it to a friend' : 'Send it to your friends') : others.length ? `Waiting on ${nameList(others.map((p) => p.name))}` : 'Waiting';
     const left = timeLeftText(v);
     const text = alone
-      ? `Your set is in. Send the link: ${v.kind === 'duel' ? 'whoever opens it first' : 'anyone who opens it before set 2'} plays the same songs.`
+      ? `Your set is in. Send the link: ${v.kind === 'duel' ? 'whoever opens it first' : 'everyone who opens it'} plays the same songs.`
       : v.kind === 'duel'
-        ? `${others[0]?.name ?? 'They'} ${left ? `has ${left.replace(' left', '')}` : 'has a day'} to play. If the time runs out, you win.`
+        ? `It’s ${others[0]?.name ?? 'their'}${others[0] ? '’s' : ''} turn. No time limit: this page shows it as soon as they have played.`
         : `The next set opens once everyone has played, or when the time runs out${left ? ` (${left})` : ''}.`;
     const last = Math.floor(v.me!.next / v.settings.perSet);
     return phoneScreen('wait', {
@@ -246,7 +263,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         last >= 1 ? setTable(v, last) : scoreCard(v, 'Players'),
         codeLine(),
       ],
-      foot: [sendButton(v, 'primary'), homeButton()],
+      foot: [sendButton(v, 'primary'), homeButton(), rejoinButton()],
       attrs: { 'data-turns': 'wait' },
     });
   }
@@ -362,6 +379,25 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         if (stopped) return;
         if (how === 'copied') { b.textContent = 'Link copied · paste it in your chat'; }
         else if (how === 'failed') { b.textContent = 'Copy the link below'; root.querySelector('[data-code-line]')?.classList.add('show'); }
+      });
+    });
+    return b;
+  }
+
+  /**
+   * "Playing on another phone?": the player's own rejoin link (their seat lives only in this browser otherwise). Shared
+   * or copied like Send; the words say to keep it private, because whoever opens it plays as them.
+   */
+  function rejoinButton() {
+    const b = h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'rejoin-link' }, 'Playing on another phone? Copy your rejoin link');
+    b.addEventListener('click', () => {
+      if (!token) return;
+      const url = seatUrl(deps.pageUrl(), code, token);
+      void share({ text: 'My seat in our Jukebox game. Keep this link to yourself: whoever opens it plays as me.', url }).then((how) => {
+        if (stopped) return;
+        if (how === 'copied' || how === 'shared') b.textContent = 'Rejoin link ready · open it on your other phone';
+        else if (how === 'failed') { b.replaceWith(h('div', { class: 'tb-code show', 'data-rejoin-line': '' }, h('span', {}, 'Your rejoin link (keep it to yourself)'),
+          h('input', { class: 'ph-input tb-link', readonly: true, value: url, 'aria-label': 'Your rejoin link', onfocus: (e: Event) => (e.target as HTMLInputElement).select() }))); }
       });
     });
     return b;

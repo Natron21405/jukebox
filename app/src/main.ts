@@ -54,7 +54,7 @@ async function route() {
   current = r.page === 'home' ? mountHome(root, kv, matches)
     : r.page === 'how' ? mountHow(root, r.tab)
     : r.page === 'turns' ? mountStart(root, { api: matches, kv, go })
-    : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, pageUrl: () => location.href, go })
+    : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, seat: r.seat, pageUrl: () => location.href, go })
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick' })
     : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
   window.scrollTo(0, 0);

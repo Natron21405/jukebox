@@ -114,7 +114,8 @@ describe('Snippet Duel through the phone screens', () => {
 
     let m = f.peek(code)!;
     expect(m.players[0].score).toBe(CONFIG.snippet.points[0] + CONFIG.snippet.points[1]);
-    expect(m.players[0].data).toEqual({ stages: 0 + 1 + CONFIG.snippet.clipSeconds.length });
+    expect(m.players[0].data).toMatchObject({ stages: 0 + 1 + CONFIG.snippet.clipSeconds.length });
+    expect(typeof (m.players[0].data as { timeMs: unknown }).timeMs).toBe('number'); // the tie-break (the test clock stands still)
 
     // Sam joins and plays both sets, seeing Nathan's clip on each set-1 song.
     await open(sam, f, code);

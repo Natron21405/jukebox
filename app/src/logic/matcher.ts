@@ -56,9 +56,11 @@ export function editDistance(a: string, b: string): number {
   return d[m][n];
 }
 
-export function allowedEdits(targetCompactLength: number): number {
+export function allowedEdits(
+  targetCompactLength: number, table: ReadonlyArray<{ minLength: number; maxEdits: number }> = CONFIG.matcher.editsByLength,
+): number {
   let edits = 0;
-  for (const row of CONFIG.matcher.editsByLength) {
+  for (const row of table) {
     if (targetCompactLength >= row.minLength) edits = row.maxEdits;
   }
   return edits;

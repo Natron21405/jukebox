@@ -32,6 +32,27 @@ describe('matchTitle', () => {
     expect(t('moon zebra', 'Moon Zebra - Live')).toBe(true);
     expect(t('remastered 2011', 'Moon Zebra (Remastered 2011)')).toBe(false);
   });
+  it('allows one typo from 4 letters, none below', () => {
+    expect(t('zorb', 'Zorp')).toBe(true);
+    expect(t('zrop', 'Zorp')).toBe(true);
+    expect(t('zorps', 'Zorp')).toBe(true);
+    expect(t('zorbs', 'Zorp')).toBe(false);
+    expect(t('zip', 'Zap')).toBe(false);
+    expect(t('zaps', 'Zip')).toBe(false);
+  });
+  it('allows one small word left out of a title of 3+ words, typo room included', () => {
+    expect(t('rumble around clock', 'Rumble Around the Clock')).toBe(true);
+    expect(t('rumble arond clock', 'Rumble Around the Clock')).toBe(true);
+    expect(t('sweet zebra mine', "Sweet Zebra O' Mine")).toBe(true);
+    expect(t('rumble clock', 'Rumble Around the Clock')).toBe(false); // two words left out
+    expect(t('rumble around the', 'Rumble Around the Clock')).toBe(false); // "clock" is not a small word
+    expect(t('moon of zebras', 'Moon of the Zebras')).toBe(true);
+  });
+  it('refuses a near guess that is exactly another song in the bank (titleDecoys)', () => {
+    expect(matchTitle('Flux', { title: 'Plux', titleDecoys: ['flux'] }).matched).toBe(false);
+    expect(matchTitle('Plxu', { title: 'Plux', titleDecoys: ['flux'] }).matched).toBe(true);
+    expect(matchTitle('Plux', { title: 'Plux', titleDecoys: ['flux'] }).matched).toBe(true);
+  });
   it('accepts title aliases', () => {
     expect(t('zim song', 'A Very Long Official Zim Title', ['Zim Song'])).toBe(true);
   });

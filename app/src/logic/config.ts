@@ -230,6 +230,17 @@ export const CONFIG = {
       { minLength: 5, maxEdits: 1 },
       { minLength: 11, maxEdits: 2 },
     ] as ReadonlyArray<{ minLength: number; maxEdits: number }>,
+    /**
+     * Typo tolerance for song titles (Blitz, Snippet): one typo from 4 letters. Safe because a guess that is exactly
+     * another title in the bank never counts as a typo (the song's titleDecoys, tools/title-checks.mjs).
+     */
+    titleEditsByLength: [
+      { minLength: 0, maxEdits: 0 },
+      { minLength: 4, maxEdits: 1 },
+      { minLength: 11, maxEdits: 2 },
+    ] as ReadonlyArray<{ minLength: number; maxEdits: number }>,
+    /** Small words a title guess may leave out (one of them, in a title of 3 or more words): "Rock Around Clock". */
+    titleFillerWords: ['the', 'a', 'an', 'of', 'to', 'in', 'on', 'at', 'for', 'and', 'or', 'with', 'from', 'by', 'o'] as ReadonlyArray<string>,
     /** A surname alone is accepted only if it has at least this many letters. */
     minSurnameLength: 4,
   },

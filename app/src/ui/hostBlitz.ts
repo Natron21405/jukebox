@@ -24,7 +24,7 @@ import { paintSuddenClock, suddenExplainer, suddenPausedText, suddenRevealScreen
  * the room (game/blitz.ts), so a refresh carries on. Pause (top right, like the other games) freezes the song, the points
  * and the time left everywhere; its card has Resume and End game.
  *
- * Players level on points and total time for 1st after the last song play sudden death, as in Snippet (ui/speedSudden.ts):
+ * Players level on points for 1st after the last song play sudden death, as in Snippet (ui/speedSudden.ts):
  * an explainer ("The song just plays. First to name it wins."), then one song among the tied players only.
  */
 export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame {

@@ -390,7 +390,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const pts = `${myScore.toLocaleString('en-US')} points`;
     const line = won ? `${pts} · You won!` : !winner ? pts
       : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}`
-        : win?.decidedBy === 'suddenDeath' ? `${pts} · ${winner.name} won the tiebreaker` : `${pts} · ${winner.name} was faster`;
+        : `${pts} · ${winner.name} won the tiebreaker`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
     if (phone.rounds) {

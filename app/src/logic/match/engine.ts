@@ -87,6 +87,7 @@ function toMatchSong(s: Song & { previewUrl: string }): MatchSong {
   const m: MatchSong = { id: s.id, title: s.title, artists: s.artists, featuredArtists: s.featuredArtists ?? [], year: s.year, previewUrl: s.previewUrl };
   if (s.artistAliases?.length) m.artistAliases = s.artistAliases;
   if (s.titleAliases?.length) m.titleAliases = s.titleAliases;
+  if (s.titleDecoys?.length) m.titleDecoys = s.titleDecoys;
   if (s.artworkUrl) m.artworkUrl = s.artworkUrl;
   return m;
 }

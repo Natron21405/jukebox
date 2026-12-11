@@ -76,12 +76,21 @@ describe('Snippet turn rules', () => {
     expect(t).toMatchObject({ final: true, points: 0, r: { tries: [], got: null }, data: { stages: CONFIG.snippet.clipSeconds.length } });
   });
 
-  it('time limit covers every clip, window and pause; tie-break reads the running sum', () => {
+  it('time limit covers every clip, window and pause; tie-break reads the total answer time', () => {
     const c = CONFIG.snippet;
     expect(R.limitMs(title)).toBe(snippetTurnLimitMs());
     expect(snippetTurnLimitMs()).toBe(c.countdownMs + 19_000 + 4 * c.windowSeconds * 1000 + 3 * c.nextClipMs);
-    expect(R.tiebreak({ stages: 7 })).toBe(7);
+    expect(R.tiebreak({ stages: 7, timeMs: 12_345 })).toBe(12_345);
+    expect(R.tiebreak({ stages: 7 })).toBe(0); // a match started before the time was recorded
     expect(R.tiebreak('junk')).toBe(0);
-    expect(R.publicInfo({ stages: 3 })).toEqual({ stages: 3 });
+    expect(R.publicInfo({ stages: 3, timeMs: 900 })).toEqual({ stages: 3, timeMs: 900 });
+  });
+
+  it('a right answer adds its answer time; a miss adds none', () => {
+    const at = (input: unknown, data: unknown, elapsedMs: number) => R.answer({ input, prev: null, song, settings: title, data, elapsedMs });
+    expect(at({ stage: 0, text: 'Velvet Harbour Lights' }, { stages: 0, timeMs: 4_000 }, 2_500).data).toEqual({ stages: 0, timeMs: 6_500 });
+    const last = CONFIG.snippet.clipSeconds.length - 1;
+    expect(at({ stage: last, text: 'nope' }, { stages: 0, timeMs: 4_000 }, 30_000).data).toEqual({ stages: last + 1, timeMs: 4_000 });
+    expect(R.timeout({ prev: null, song, settings: title, data: { stages: 0, timeMs: 4_000 } }).data).toEqual({ stages: last + 1, timeMs: 4_000 });
   });
 });

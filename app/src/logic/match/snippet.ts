@@ -8,8 +8,9 @@ import { int, isObj, num, str, type AnswerResult, type TurnRules } from './rules
  * (`{ giveUp: true }` when the phone ran out of time). Right scores snippetPoints(stage) and ends the song; wrong or pass
  * goes on to the next clip, or ends the song with 0 after the last one. No sudden death.
  *
- * Tie-break: the sum of the clips players got their songs on (0 = the 1-second clip), a missed song counting as one
- * past the last clip. Lower is better (more songs named on shorter clips).
+ * Tie-break as in Duel Blitz: the lower total answer time over the right answers (ms from the start of the song, as
+ * the phone measured it, never more than the server's). Players level on points and time share the place.
+ * `stages` (the sum of the clips songs were named on, a miss counting one past the last) is still kept for the screens.
  */
 
 /** One clip's go: a typed guess (with the checker's verdict) or a pass (text ''). */
@@ -22,8 +23,8 @@ export interface SnipResult {
   got: number | null;
 }
 
-/** Running data: the tie-break sum. */
-export interface SnipData { stages: number }
+/** Running data: total answer time of right answers (the tie-break) and the clip sum. */
+export interface SnipData { stages: number; timeMs: number }
 
 export const snipLastStage = () => CONFIG.snippet.clipSeconds.length - 1;
 /** What a missed song adds to the tie-break. */
@@ -51,17 +52,19 @@ export function snipResultOf(raw: unknown): SnipResult {
 export const snipUsed = (r: SnipResult) => r.tries.reduce((hi, t) => Math.max(hi, t.stage), -1);
 
 const stagesOf = (d: unknown) => (isObj(d) ? num(d.stages) : 0);
+/** Total answer time; 0 in matches started before it was recorded. */
+const timeOf = (d: unknown) => (isObj(d) ? num(d.timeMs) : 0);
 
 function closeMissed(prev: SnipResult, data: unknown): AnswerResult {
-  return { r: { tries: prev.tries, got: null }, points: 0, final: true, data: { stages: stagesOf(data) + snipMissCost() } };
+  return { r: { tries: prev.tries, got: null }, points: 0, final: true, data: { stages: stagesOf(data) + snipMissCost(), timeMs: timeOf(data) } satisfies SnipData };
 }
 
 export const snippetTurns: TurnRules = {
   game: 'snippet',
   limitMs: () => snippetTurnLimitMs(),
   initShared: () => null,
-  initPlayer: (): SnipData => ({ stages: 0 }),
-  answer({ input, prev, song, settings, data }) {
+  initPlayer: (): SnipData => ({ stages: 0, timeMs: 0 }),
+  answer({ input, prev, song, settings, data, elapsedMs }) {
     const before = snipResultOf(prev);
     const keep: AnswerResult = { r: before, points: 0, final: false };
     if (!isObj(input)) return keep;
@@ -76,7 +79,11 @@ export const snippetTurns: TurnRules = {
     const right = !pass && isGuessRight(text, song, settings.nameTarget);
     const tries = [...before.tries, { stage, text, pass, right }];
     if (right) {
-      return { r: { tries, got: stage }, points: snippetPoints(stage), final: true, data: { stages: stagesOf(data) + stage } };
+      const ms = Math.max(0, Math.round(num(elapsedMs)));
+      return {
+        r: { tries, got: stage }, points: snippetPoints(stage), final: true,
+        data: { stages: stagesOf(data) + stage, timeMs: timeOf(data) + ms } satisfies SnipData,
+      };
     }
     if (stage >= last) return closeMissed({ tries, got: null }, data);
     return { r: { tries, got: null }, points: 0, final: false };
@@ -84,6 +91,6 @@ export const snippetTurns: TurnRules = {
   timeout({ prev, data }) {
     return closeMissed(snipResultOf(prev), data);
   },
-  tiebreak: stagesOf,
-  publicInfo: (d) => ({ stages: stagesOf(d) }),
+  tiebreak: timeOf,
+  publicInfo: (d) => ({ stages: stagesOf(d), timeMs: timeOf(d) }),
 };

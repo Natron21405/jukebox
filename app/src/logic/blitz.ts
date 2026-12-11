@@ -160,27 +160,25 @@ export function applyBlitzOverride(rows: readonly BlitzRevealRow[], seconds: num
 // ------------------------------------------------------------------ the game
 
 /**
- * A Blitz player's standing. `timeMs` is the total answer time over their right answers (the tiebreak: lower wins);
- * it is kept in the players.artist_hits column, which Blitz has no other use for (see README "Decisions").
+ * A Blitz player's standing. `timeMs` is the total answer time over their right answers (shown in stats, no longer a
+ * tiebreak: a tie for 1st goes straight to sudden death); it is kept in the players.artist_hits column, which Blitz has no other use for (see README "Decisions").
  */
 export interface BlitzStanding { id: string; name: string; score: number; timeMs: number }
 
-/** The leaderboard for Blitz: points, then lower total time; equal on both share a place. */
+/** The leaderboard for Blitz: points only; equal points share a place (a tie for 1st at the end plays sudden death). */
 export const blitzBoard = (players: readonly BlitzStanding[]) =>
-  rankBoard('blitz', players.map((p) => ({ id: p.id, name: p.name, total: p.score, hits: p.timeMs })));
+  rankBoard('blitz', players.map((p) => ({ id: p.id, name: p.name, total: p.score })));
 
 /**
- * After a song: carry on, or (after the last one) the winner. A tie on points goes to the lower total time; players
- * level on both for 1st play sudden death (logic/speedSudden.ts). Lower full ties just share a place.
+ * After a song: carry on, or (after the last one) the winner. A tie on points for 1st goes straight to sudden death
+ * (logic/speedSudden.ts), as in every live game. Lower ties share a place.
  */
 export function blitzOutcome(roundsPlayed: number, roundsTotal: number, players: readonly BlitzStanding[]): Outcome {
   if (roundsPlayed < roundsTotal || players.length === 0) return { status: 'continue' };
   const board = blitzBoard(players);
-  const top = board[0];
   const tied = board.filter((r) => r.rank === 1);
   if (tied.length > 1) return { status: 'suddenDeath', contenders: tied.map((r) => r.id) };
-  const level = board.filter((r) => r.total === top.total);
-  return { status: 'winner', winnerId: top.id, decidedBy: level.length > 1 ? 'time' : 'score' };
+  return { status: 'winner', winnerId: board[0].id, decidedBy: 'score' };
 }
 
 /** The public reveal of a Blitz sudden-death song. Points are shown but never added to the totals. */

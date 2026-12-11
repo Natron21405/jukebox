@@ -103,7 +103,7 @@ describe('Blitz over the fake net', () => {
     expect((await r.host.state()).players.find((x) => x.id === r.phones[2].seat.playerId)!.score).toBe(0);
   });
 
-  it('ends on time, re-stamps a late start, sends the clip to phones, plays to the end and breaks a tie on time', async () => {
+  it('ends on time, re-stamps a late start, sends the clip to phones, plays to the end and sends a tie on points to sudden death', async () => {
     const r = await rig({ audio: 'phones', blitzSongs: 5 });
     await r.game.begin();
     for (let n = 0; n < 5; n++) {
@@ -131,15 +131,14 @@ describe('Blitz over the fake net', () => {
       const rv = await r.game.check();
       expect(rv).not.toBeNull();
       if (n < 4) expect(rv!.outcome).toEqual({ status: 'continue' });
-      else expect(rv!.outcome.status).toBe('winner');
+      else expect(rv!.outcome.status).toBe('suddenDeath');
     }
     const s = await r.host.state();
-    expect(s.room.status).toBe('over');
     const ana = s.players.find((p) => p.name === 'Ana')!, bo = s.players.find((p) => p.name === 'Bo')!;
     expect(ana.score).toBe(bo.score);
-    expect(ana.artist_hits).toBeLessThan(bo.artist_hits);
-    expect(winnerOf(s.room.settings)).toEqual({ winnerId: ana.id, decidedBy: 'time' });
-    expect(await r.game.nextRound()).toEqual({ status: 'not-now', phase: 'over' });
+    expect(ana.artist_hits).toBeLessThan(bo.artist_hits); // a faster total time no longer wins outright
+    expect(winnerOf(s.room.settings)).toBeNull();
+    expect(suddenDeathContenders(s.room.settings).sort()).toEqual([ana.id, bo.id].sort());
   });
 
   it('writes missing live timing after a host refresh between the two writes', async () => {

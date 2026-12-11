@@ -213,6 +213,17 @@ var CONFIG = {
       { minLength: 5, maxEdits: 1 },
       { minLength: 11, maxEdits: 2 }
     ],
+    /**
+     * Typo tolerance for song titles (Blitz, Snippet): one typo from 4 letters. Safe because a guess that is exactly
+     * another title in the bank never counts as a typo (the song's titleDecoys, tools/title-checks.mjs).
+     */
+    titleEditsByLength: [
+      { minLength: 0, maxEdits: 0 },
+      { minLength: 4, maxEdits: 1 },
+      { minLength: 11, maxEdits: 2 }
+    ],
+    /** Small words a title guess may leave out (one of them, in a title of 3 or more words): "Rock Around Clock". */
+    titleFillerWords: ["the", "a", "an", "of", "to", "in", "on", "at", "for", "and", "or", "with", "from", "by", "o"],
     /** A surname alone is accepted only if it has at least this many letters. */
     minSurnameLength: 4
   }
@@ -248,9 +259,9 @@ function editDistance(a, b) {
   }
   return d[m][n];
 }
-function allowedEdits(targetCompactLength) {
+function allowedEdits(targetCompactLength, table = CONFIG.matcher.editsByLength) {
   let edits = 0;
-  for (const row of CONFIG.matcher.editsByLength) {
+  for (const row of table) {
     if (targetCompactLength >= row.minLength) edits = row.maxEdits;
   }
   return edits;
@@ -407,6 +418,7 @@ function mainPartOf(title) {
   const main = title.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, " ").replace(/\s+[-–—]\s+.*$/, "").trim();
   return main && main !== title.trim() ? main : null;
 }
+var titleEdits = (len) => allowedEdits(len, CONFIG.matcher.titleEditsByLength);
 function compareTitles(guess, target) {
   const g = guess.replace(/ /g, "");
   const t = target.replace(/ /g, "");
@@ -414,25 +426,41 @@ function compareTitles(guess, target) {
   if (g === t) return "exact";
   const gw = guess.split(" ");
   const tw = target.split(" ");
+  if (tw.length >= 3 && gw.length === tw.length - 1) {
+    for (let i = 0; i < tw.length; i++) {
+      if (!CONFIG.matcher.titleFillerWords.includes(tw[i])) continue;
+      const t2 = tw.filter((_, j) => j !== i).join("");
+      if (g === t2 || Math.abs(g.length - t2.length) <= titleEdits(t2.length) && editDistance(g, t2) <= titleEdits(t2.length)) return "typo";
+    }
+  }
   if (gw.length < tw.length && gw.every((w) => tw.includes(w))) return null;
-  const max = allowedEdits(t.length);
+  const max = titleEdits(t.length);
   if (max > 0 && Math.abs(g.length - t.length) <= max && editDistance(g, t) <= max) return "typo";
   return null;
 }
-function matchTitle(guess, info) {
+function matchTitleDetail(guess, info) {
+  const no = { matched: false, kind: null, fuzzy: false };
   const g = normalizeTitle(guess);
-  if (!g) return { matched: false, kind: null };
+  if (!g) return no;
   const whole = compareTitles(g, normalizeTitle(info.title));
-  if (whole) return { matched: true, kind: whole };
+  if (whole) return { matched: true, kind: whole, fuzzy: whole === "typo" };
   const main = mainPartOf(info.title);
   if (main) {
     const gMain = mainPartOf(guess);
-    if (compareTitles(gMain ? normalizeTitle(gMain) : g, normalizeTitle(main))) return { matched: true, kind: "main-part" };
+    const r = compareTitles(gMain ? normalizeTitle(gMain) : g, normalizeTitle(main));
+    if (r) return { matched: true, kind: "main-part", fuzzy: r === "typo" };
   }
   for (const a of info.titleAliases ?? []) {
-    if (compareTitles(g, normalizeTitle(a))) return { matched: true, kind: "alias" };
+    const r = compareTitles(g, normalizeTitle(a));
+    if (r) return { matched: true, kind: "alias", fuzzy: r === "typo" };
   }
-  return { matched: false, kind: null };
+  return no;
+}
+function matchTitle(guess, info) {
+  const d = matchTitleDetail(guess, info);
+  if (!d.matched) return { matched: false, kind: null };
+  if (d.fuzzy && info.titleDecoys?.includes(normalizeTitle(guess).replace(/ /g, ""))) return { matched: false, kind: null };
+  return { matched: true, kind: d.kind };
 }
 function isTitleMatch(guess, info) {
   return matchTitle(guess, info).matched;
@@ -580,15 +608,16 @@ function snipResultOf(raw) {
 }
 var snipUsed = (r) => r.tries.reduce((hi, t) => Math.max(hi, t.stage), -1);
 var stagesOf = (d) => isObj(d) ? num(d.stages) : 0;
+var timeOf = (d) => isObj(d) ? num(d.timeMs) : 0;
 function closeMissed(prev, data) {
-  return { r: { tries: prev.tries, got: null }, points: 0, final: true, data: { stages: stagesOf(data) + snipMissCost() } };
+  return { r: { tries: prev.tries, got: null }, points: 0, final: true, data: { stages: stagesOf(data) + snipMissCost(), timeMs: timeOf(data) } };
 }
 var snippetTurns = {
   game: "snippet",
   limitMs: () => snippetTurnLimitMs(),
   initShared: () => null,
-  initPlayer: () => ({ stages: 0 }),
-  answer({ input, prev, song, settings, data }) {
+  initPlayer: () => ({ stages: 0, timeMs: 0 }),
+  answer({ input, prev, song, settings, data, elapsedMs }) {
     const before = snipResultOf(prev);
     const keep = { r: before, points: 0, final: false };
     if (!isObj(input)) return keep;
@@ -602,7 +631,13 @@ var snippetTurns = {
     const right = !pass && isGuessRight(text, song, settings.nameTarget);
     const tries = [...before.tries, { stage, text, pass, right }];
     if (right) {
-      return { r: { tries, got: stage }, points: snippetPoints(stage), final: true, data: { stages: stagesOf(data) + stage } };
+      const ms = Math.max(0, Math.round(num(elapsedMs)));
+      return {
+        r: { tries, got: stage },
+        points: snippetPoints(stage),
+        final: true,
+        data: { stages: stagesOf(data) + stage, timeMs: timeOf(data) + ms }
+      };
     }
     if (stage >= last) return closeMissed({ tries, got: null }, data);
     return { r: { tries, got: null }, points: 0, final: false };
@@ -610,8 +645,8 @@ var snippetTurns = {
   timeout({ prev, data }) {
     return closeMissed(snipResultOf(prev), data);
   },
-  tiebreak: stagesOf,
-  publicInfo: (d) => ({ stages: stagesOf(d) })
+  tiebreak: timeOf,
+  publicInfo: (d) => ({ stages: stagesOf(d), timeMs: timeOf(d) })
 };
 
 // app/src/logic/rng.ts
@@ -791,6 +826,7 @@ function toMatchSong(s) {
   const m = { id: s.id, title: s.title, artists: s.artists, featuredArtists: s.featuredArtists ?? [], year: s.year, previewUrl: s.previewUrl };
   if (s.artistAliases?.length) m.artistAliases = s.artistAliases;
   if (s.titleAliases?.length) m.titleAliases = s.titleAliases;
+  if (s.titleDecoys?.length) m.titleDecoys = s.titleDecoys;
   if (s.artworkUrl) m.artworkUrl = s.artworkUrl;
   return m;
 }

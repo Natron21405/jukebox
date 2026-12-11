@@ -38,6 +38,7 @@ export interface MatchSong {
   featuredArtists: string[];
   artistAliases?: string[];
   titleAliases?: string[];
+  titleDecoys?: string[];
   year: number;
   previewUrl: string;
   artworkUrl?: string;

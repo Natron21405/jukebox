@@ -1,0 +1,140 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { memoryKV, type KV } from '../../net';
+import { fakeMatchServer, matchStore, type FakeMatchServer } from '../../net/match/client';
+import { fakeTurnSongs } from '../../net/match/testSongs';
+import { silentTurnSound } from './kit';
+import { mountMatch } from './match';
+import { mountStart } from './start';
+import { mountHome } from '../home';
+
+/**
+ * A whole Duel through the phone screens: Nathan starts it and plays set 1, sends it, Sam takes the seat and plays set 1
+ * and 2, then Nathan 2 and 3, then Sam 3, and both see the final. Two phones = two separate storages, one server.
+ */
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function until<T>(f: () => T | null | undefined | false, what: string, tries = 200): Promise<T> {
+  for (let i = 0; i < tries; i++) { const v = f(); if (v) return v; await tick(); }
+  throw new Error(`timed out waiting for ${what}`);
+}
+const q = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => root.querySelector<T>(sel);
+
+interface Phone { root: HTMLElement; kv: KV; hash: string; shared: string[]; stop?: () => Promise<void> }
+function phone(): Phone {
+  const root = document.createElement('div');
+  document.body.append(root);
+  return { root, kv: memoryKV(), hash: '#/', shared: [] };
+}
+
+async function open(p: Phone, f: FakeMatchServer, code: string) {
+  await p.stop?.();
+  const page = await mountMatch(p.root, {
+    api: f.api, kv: p.kv, code, pageUrl: () => 'https://example.invalid/jukebox/', go: (h) => { p.hash = h; },
+    sound: silentTurnSound(), share: async (d) => { p.shared.push(`${d.text} ${d.url}`); return 'shared'; },
+  });
+  p.stop = () => page.stop();
+}
+
+/** Play whatever songs are open: tap Play, then answer each song (a decade chip, then Lock in) and tap Next. */
+async function playSet(p: Phone) {
+  (await until(() => q<HTMLButtonElement>(p.root, '[data-action=play-set]'), 'Play')).click();
+  await until(() => q(p.root, '[data-stage=answer]'), 'the first song');
+  for (;;) {
+    await until(() => q(p.root, '[data-stage=answer]') || q(p.root, '[data-turns=set-done]'), 'a song or the set end');
+    if (q(p.root, '[data-turns=set-done]')) return;
+    q<HTMLButtonElement>(p.root, '[data-chip]')!.click();
+    const lock = q<HTMLButtonElement>(p.root, '[data-action=lock]')!;
+    expect(lock.disabled).toBe(false);
+    lock.click();
+    (await until(() => q<HTMLButtonElement>(p.root, '[data-stage=result] [data-action=next]'), 'the result')).click();
+  }
+}
+
+describe('Duel through the phone screens', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('starts, sends, joins, plays three sets back and forth and ends on a final with a rematch', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const nathan = phone();
+    const sam = phone();
+
+    // Nathan: start page (defaults: Duel, Closest Year, 3 sets of 5).
+    mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    expect(q(nathan.root, '[data-kind=duel]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(nathan.root, '[data-summary]')!.textContent).toContain('15 songs');
+    const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
+    name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
+    q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();
+    await until(() => nathan.hash.startsWith('#/m/'), 'the match link');
+    const code = nathan.hash.slice(4);
+    expect(matchStore(nathan.kv).get(code)?.name).toBe('Nathan');
+
+    await open(nathan, f, code);
+    expect(q(nathan.root, '[data-turns=turn]')).not.toBeNull();
+    await playSet(nathan);
+    expect(q(nathan.root, '[data-turns=set-done]')!.textContent).toContain('Set 1 done');
+    // Nathan waits: Send shares a line with no song in it.
+    q<HTMLButtonElement>(nathan.root, '[data-action=send]')!.click();
+    await until(() => nathan.shared.length, 'the share');
+    expect(nathan.shared[0]).toMatch(/challenge you to a Jukebox Closest Year duel/);
+    expect(nathan.shared[0]).toContain(`#/m/${code}`);
+    expect(nathan.shared[0]).not.toMatch(/Paper Lantern|Fake Band/);
+
+    // Sam opens the link: the challenge, a name, then set 1 (seeing Nathan's answers) and on into set 2.
+    await open(sam, f, code);
+    expect(q(sam.root, '[data-turns=claim]')!.textContent).toContain('Nathan challenged you');
+    const sn = q<HTMLInputElement>(sam.root, '#turn-name')!;
+    sn.value = 'Sam'; sn.dispatchEvent(new Event('input'));
+    q<HTMLButtonElement>(sam.root, '[data-action=join-match]')!.click();
+    await until(() => q(sam.root, '[data-turns=turn]'), 'Sam’s turn');
+    (await until(() => q<HTMLButtonElement>(sam.root, '[data-action=play-set]'), 'Play')).click();
+    await until(() => q(sam.root, '[data-stage=answer]'), 'Sam’s first song');
+    q<HTMLButtonElement>(sam.root, '[data-chip]')!.click();
+    q<HTMLButtonElement>(sam.root, '[data-action=lock]')!.click();
+    await until(() => q(sam.root, '[data-stage=result]'), 'Sam’s first result');
+    expect(q(sam.root, '[data-other=Nathan]')).not.toBeNull(); // Nathan's answer for this song
+    q<HTMLButtonElement>(sam.root, '[data-action=next]')!.click();
+    for (let i = 0; i < 4; i++) {
+      await until(() => q(sam.root, '[data-stage=answer]'), 'song');
+      q<HTMLButtonElement>(sam.root, '[data-chip]')!.click();
+      q<HTMLButtonElement>(sam.root, '[data-action=lock]')!.click();
+      (await until(() => q<HTMLButtonElement>(sam.root, '[data-stage=result] [data-action=next]'), 'result')).click();
+    }
+    await until(() => q(sam.root, '[data-turns=set-done]'), 'Sam set 1 done');
+    expect(q(sam.root, '[data-action=play-set]')!.textContent).toContain('Play set 2');
+    await playSet(sam);
+    q<HTMLButtonElement>(sam.root, '[data-action=send]')!.click();
+    await until(() => sam.shared.length, 'Sam’s share');
+    expect(sam.shared[0]).toMatch(/after set 2\. Your turn/);
+
+    // Nathan's link: his turn for set 2, then 3 straight after.
+    await open(nathan, f, code);
+    expect(q(nathan.root, '[data-turns=turn]')!.getAttribute('data-set')).toBe('2');
+    await playSet(nathan);
+    await playSet(nathan);
+    expect(q(nathan.root, '[data-turns=set-done]')!.getAttribute('data-set')).toBe('3');
+
+    // Sam plays set 3: the final for both.
+    await open(sam, f, code);
+    await playSet(sam);
+    (await until(() => q<HTMLButtonElement>(sam.root, '[data-action=see-final]'), 'See the final')).click();
+    expect(q(sam.root, '[data-turns=final]')!.getAttribute('data-end')).toBe('done');
+    await open(nathan, f, code);
+    expect(q(nathan.root, '[data-turns=final]')).not.toBeNull();
+    expect(q(nathan.root, '.tb-songs')!.querySelectorAll('.tb-song').length).toBe(15);
+
+    // Rematch: both phones land in the same new match, and the home page lists both games.
+    q<HTMLButtonElement>(nathan.root, '[data-action=rematch]')!.click();
+    await until(() => nathan.hash !== '#/' && nathan.hash !== `#/m/${code}` && nathan.hash, 'the rematch link');
+    const again = nathan.hash.slice(4);
+    expect(again).not.toBe(code);
+    await open(sam, f, again);
+    expect(q(sam.root, '[data-turns=turn]')).not.toBeNull(); // Sam's phone found its seat with no name typed
+    await sam.stop?.();
+    const home = document.createElement('div');
+    document.body.append(home);
+    mountHome(home, sam.kv, f.api);
+    await until(() => home.querySelectorAll('[data-your-games] .yg-row[data-tone]').length === 2 && home.querySelector('[data-tone=go]'), 'Your games');
+    expect(home.querySelector('[data-tone=go]')!.getAttribute('data-match')).toBe(again);
+  });
+});

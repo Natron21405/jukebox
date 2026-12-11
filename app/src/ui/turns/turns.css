@@ -1,0 +1,93 @@
+/* Turn-based play (Duel / Group): the pieces the party phone screens don't already have. */
+.tb-tap:empty { display: none; }
+.tb-left { color: var(--accent); font-weight: 700; }
+.tb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--inset); font-size: 18px; }
+.ph-card-head + .tb-row { border-top: none; }
+.tb-row.me .tb-name { color: var(--accent); }
+.tb-row.out { opacity: 0.6; }
+.tb-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-crown { color: var(--accent); font-weight: 500; font-size: 15px; }
+.tb-sub { color: var(--muted); font-size: 15px; text-align: right; }
+.tb-pts { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+.tb-others { gap: 4px; }
+.tb-other { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--inset); font-size: 17px; }
+.tb-other.pending { grid-template-columns: auto minmax(0, 1fr); color: var(--muted); }
+.tb-other-name { font-weight: 700; }
+.tb-other-said { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-other-pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tb-claim { display: flex; flex-direction: column; width: 100%; }
+.tb-code { display: none; flex-direction: column; gap: 6px; font-size: 15px; color: var(--muted); }
+.tb-code.show { display: flex; }
+.tb-link { font-size: 15px; height: 44px; }
+.tb-songs summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.tb-songs summary::after { content: 'Show'; color: var(--muted); font-weight: 500; font-size: 15px; }
+.tb-songs[open] summary::after { content: 'Hide'; }
+.tb-set-label { margin-top: 8px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.tb-song { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 6px 0; font-size: 15px; line-height: 20px; }
+.tb-song-year { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.tb-song-text b { font-weight: 700; }
+.tb-song-who { display: block; color: var(--muted); font-size: 14px; }
+.ph-foot .pbtn + .pbtn { margin-top: 10px; }
+
+/* Start page */
+.tb-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tb-seg button, .tb-game { border: 2px solid transparent; border-radius: 14px; background: var(--inset); color: var(--text); font: inherit; text-align: left; padding: 12px 14px; cursor: pointer; }
+.tb-seg button { text-align: center; }
+.tb-seg button b, .tb-game b { display: block; font-size: 18px; }
+.tb-seg button span, .tb-game span { display: block; font-size: 14px; color: var(--muted); line-height: 19px; }
+.tb-seg button[aria-pressed=true], .tb-game[aria-pressed=true] { border-color: var(--accent); background: var(--you); }
+.tb-games { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tb-game { display: flex; flex-direction: column; gap: 6px; }
+.tb-game svg { color: var(--accent); }
+.tb-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px 0; }
+.tb-step-label { font-size: 17px; font-weight: 700; }
+.tb-step-label small { display: block; font-size: 14px; font-weight: 500; color: var(--muted); }
+.tb-stepper { display: flex; align-items: center; gap: 8px; }
+.tb-stepper button { width: 44px; height: 44px; border-radius: 12px; border: none; background: var(--inset); color: var(--text); font-size: 24px; font-weight: 700; cursor: pointer; }
+.tb-stepper button:disabled { opacity: 0.35; cursor: default; }
+.tb-stepper output { min-width: 3ch; text-align: center; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-chips button { border: 2px solid transparent; border-radius: 999px; background: var(--inset); color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; padding: 6px 12px; cursor: pointer; }
+.tb-chips button[aria-pressed=true] { border-color: var(--accent); color: var(--text); background: var(--you); }
+.tb-summary { font-size: 15px; color: var(--muted); text-align: center; }
+.seg-note { font-size: 14px; color: var(--muted); }
+
+/* Your games (home page) */
+.yg { display: flex; flex-direction: column; gap: 8px; }
+.yg-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--inset); color: var(--text); text-decoration: none; }
+.yg-row svg { color: var(--accent); }
+.yg-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yg-line { display: block; font-size: 15px; color: var(--muted); }
+.yg-row.go .yg-line { color: var(--accent); font-weight: 700; }
+.yg-row .chev { color: var(--muted); }
+.yg { grid-column: 1 / -1; }
+.yg-head { font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.home-turns { width: 1068px; box-sizing: border-box; margin: 0 auto; border-radius: var(--r-panel); background: var(--surface); padding: 18px 28px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 24px; }
+.home-turns h2 { font-size: 28px; line-height: 34px; font-weight: 700; margin: 0; }
+.home-turns p { font-size: 19px; line-height: 26px; color: var(--muted); margin: 2px 0 0; }
+.home-turns .hbtn { height: 60px; font-size: 22px; border-radius: 14px; gap: 12px; padding: 0 28px; }
+.home-turns .yg-row { font-size: 18px; }
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
+  .home-wrap .home-turns { width: auto; grid-template-columns: 1fr; padding: 20px; border-radius: var(--r-card); }
+  .home-wrap .home-turns h2 { font-size: 26px; line-height: 32px; }
+  .home-wrap .home-turns p { font-size: 16px; line-height: 22px; }
+  .home-wrap .home-turns .hbtn { height: 60px; font-size: 20px; }
+}
+/* The Apple credit sits under the song card on phones (on the host screen it is pinned to the corner). */
+.ph-body .apple-credit { position: static; display: block; margin: -4px 0 0; text-align: right; font-size: 13px; }
+/* Buttons with an icon: icon and label on one line. */
+.ph-foot .pbtn:has(> svg) { display: flex; align-items: center; justify-content: center; gap: 10px; }
+/* Home with Your games on the fixed 1440 x 810 stage: drop the big mark and tighten, and show at most 2 games there. */
+.home-stage:has([data-your-games]) { gap: 18px; }
+.home-stage:has([data-your-games]) .home-brand > .logo-mark { display: none; }
+.home-stage:has([data-your-games]) .home-turns .yg-row:nth-of-type(n+3) { display: none; }
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
+  .home-wrap .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: block; }
+  .home-wrap .home-stage:has([data-your-games]) .home-turns .yg-row:nth-of-type(n+3) { display: grid; }
+}
+/* The home page stacks on a phone (style.css "Home on a phone"), so it never needs the "Turn your phone sideways" cover. */
+.home-wrap .rotate-hint { display: none !important; }
+.home-stage { gap: 20px; }
+/* On the wide stage each game is one line ("Closest Year vs Sam · Your turn · 24 h left"). */
+.home-turns .yg-line { display: inline; margin-left: 8px; }
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) { .home-wrap .home-turns .yg-line { display: block; margin-left: 0; } }

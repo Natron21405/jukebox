@@ -15,6 +15,9 @@ describe('routes', () => {
     expect(parseRoute('#/how')).toEqual({ page: 'how', tab: 'closest-year' });
     expect(parseRoute('#/how/timeline')).toEqual({ page: 'how', tab: 'timeline' });
     expect(parseRoute('#/how/host')).toEqual({ page: 'how', tab: 'host' });
+    expect(parseRoute('#/turns')).toEqual({ page: 'turns' });
+    expect(parseRoute('#/m/k7qf-39xb')).toEqual({ page: 'match', code: 'K7QF39XB' });
+    expect(parseRoute('#/m')).toEqual({ page: 'home' });
   });
   it('builds the join link on the same site and path, dropping any old query or hash', () => {
     expect(joinUrl('https://example.github.io/jukebox/?x=1#/host', 'ABCD')).toBe('https://example.github.io/jukebox/#/join/ABCD');

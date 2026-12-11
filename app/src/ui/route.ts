@@ -1,7 +1,9 @@
 import { cleanRoomCode } from '../logic';
+import { cleanMatchCode } from '../logic/match/engine';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
-export type Route = { page: 'home' } | { page: 'host'; again?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab };
+export type Route = { page: 'home' } | { page: 'host'; again?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
+  | { page: 'turns' } | { page: 'match'; code: string };
 
 function safeDecode(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
@@ -15,12 +17,16 @@ function safeDecode(s: string): string {
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
  *   #/how[/closest-year|timeline|blitz|snippet|host]  How to play: the rules of each game and how to host
+ *   #/turns        start a turn-based game (Duel or Group) played by message
+ *   #/m/K7QF29XB   a turn-based match (the link players send each other)
  *   anything else  the home page
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'host') return parts[1] === 'again' ? { page: 'host', again: true } : { page: 'host' };
   if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
+  if (parts[0] === 'turns') return { page: 'turns' };
+  if (parts[0] === 'm' && parts[1]) return { page: 'match', code: cleanMatchCode(safeDecode(parts[1])) };
   if (parts[0] === 'join') return { page: 'phone', code: parts[1] ? cleanRoomCode(safeDecode(parts[1])) : '' };
   return { page: 'home' };
 }
@@ -45,3 +51,4 @@ export const HOST_HASH = '#/host';
 export const HOST_AGAIN_HASH = '#/host/again';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';
+export const TURNS_HASH = '#/turns';

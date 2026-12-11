@@ -1,0 +1,121 @@
+import { CONFIG } from '../config';
+import { MODE_LABELS } from '../modes';
+import type { MatchView, PlayerView } from './types';
+
+/**
+ * Words for turn-based play that several screens share: whose turn it is, the line a player sends with the link, and
+ * the Your games summary. Pure; never a song, artist or year.
+ */
+
+export const kindLabel = (kind: MatchView['kind']) => (kind === 'duel' ? 'Duel' : 'Group');
+
+/** "Closest Year · Duel · 3 sets of 5". */
+export function matchFacts(v: Pick<MatchView, 'game' | 'kind' | 'settings'>): string {
+  const { sets, perSet } = v.settings;
+  return `${MODE_LABELS[v.game]} · ${kindLabel(v.kind)} · ${sets === 1 ? `1 set of ${perSet}` : `${sets} sets of ${perSet}`}`;
+}
+
+const inPlay = (v: MatchView) => v.players.filter((p) => p.outAt === null);
+const setsDone = (v: MatchView, p: PlayerView) => Math.floor(Math.min(p.done, v.total) / v.settings.perSet);
+
+/** Players still in who have not finished the open set (the ones everyone waits on). */
+export function waitingOn(v: MatchView): PlayerView[] {
+  if (v.status !== 'open') return [];
+  const need = Math.min(v.total, v.openSet * v.settings.perSet);
+  return inPlay(v).filter((p) => p.done < need);
+}
+
+/** "Sam", "Sam and Leo", "Sam, Leo and Ana". */
+export function nameList(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Best first (score, then join order: the screens show the exact tie-break where it matters). */
+export const standings = (v: MatchView) => [...v.players].sort((a, b) => (a.outAt === null ? 0 : 1) - (b.outAt === null ? 0 : 1) || b.score - a.score);
+
+/** "Sam 31, Nathan 27". */
+export const scoreLine = (v: MatchView) => standings(v).filter((p) => p.outAt === null).map((p) => `${p.name} ${p.score}`).join(', ');
+
+/** Hours (or minutes) left on the open set: "23 h left", "40 min left". */
+export function timeLeftText(v: MatchView): string | null {
+  const d = v.sets[v.openSet - 1]?.deadline;
+  if (v.status !== 'open' || !d) return null;
+  const ms = Math.max(0, d - v.now);
+  if (ms >= 3_600_000) return `${Math.floor(ms / 3_600_000)} h left`;
+  return `${Math.max(1, Math.ceil(ms / 60_000))} min left`;
+}
+
+export type MatchPhase = 'join' | 'play' | 'wait' | 'out' | 'over';
+
+/** What this seat should be doing. */
+export function phaseOf(v: MatchView): MatchPhase {
+  if (!v.me) return 'join';
+  if (v.status === 'over') return 'over';
+  if (v.me.outAt !== null) return 'out';
+  return v.me.canPlay ? 'play' : 'wait';
+}
+
+/**
+ * The line that goes with the link when a player taps Send (the share sheet adds the link itself). Written for the
+ * chat it lands in: in a Duel it talks to the other player, in a Group to everyone.
+ */
+export function sendText(v: MatchView): string {
+  const me = v.me;
+  const game = MODE_LABELS[v.game];
+  const label = v.kind === 'duel' ? `our Jukebox ${game} duel` : `our Jukebox ${game} game`;
+  if (!me) return `Join ${label}.`;
+  if (v.status === 'over') {
+    const s = v.series ? ` Series: ${v.series.rows.map((r) => `${r.name} ${r.wins}`).join(', ')}.` : '';
+    return `Final in ${label}: ${scoreLine(v)}.${s}${v.rematch ? ' Rematch?' : ''}`;
+  }
+  const meP = v.players.find((p) => p.me)!;
+  const done = setsDone(v, meP);
+  const others = v.players.filter((p) => !p.me && p.outAt === null);
+  if (v.kind === 'duel') {
+    if (others.length === 0) return `I challenge you to a Jukebox ${game} duel. I've played set ${Math.max(1, done)} of ${v.settings.sets}. Your turn.`;
+    if (done === 0) return `Your turn in ${label}.`;
+    return `${scoreLine(v)} after set ${done}. Your turn in ${label}.`;
+  }
+  const waiting = waitingOn(v).filter((p) => !p.me).map((p) => p.name);
+  const joinLine = v.canJoin ? ' Tap to join.' : '';
+  if (done === 0) return `Play ${label} with us.${joinLine}`;
+  return `${me.name} played set ${done} of ${v.settings.sets} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}${joinLine}`;
+}
+
+/** One line for a match in Your games: "Your turn · 23 h left", "Waiting on Sam", "You won", "Over". */
+export function listLine(v: MatchView): { text: string; tone: 'go' | 'wait' | 'done' } {
+  const phase = phaseOf(v);
+  if (phase === 'over') {
+    const meId = v.me?.id;
+    const won = !!meId && v.winners.includes(meId);
+    if (v.end === 'nobody') return { text: 'Nobody joined in time', tone: 'done' };
+    if (won) return { text: v.winners.length > 1 ? 'Shared first place' : 'You won', tone: 'done' };
+    const top = v.players.filter((p) => v.winners.includes(p.id)).map((p) => p.name);
+    return { text: top.length ? `${nameList(top)} won` : 'Over', tone: 'done' };
+  }
+  if (phase === 'out') return { text: `Out after set ${(v.me?.outAt ?? 1) - 1}`, tone: 'done' };
+  const left = timeLeftText(v);
+  if (phase === 'play') {
+    const mid = v.me && v.me.next % v.settings.perSet !== 0;
+    return { text: `${mid ? 'Carry on' : 'Your turn'}${left ? ` · ${left}` : ''}`, tone: 'go' };
+  }
+  const w = waitingOn(v).filter((p) => !p.me).map((p) => p.name);
+  if (v.players.length < 2) return { text: 'Send it to a friend', tone: 'wait' };
+  return { text: w.length ? `Waiting on ${nameList(w)}` : 'Waiting', tone: 'wait' };
+}
+
+/** The address of a match (same site and path as this page). */
+export function matchUrl(pageUrl: string, code: string): string {
+  const u = new URL(pageUrl);
+  u.search = '';
+  u.hash = `#/m/${code}`;
+  return u.toString();
+}
+
+/** Seconds a set takes, roughly, for the start page ("about 4 min a turn"). */
+export function turnMinutes(perSet: number, secondsPerSong: number): number {
+  return Math.max(1, Math.round((perSet * (secondsPerSong + 15)) / 60));
+}
+
+export const MAX_GROUP = CONFIG.maxPlayers;

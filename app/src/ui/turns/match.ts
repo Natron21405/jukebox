@@ -414,7 +414,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
    * or copied like Send; the words say to keep it private, because whoever opens it plays as them.
    */
   function rejoinButton() {
-    const b = h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'rejoin-link' }, 'Playing on another phone? Copy your rejoin link');
+    const b = h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'rejoin-link' }, 'Rejoin link for another phone');
     b.addEventListener('click', () => {
       if (!token) return;
       const url = seatUrl(deps.pageUrl(), code, token);
@@ -440,7 +440,6 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       const what = v.kind === 'duel'
         ? (opp ? `${opp.name} wins the duel.` : 'The duel ends here.')
         : others >= 2 ? 'You’re out, and the others play on.' : others === 1 ? `The game ends and ${v.players.find((p) => !p.me && p.outAt === null)!.name} wins.` : 'The game ends here.';
-      const msg = errorLine('', { 'data-message': 'give-up' });
       const yes = bigButton('Yes, give up', { 'data-action': 'confirm-give-up' }, 'secondary', () => {
         if (!token) return;
         yes.disabled = true; no.disabled = true;
@@ -448,12 +447,13 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
           if (stopped) return;
           if (r.ok) { view = r.view; hub(); return; }
           yes.disabled = false; no.disabled = false;
-          msg.querySelector('.ph-error-text')!.textContent = r.reason === 'network' ? 'That did not go through. Check your connection and try again.' : 'This game has already moved on.';
+          box.querySelector('[data-message=give-up]')?.remove();
+          box.append(errorLine(r.reason === 'network' ? 'That did not go through. Check your connection and try again.' : 'This game has already moved on.', { 'data-message': 'give-up' }));
           if (r.reason !== 'network') void load();
         });
       });
       const no = bigButton('Keep playing', { 'data-action': 'cancel-give-up' }, 'primary', () => box.replaceWith(b));
-      const box = h('div', { class: 'tb-giveup', 'data-give-up': '' }, h('p', {}, `Give up? ${what}`), yes, no, msg);
+      const box = h('div', { class: 'tb-giveup', 'data-give-up': '' }, h('p', {}, `Give up? ${what}`), yes, no);
       b.replaceWith(box);
     });
     return b;

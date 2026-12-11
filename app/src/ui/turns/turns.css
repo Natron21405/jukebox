@@ -101,3 +101,5 @@
 .yg-hide { flex: none; width: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .yg-hide:hover, .yg-hide:focus-visible { color: var(--text); background: var(--surface-2, rgba(255,255,255,.06)); }
 .tb-tap { display: flex; flex-direction: column; gap: 8px; }
+.yg-row > span:nth-child(2) { min-width: 0; overflow: hidden; }
+.yg-title { display: inline-block; max-width: 100%; vertical-align: bottom; }

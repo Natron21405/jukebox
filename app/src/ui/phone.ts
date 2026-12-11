@@ -1,3 +1,4 @@
+import { keepScreenAwake } from './wakeLock';
 import { CONFIG, MODE_LABELS, cleanRoomCode, gameFactsLine, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
 import {
   JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom,
@@ -52,6 +53,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   let renaming = false;
   // Sound on the phones: follows every room update, silent unless the host chose Phones on the setup screen.
   const sound = createPhoneAudio({ player: deps.audio });
+  const awake = keepScreenAwake();
+  // The lobby's sound card turns from "Turn on sound" to "Test sound" once any tap has let this phone play.
+  sound.onSoundReady(() => setTimeout(() => { if (!stopped && seat && !renaming && state && !inGame(state) && sound.onPhones()) renderSeat(); }, 0));
   // How to play on your own: only from the Get ready screen's button (for someone who joined after the shared tutorial).
   let guide: PhoneGuide | null = null;
   // A player who joins a game already under way gets the walkthrough straight away (Skip tutorial at the top), and it
@@ -92,6 +96,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   let hostTimers: Array<ReturnType<typeof setTimeout>> = [];
 
   const endSession = async () => {
+    awake.set(false);
     const s = session, u = unwatch;
     eachGame((g) => g.stop()); games = null;
     guide?.close(); guide = null;
@@ -254,10 +259,15 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     };
   }
 
-  /** Sound on the phones: say so in the lobby, with a beep to check the volume (the tap also lets the songs play). */
+  /**
+   * Sound on the phones: say so in the lobby, with a beep to check the volume (the tap also lets the songs play). A phone
+   * that has not been tapped yet (it came back by itself after a refresh) gets a clear "Turn on sound" button, because an
+   * iPhone stays silent until it is tapped once.
+   */
   function soundCard() {
-    const note = h('div', { class: 'ph-card-note plain' }, 'The songs play on this phone. Turn your volume up.');
-    const test = h('button', { class: 'pbtn secondary small', type: 'button', 'data-action': 'test-sound' }, icon('speaker', 20), 'Test sound');
+    const ready = sound.soundReady();
+    const note = h('div', { class: 'ph-card-note plain' }, ready ? 'The songs play on this phone. Turn your volume up.' : 'The songs play on this phone. Tap Turn on sound, then turn your volume up.');
+    const test = h('button', { class: `pbtn ${ready ? 'secondary' : 'primary'} small`, type: 'button', 'data-action': 'test-sound' }, icon('speaker', 20), ready ? 'Test sound' : 'Turn on sound');
     test.addEventListener('click', () => {
       void sound.test().then((ok) => {
         note.textContent = ok ? 'Heard a beep? You are set. No beep: turn the volume up.' : 'This phone would not play sound. Try tapping again.';
@@ -499,6 +509,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     }
     state = next;
     sound.update(next);
+    awake.set(next.room.status === 'playing'); // the screen stays on from Start to the final results
     if (inGame(next)) renaming = false; // a started game closes the Change name form
     // A song started (the answer screen must not be hidden), or the host switched games: close How to play.
     if (guide && ((next.round?.status === 'open' && !guideStays) || next.room.mode !== guide.mode)) { guide.close(); guide = null; }
@@ -562,6 +573,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   return {
     async stop() {
       stopped = true;
+      awake.stop();
       document.removeEventListener('visibilitychange', onVisible);
       await endSession();
       sound.stop();

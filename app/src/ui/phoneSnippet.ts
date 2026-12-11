@@ -12,7 +12,7 @@ import {
 } from './phoneKit';
 import { hostReady } from './phoneShared';
 import { suddenGotScreen, suddenIntroScreen as sharedIntro, suddenNext as sharedNext, suddenPlayHint, suddenResultScreen as sharedResult, type SuddenPhoneCtx } from './phoneSpeedSudden';
-import { createGuessBox, type GuessBox } from './guessBox';
+import { createGuessBox, guessRefusalText, type GuessBox } from './guessBox';
 import { suggesterFor } from './names';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 
@@ -169,11 +169,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     errorStage = stage;
     if (!res) sendError = 'That did not go through. Check your connection and try again.';
     else if (res.ok) { sent.push(res.guess); if (!pass) box?.clear(); }
-    else if (res.reason === 'round-closed' || res.reason === 'no-round') sendError = 'Too late: the song is over.';
-    else if (res.reason === 'wrong-stage') sendError = 'Too late for that clip. Try this one.';
-    else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
-    else if (res.reason === 'paused') sendError = 'Paused: send it again when the song carries on.';
-    else if (res.reason === 'not-started') sendError = 'Wait for the song to start, then send it.';
+    else sendError = guessRefusalText(res.reason);
     draw();
     paintPlay();
   }

@@ -13,7 +13,7 @@ import { hostReady } from './phoneShared';
 import {
   suddenContenders, suddenGotScreen, suddenIntroScreen, suddenNext, suddenPlayHint, suddenResultScreen, type SuddenPhoneCtx,
 } from './phoneSpeedSudden';
-import { createGuessBox, type GuessBox } from './guessBox';
+import { createGuessBox, guessRefusalText, type GuessBox } from './guessBox';
 import { suggesterFor } from './names';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 import type { Suggester } from '../logic';
@@ -155,10 +155,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     if (stopped) return;
     if (!res) sendError = 'That did not go through. Check your connection and try again.';
     else if (res.ok) sent.push(res.guess);
-    else if (res.reason === 'round-closed' || res.reason === 'no-round') sendError = 'Too late: the song is over.';
-    else if (res.reason === 'locked-out') sendError = 'One moment, then try again.';
-    else if (res.reason === 'paused') sendError = 'Paused: send it again when the song carries on.';
-    else if (res.reason === 'not-started') sendError = 'Wait for the song to start, then send it.';
+    else sendError = guessRefusalText(res.reason);
     draw();
     paintPlay();
   }

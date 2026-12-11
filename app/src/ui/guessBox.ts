@@ -164,3 +164,23 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
 
 /** The little "Got it" / "Not it" mark used beside status text. */
 export const guessMark = (ok: boolean) => icon(ok ? 'correct' : 'miss', 22, ok ? 'r-correct' : 'r-miss');
+
+/**
+ * What a phone says when the server turns a typed guess away (submit_guess reasons), so a tap on Submit never just
+ * does nothing. Unknown reasons get a general line.
+ */
+export function guessRefusalText(reason: string): string {
+  switch (reason) {
+    case 'round-closed': case 'no-round': return 'Too late: the song is over.';
+    case 'wrong-stage': return 'Too late for that clip. Try this one.';
+    case 'stage-done': return 'You already answered this clip. Wait for the next one.';
+    case 'locked-out': return 'One moment, then try again.';
+    case 'paused': return 'Paused: send it again when the song carries on.';
+    case 'not-started': return 'Wait for the song to start, then send it.';
+    case 'pending': return 'Still checking your last answer. One moment.';
+    case 'already-right': return 'You already got this one.';
+    case 'no-tries': return 'You are out of tries for this song.';
+    case 'no-seat': return 'This phone is no longer in the game. Join again with the room code.';
+    default: return 'That did not go through. Try again.';
+  }
+}

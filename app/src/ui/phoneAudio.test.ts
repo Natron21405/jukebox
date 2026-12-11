@@ -40,3 +40,39 @@ describe('phone sound in the speed games: a clip that will not play', () => {
     audio.stop();
   });
 });
+
+describe('phone sound: the first tap always unlocks it', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('unlocks on the very first tap (Join), before the phone knows the room plays on the phones, and on Enter too', async () => {
+    let unlocks = 0;
+    const f = fakeClips();
+    f.p.unlock = async () => { unlocks += 1; };
+    const audio = createPhoneAudio({ player: f.p });
+    let told = 0;
+    audio.onSoundReady(() => { told += 1; });
+    expect(audio.soundReady()).toBe(false);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); // "Go" on the keyboard joins
+    expect(unlocks).toBe(1);
+    expect(audio.soundReady()).toBe(true);
+    expect(told).toBe(1);
+    document.body.click();
+    expect(unlocks).toBe(1); // once is enough
+    audio.stop();
+  });
+
+  it('tries again on the next tap if the phone refused', async () => {
+    let unlocks = 0;
+    const f = fakeClips();
+    f.p.unlock = async () => { unlocks += 1; if (unlocks === 1) throw new DOMException('no', 'NotAllowedError'); };
+    const audio = createPhoneAudio({ player: f.p });
+    document.body.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(audio.soundReady()).toBe(false);
+    document.body.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(unlocks).toBe(2);
+    expect(audio.soundReady()).toBe(true);
+    audio.stop();
+  });
+});

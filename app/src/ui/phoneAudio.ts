@@ -74,7 +74,7 @@ export function htmlPhoneClipPlayer(): PhoneClipPlayer {
     async resume() { if (clip && a.src) await a.play(); },
     playSegment(req) { seg?.cancel(); clip = true; seg = playSegmentOn(a, req); return seg.started; },
     stop() { seg?.cancel(); seg = null; a.pause(); if (clip) { a.removeAttribute('src'); a.load(); clip = false; } },
-    async unlock() { if (!clip) await short(silent ||= toneUrl(0.05, 0)).catch(() => undefined); },
+    async unlock() { if (!clip) await short(silent ||= toneUrl(0.05, 0)); },
     async beep() { if (!clip) await short(bell ||= toneUrl(0.25, 660)); },
     onError(fn) { fail = fn; },
   };
@@ -94,6 +94,10 @@ export interface PhoneAudio {
    */
   segment(req: SegmentRequest, onStarted?: (startedAt: number) => void): void;
   stopSegment(): void;
+  /** True once a tap on this page has let it play sound (iPhones need one before the first song). */
+  soundReady(): boolean;
+  /** Called when soundReady() changes. */
+  onSoundReady(fn: () => void): void;
   stop(): void;
 }
 
@@ -194,15 +198,22 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
     paint();
   }
 
-  // Any tap counts: start a blocked clip at once, or (in a Phones room) unlock sound for the songs to come.
+  // Any tap counts: start a blocked clip at once, or unlock sound for the songs to come. The unlock does not wait to
+  // know the room plays on the phones: the first taps (Join, or Go on the keyboard) come before the phone knows, and
+  // a player who then just waits in the lobby would get a silent first song on an iPhone. A silent blip is harmless
+  // in a room whose sound is on the host.
   const onTap = () => {
     if (stopped) return;
     if ((segBlocked || segFailed) && seg) { startSegment(); return; }
     if ((blocked || failed) && want()) { start(); return; }
-    if (!unlocked && onPhones() && !playing) { unlocked = true; void get().unlock(); }
+    if (!unlocked && !playing && !seg) { unlocked = true; void get().unlock().catch(() => { unlocked = false; onUnlock(); }); onUnlock(); }
   };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter') onTap(); };
+  let unlockWatchers: Array<() => void> = [];
+  const onUnlock = () => { for (const f of unlockWatchers) f(); };
   doc.addEventListener('click', onTap, true);
   doc.addEventListener('touchend', onTap, true);
+  doc.addEventListener('keydown', onKey, true);
   get().onError(() => {
     if (stopped) return;
     if (seg) { segFailed = true; paint(); return; } // speed games: offer a retry, like the other games
@@ -223,14 +234,18 @@ export function createPhoneAudio(o: { player?: PhoneClipPlayer; now?: () => numb
       paint();
     },
     async test() {
-      try { await get().beep(); unlocked = true; return true; } catch { return false; }
+      try { await get().beep(); unlocked = true; onUnlock(); return true; } catch { return false; }
     },
+    soundReady: () => unlocked,
+    onSoundReady(fn) { unlockWatchers.push(fn); },
     stop() {
       stopped = true;
       if (seg) { seg = null; get().stop(); }
       silence();
       doc.removeEventListener('click', onTap, true);
       doc.removeEventListener('touchend', onTap, true);
+      doc.removeEventListener('keydown', onKey, true);
+      unlockWatchers = [];
       btn.remove();
     },
   };

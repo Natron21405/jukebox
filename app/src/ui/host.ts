@@ -1,3 +1,4 @@
+import { keepScreenAwake } from './wakeLock';
 import {
   MODE_LABELS, checkCanStart, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
   type GameMode, type GameSetup, type GameSong,
@@ -332,6 +333,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   function render() {
     if (stopped) return;
+    awake.set(state?.room.status === 'playing'); // the screen stays on from Start to the final results
     if (!state) { renderSetup(); return; }
     eachGame((g) => g.onPublic(state!)); // each also resets itself when the room goes back to the lobby
     if (inGame(state)) { setup = null; menuOpen = false; kickMode = false; if (songs) { songs.close(); songs = null; } return; } // the game's own screens draw themselves
@@ -400,6 +402,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
   document.addEventListener('visibilitychange', onVisible);
+  const awake = keepScreenAwake();
 
   // No room is remembered between visits: opening this page always starts a brand new game (only the choices are kept).
   clearOldHostStorage(kv);
@@ -409,6 +412,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     hosting: () => session !== null,
     async stop() {
       stopped = true;
+      awake.stop();
       songs?.close();
       eachGame((g) => g.stop());
       clearTimeout(kickTimer);

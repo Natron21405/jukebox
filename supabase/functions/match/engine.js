@@ -242,11 +242,153 @@ var str = (v, max = 100) => typeof v === "string" ? v.slice(0, max) : "";
 var int = (v) => typeof v === "number" && Number.isInteger(v) ? v : null;
 var num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
+// app/src/logic/wordForms.ts
+var NAME_FORMS = {
+  mister: "mr",
+  missus: "mrs",
+  doctor: "dr",
+  saint: "st",
+  okay: "ok",
+  versus: "vs",
+  junior: "jr",
+  senior: "sr",
+  part: "pt",
+  mount: "mt",
+  volume: "vol",
+  featuring: "feat",
+  ft: "feat"
+};
+var TITLE_FORMS = {
+  wanna: "want to",
+  gonna: "going to",
+  gotta: "got to",
+  gimme: "give me",
+  lemme: "let me",
+  kinda: "kind of",
+  outta: "out of",
+  u: "you",
+  ya: "you",
+  ur: "your",
+  til: "till",
+  em: "them",
+  tho: "though",
+  thru: "through",
+  nite: "night",
+  n: "and"
+};
+var SMALL = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19
+};
+var TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+var has = (o, k) => k !== void 0 && Object.prototype.hasOwnProperty.call(o, k);
+var isNumWord = (w) => has(SMALL, w) || has(TENS, w);
+var unit = (w) => has(SMALL, w) && SMALL[w] >= 1 && SMALL[w] <= 9 ? SMALL[w] : null;
+function readNumber(words, i) {
+  const w = words[i];
+  let value;
+  if (has(TENS, w)) {
+    value = TENS[w];
+    i++;
+    const u = unit(words[i]);
+    if (u !== null) {
+      value += u;
+      i++;
+    }
+  } else {
+    value = SMALL[w];
+    i++;
+  }
+  if (words[i] === "hundred") {
+    value *= 100;
+    i++;
+    const j = words[i] === "and" && isNumWord(words[i + 1]) ? i + 1 : i;
+    if (isNumWord(words[j])) {
+      const r = readNumber(words, j);
+      if (r.value < 100) {
+        value += r.value;
+        i = r.next;
+      }
+    }
+  }
+  if (words[i] === "thousand") {
+    value *= 1e3;
+    i++;
+    const j = words[i] === "and" && isNumWord(words[i + 1]) ? i + 1 : i;
+    if (isNumWord(words[j])) {
+      const r = readNumber(words, j);
+      if (r.value < 1e3) {
+        value += r.value;
+        i = r.next;
+      }
+    }
+  }
+  return { value, next: i };
+}
+function numbersAsDigits(words) {
+  const out = [];
+  let i = 0;
+  while (i < words.length) {
+    if (!isNumWord(words[i])) {
+      out.push(words[i]);
+      i++;
+      continue;
+    }
+    const nums = [];
+    while (i < words.length) {
+      if (words[i] === "oh" && nums.length > 0 && unit(words[i + 1]) !== null) {
+        nums.push({ v: unit(words[i + 1]), plain: true, oh: true });
+        i += 2;
+        continue;
+      }
+      if (!isNumWord(words[i])) break;
+      const start = i;
+      const r = readNumber(words, i);
+      nums.push({ v: r.value, plain: r.next - start <= 2 && r.value < 100, oh: false });
+      i = r.next;
+    }
+    for (let k = 0; k < nums.length; k++) {
+      const a = nums[k], b = nums[k + 1];
+      if (b && a.plain && b.plain && !a.oh && a.v >= 10 && a.v <= 99 && (b.oh || b.v >= 10)) {
+        out.push(String(a.v * 100 + b.v));
+        k++;
+        continue;
+      }
+      out.push(String(a.v));
+    }
+  }
+  return out;
+}
+function nameWordForms(words) {
+  return numbersAsDigits(words.map((w) => has(NAME_FORMS, w) ? NAME_FORMS[w] : w));
+}
+function titleWordForms(words) {
+  return nameWordForms(words.flatMap((w) => has(TITLE_FORMS, w) ? TITLE_FORMS[w].split(" ") : [w]));
+}
+
 // app/src/logic/matcher.ts
 var NO = { matched: false, kind: null, reason: "no-match", wrong: [] };
 function normalizeName(input) {
   const s = input.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/&/g, " and ").replace(/['’`]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return s.replace(/^the (?=.)/, "");
+  return (s ? nameWordForms(s.split(" ")).join(" ") : s).replace(/^the (?=.)/, "");
 }
 var compact = (s) => s.replace(/ /g, "");
 function editDistance(a, b) {
@@ -302,7 +444,7 @@ var JOINER_WORDS = /* @__PURE__ */ new Set(["and", "feat", "featuring", "ft", "w
 var BREAK = ",";
 function tokenize(raw) {
   const s = raw.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/&/g, " and ").replace(/['’`]/g, "").replace(/[,/+;]/g, " , ").replace(/[^\p{L}\p{N},]+/gu, " ").trim();
-  return s ? s.split(" ") : [];
+  return s ? nameWordForms(s.split(" ")) : [];
 }
 function matchArtist(guess, info) {
   const words = tokenize(guess);
@@ -317,12 +459,21 @@ function matchArtist(guess, info) {
     const n = normalizeName(a);
     if (n) mains.push({ name: n, alias: true });
   }
+  const leaderSurnames = [];
+  for (const a of info.artists) {
+    const m = /^(.+?) and the .+$/.exec(normalizeName(a));
+    if (!m || compact(m[1]).length < 4) continue;
+    mains.push({ name: m[1], alias: true });
+    const words2 = m[1].split(" ");
+    const last = words2[words2.length - 1];
+    if (words2.length >= 2 && last.length >= CONFIG.matcher.minSurnameLength) leaderSurnames.push(last);
+  }
   const featured = [];
   for (const a of info.featuredArtists ?? []) {
     const n = normalizeName(a);
     if (n) featured.push({ name: n, alias: false });
   }
-  const mainSurnames = info.artists.map((a) => surnameOf(a, info)).filter((x) => !!x);
+  const mainSurnames = [...info.artists.map((a) => surnameOf(a, info)).filter((x) => !!x), ...leaderSurnames];
   const featuredSurnames = (info.featuredArtists ?? []).map((a) => surnameOf(a, info)).filter((x) => !!x);
   const find = (names, text) => {
     for (const k of names) {
@@ -391,35 +542,9 @@ function isArtistMatch(guess, info) {
 }
 
 // app/src/logic/titleMatcher.ts
-var NUMBER_WORDS = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-  "thirteen",
-  "fourteen",
-  "fifteen",
-  "sixteen",
-  "seventeen",
-  "eighteen",
-  "nineteen",
-  "twenty"
-];
 function normalizeTitle(input) {
-  return normalizeName(input).split(" ").map((w) => {
-    if (/^\d+$/.test(w) && Number(w) <= 20) return NUMBER_WORDS[Number(w)];
-    if (w === "n") return "and";
-    return w;
-  }).join(" ");
+  const n = normalizeName(input);
+  return n ? titleWordForms(n.split(" ")).join(" ") : n;
 }
 function mainPartOf(title) {
   const main = title.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, " ").replace(/\s+[-–—]\s+.*$/, "").trim();

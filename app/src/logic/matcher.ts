@@ -1,4 +1,5 @@
 import { CONFIG } from './config';
+import { nameWordForms } from './wordForms';
 
 /** What the matcher needs from a song. Featured artists are neutral: naming one never helps or hurts. */
 export interface ArtistInfo {
@@ -32,7 +33,8 @@ export function normalizeName(input: string): string {
     .replace(/['’`]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
-  return s.replace(/^the (?=.)/, '');
+  // Words that count for others ("Mr" = "Mister", "twenty one" = "21"): see wordForms.ts.
+  return (s ? nameWordForms(s.split(' ')).join(' ') : s).replace(/^the (?=.)/, '');
 }
 
 const compact = (s: string) => s.replace(/ /g, '');
@@ -111,7 +113,7 @@ function tokenize(raw: string): string[] {
     .replace(/[,/+;]/g, ' , ')
     .replace(/[^\p{L}\p{N},]+/gu, ' ')
     .trim();
-  return s ? s.split(' ') : [];
+  return s ? nameWordForms(s.split(' ')) : [];
 }
 
 interface KnownName { name: string; alias: boolean }
@@ -137,12 +139,22 @@ export function matchArtist(guess: string, info: ArtistInfo): MatchResult {
     const n = normalizeName(a);
     if (n) mains.push({ name: n, alias: true });
   }
+  // "Someone & the Somethings": the band leader's name alone counts too ("Someone"), and so does their surname.
+  const leaderSurnames: string[] = [];
+  for (const a of info.artists) {
+    const m = /^(.+?) and the .+$/.exec(normalizeName(a));
+    if (!m || compact(m[1]).length < 4) continue;
+    mains.push({ name: m[1], alias: true });
+    const words = m[1].split(' ');
+    const last = words[words.length - 1];
+    if (words.length >= 2 && last.length >= CONFIG.matcher.minSurnameLength) leaderSurnames.push(last);
+  }
   const featured: KnownName[] = [];
   for (const a of info.featuredArtists ?? []) {
     const n = normalizeName(a);
     if (n) featured.push({ name: n, alias: false });
   }
-  const mainSurnames = info.artists.map((a) => surnameOf(a, info)).filter((x): x is string => !!x);
+  const mainSurnames = [...info.artists.map((a) => surnameOf(a, info)).filter((x): x is string => !!x), ...leaderSurnames];
   const featuredSurnames = (info.featuredArtists ?? []).map((a) => surnameOf(a, info)).filter((x): x is string => !!x);
 
   const find = (names: KnownName[], text: string): MatchKind | null => {

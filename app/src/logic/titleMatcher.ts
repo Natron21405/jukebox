@@ -1,5 +1,6 @@
 import { CONFIG } from './config';
 import { allowedEdits, editDistance, normalizeName } from './matcher';
+import { titleWordForms } from './wordForms';
 
 /** What the title checker needs from a song. */
 export interface TitleInfo {
@@ -17,21 +18,10 @@ export interface TitleInfo {
 export type TitleMatchKind = 'exact' | 'typo' | 'alias' | 'main-part';
 export interface TitleMatch { matched: boolean; kind: TitleMatchKind | null }
 
-const NUMBER_WORDS = [
-  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
-  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
-];
-
-/** normalizeName, plus small numbers written as words ("2" and "two" are the same) and "n" for "and" ("Rock n Roll"). */
+/** normalizeName, plus the spoken forms of titles ("wanna" = "want to", "u" = "you", "n" = "and"; see wordForms.ts). */
 export function normalizeTitle(input: string): string {
-  return normalizeName(input)
-    .split(' ')
-    .map((w) => {
-      if (/^\d+$/.test(w) && Number(w) <= 20) return NUMBER_WORDS[Number(w)];
-      if (w === 'n') return 'and';
-      return w;
-    })
-    .join(' ');
+  const n = normalizeName(input);
+  return n ? titleWordForms(n.split(' ')).join(' ') : n;
 }
 
 /**

@@ -101,7 +101,7 @@ export async function handleMatch(d: ServerDeps, req: MatchRequest): Promise<Mat
       const newToken = d.token();
       let token = '';
       return withMatch(d, req.code, (m, now) => {
-        const r = joinMatch(m, { name: typeof req.name === 'string' ? req.name : '', tokens, newToken, now });
+        const r = joinMatch(m, { name: typeof req.name === 'string' ? req.name : '', tokens, newToken, now, reclaim: req.reclaim === true });
         if (!r.ok) return fail(r.reason);
         token = r.player.token;
         return { ok: true, token, kind: r.kind, view: viewOf(m, token, now) };

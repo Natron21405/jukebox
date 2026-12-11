@@ -250,13 +250,20 @@ export type JoinResult =
   | { ok: false; reason: NameProblem | 'full' | 'closed' | 'over' };
 
 /**
- * Take a seat. If the phone already holds one of this match's seats (any token it remembers, which covers a rematch
+ * Take a seat (or, with `reclaim`, take back an existing seat by its name). If the phone already holds one of this match's seats (any token it remembers, which covers a rematch
  * too), that seat comes back whatever name was typed.
  */
-export function joinMatch(m: MatchState, a: { name: string; tokens: readonly string[]; newToken: string; now: number }): JoinResult {
+export function joinMatch(m: MatchState, a: { name: string; tokens: readonly string[]; newToken: string; now: number; reclaim?: boolean }): JoinResult {
   const mine = m.players.find((p) => a.tokens.includes(p.token));
   if (mine) return { ok: true, player: mine, kind: 'resumed' };
   if (m.status !== 'open') return { ok: false, reason: 'over' };
+  // "That's me": a player who lost their seat (new phone, other browser, cleared data) takes it back by name.
+  // Light on purpose: only people with the link can do it, and Nathan chose not to police cheating hard.
+  if (a.reclaim) {
+    const key = nameKey(a.name);
+    const seat = key ? m.players.find((p) => nameKey(p.name) === key) : undefined;
+    return seat ? { ok: true, player: seat, kind: 'resumed' } : { ok: false, reason: 'closed' };
+  }
   if (!canJoin(m)) return { ok: false, reason: m.kind === 'duel' ? 'full' : 'closed' };
   const problem = checkName(m.players, a.name);
   if (problem) return { ok: false, reason: problem };

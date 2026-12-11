@@ -78,6 +78,20 @@ describe('turn-based server: Duel', () => {
     expect(v.winners).toEqual(['p2']);
   });
 
+  it('lets a player who lost their seat take it back by name, on an open match only', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 1, perSet: 3 }, name: 'Nathan' }));
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    expect(await f.api.join({ code: c.code, name: 'Sam', tokens: [] })).toMatchObject({ ok: false, reason: 'full' });
+    const back = ok(await f.api.join({ code: c.code, name: ' sam ', tokens: [], reclaim: true }));
+    expect(back.kind).toBe('resumed');
+    expect(back.token).toBe(s.token);
+    expect(await f.api.join({ code: c.code, name: 'Priya', tokens: [], reclaim: true })).toMatchObject({ ok: false });
+    await playSet(f.api, c.code, c.token, 3, 1960);
+    await playSet(f.api, c.code, back.token, 3, 1960);
+    expect(await f.api.join({ code: c.code, name: 'Sam', tokens: [], reclaim: true })).toMatchObject({ ok: false, reason: 'over' });
+  });
+
   it('keeps a duel open for its second player however long it takes', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));

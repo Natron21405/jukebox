@@ -1113,6 +1113,11 @@ function joinMatch(m, a) {
   const mine = m.players.find((p2) => a.tokens.includes(p2.token));
   if (mine) return { ok: true, player: mine, kind: "resumed" };
   if (m.status !== "open") return { ok: false, reason: "over" };
+  if (a.reclaim) {
+    const key = nameKey(a.name);
+    const seat = key ? m.players.find((p2) => nameKey(p2.name) === key) : void 0;
+    return seat ? { ok: true, player: seat, kind: "resumed" } : { ok: false, reason: "closed" };
+  }
   if (!canJoin(m)) return { ok: false, reason: m.kind === "duel" ? "full" : "closed" };
   const problem = checkName(m.players, a.name);
   if (problem) return { ok: false, reason: problem };
@@ -1411,7 +1416,7 @@ async function handleMatch(d, req) {
       const newToken = d.token();
       let token = "";
       return withMatch(d, req.code, (m, now) => {
-        const r = joinMatch(m, { name: typeof req.name === "string" ? req.name : "", tokens, newToken, now });
+        const r = joinMatch(m, { name: typeof req.name === "string" ? req.name : "", tokens, newToken, now, reclaim: req.reclaim === true });
         if (!r.ok) return fail(r.reason);
         token = r.player.token;
         return { ok: true, token, kind: r.kind, view: viewOf(m, token, now) };

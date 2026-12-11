@@ -247,8 +247,8 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
     const clips = CONFIG.snippet.clipSeconds.map((x) => `${x}`).join(', ');
     return [
       {
-        title: 'A tiny clip', onRules: true, short: `A 1-second clip plays. Type the ${what} and Lock in, or Pass to hear more.`, art: () => guessBoxArt(NAME_TARGET_LABELS[ctx.nameTarget], 'Lock in'),
-        text: [`A 1-second clip plays ${sound}. Type the ${what} on your phone (suggestions pop up) and press Lock in, or press Pass, play more.`, `Then the clip plays again, longer each time: ${clips} seconds.`],
+        title: 'A tiny clip', onRules: true, short: `A 1-second clip plays. Type the ${what} and Lock in.`, art: () => guessBoxArt(NAME_TARGET_LABELS[ctx.nameTarget], 'Lock in'),
+        text: [`A 1-second clip plays ${sound}. Type the ${what} on your phone (suggestions pop up) and press Lock in. No idea yet? Just wait for the next clip.`, `Then the clip plays again, longer each time: ${clips} seconds.`],
       },
       {
         title: 'Shorter clip, more points', onRules: true, short: `${CONFIG.snippet.points.map((p) => p.toLocaleString('en-US')).join(', ')} points: the earlier you get it, the more.`, art: snippetPointsArt,
@@ -256,7 +256,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       },
       {
         title: 'One answer per clip', onRules: true, short: 'Your phone tells you at once. Not it? Try again on the next clip.', art: snippetTurnArt,
-        text: [`You get one answer (or a pass) per clip, and ${CONFIG.snippet.windowSeconds} seconds after each clip to give it. Your phone tells you at once. Got it? Sit back for the rest of the song. Not it? Try again on the next clip. Wrong answers cost nothing.`],
+        text: [`You get one answer per clip, and ${CONFIG.snippet.windowSeconds} seconds after each clip to give it. Your phone tells you at once. Got it? Sit back for the rest of the song. Not it? Try again on the next clip. Wrong answers cost nothing.`],
       },
       {
         title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.snippetSongs} songs. A tie for 1st goes to sudden death.` : 'A tie for 1st goes to sudden death.',

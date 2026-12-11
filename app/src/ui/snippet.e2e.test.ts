@@ -29,7 +29,7 @@ const root = () => { const el = document.createElement('div'); document.body.app
 const fire = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 const type = (p: HTMLElement, text: string) => { const i = q<HTMLInputElement>(p, '[data-role=guess]')!; i.value = text; fire(i, 'input'); };
 const submit = (p: HTMLElement) => fire(q(p, '.guess-row')!, 'submit');
-const canSend = (p: HTMLElement) => !!q(p, '[data-action=pass]') && !q<HTMLButtonElement>(p, '[data-action=pass]')!.disabled;
+const canSend = (p: HTMLElement) => { const i = q<HTMLInputElement>(p, '[data-role=guess]'); return !!i && i.dataset.closed !== 'true'; };
 
 describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () => {
   const saved = { ...CONFIG.snippet };
@@ -97,7 +97,7 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     const state = await backend.hostGetState(creds.roomId, creds.hostToken);
     const song = POOL.find((s) => s.id === state.round!.song_id)!;
 
-    // Clip 1: Ana gets it from a suggestion, Ben is wrong, Cy passes.
+    // Clip 1: Ana gets it from a suggestion, Ben and Cy are wrong. (No Pass button in the room game.)
     await until(() => canSend(ana) && canSend(ben) && canSend(cy), 'clip 1 open on the phones');
     type(ana, 'pickle');
     await until(() => ana.querySelectorAll('[data-suggestion]').length > 0, 'suggestions');
@@ -110,8 +110,10 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     submit(ben);
     await until(() => /Not it. Try again on the next clip/.test(q(ben, '[data-guess-status]')?.textContent ?? ''), 'Ben: Not it');
     expect(q(hostRoot, '[data-stage=listening]')).not.toBeNull();
-    q(cy, '[data-action=pass]')!.click();
-    // Everyone still in answered or passed: clip 2 starts without waiting out the window.
+    expect(q(cy, '[data-action=pass]')).toBeNull();
+    type(cy, 'No Idea Yet');
+    submit(cy);
+    // Everyone still in answered: clip 2 starts without waiting out the window.
     await until(() => q(hostRoot, '[data-strip] [data-step="1"].on') !== null, 'clip 2 on the host');
     await until(() => q(hostRoot, '.sn-roster [data-player=Ana] [data-clip="0"]') !== null, 'Ana lit with her clip');
     expect(hostRoot.textContent).not.toContain(song.title);

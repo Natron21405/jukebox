@@ -151,14 +151,13 @@ describe('Blitz and Snippet: the same care as Closest Year around a song', () =>
     q(hostRoot, '[data-action=next]')!.click();
     await until(() => phones.every((p) => q(p.el, '[data-snippet]') !== null), 'answer boxes');
     await expectGetReady(ana.el, guesses);
-    expect(q<HTMLButtonElement>(ana.el, '[data-action=pass]')!.disabled).toBe(true);
+    expect(q(ana.el, '[data-action=pass]')).toBeNull(); // no Pass in the room game
     await until(() => open(ana.el) && open(ben.el), 'clip 1 plays and the boxes open');
 
-    // Both pass the first clip: the next clip's beat is "Get ready" again (nothing typed blind for more points).
-    for (const p of phones) q(p.el, '[data-action=pass]')!.click();
+    // Both miss the first clip: the next clip's beat is "Get ready" again (nothing typed blind for more points).
+    for (const p of phones) { type(p.el, 'Nothing Like It'); submit(p.el); }
     await until(() => (q(ana.el, '[data-playing]')?.textContent ?? '').startsWith('Next clip'), 'next clip coming');
     expect(box(ana.el)!.dataset.closed).toBe('true');
-    expect(q<HTMLButtonElement>(ana.el, '[data-action=pass]')!.disabled).toBe(true);
     await until(() => open(ana.el), 'clip 2 open');
 
     // Cy joins during clip 2 and answers it.

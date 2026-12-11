@@ -96,8 +96,7 @@ describe('Blitz and Snippet: Play again and Change settings after the final resu
         for (const [i, p] of phones.entries()) {
           if (!open(p)) continue;
           if (i === 0) answer(p, t);
-          else if (mode === 'blitz') answer(p, 'Nothing Like It At All');
-          else { const pass = q<HTMLButtonElement>(p, '[data-action=pass]'); if (pass && !pass.disabled) pass.click(); }
+          else answer(p, 'Nothing Like It At All');
         }
         await sleep(30);
       }

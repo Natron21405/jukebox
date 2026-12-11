@@ -21,7 +21,8 @@ import type { PhoneGame, PhoneGameDeps } from './phoneGame';
  * own guesses and, after the song, the reveal). The answer screen is built once per song and updated in place, so a
  * new clip never interrupts typing.
  *
- * Each clip: the box (with suggestions), Lock in and "Pass, play more". One guess or pass per clip. The host checks it
+ * Each clip: the box (with suggestions) and Lock in. One guess per clip (no Pass in the room game: Nathan 2026-12-11,
+ * a group rarely all passes, and it confused people; the server still accepts a pass from an older page). The host checks it
  * at once: "Got it on the 1-second clip! 1,000 points" (then this player watches the rest), or "Not it" (they try again
  * on the next clip). In sudden death the tied players get the Blitz box (2 tries, a wait after a wrong one); everyone
  * else watches.
@@ -212,8 +213,8 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
   const bar = () => h('div', { class: 'timer-bar', role: 'progressbar', 'aria-label': 'Time left' }, timerFill);
 
   function playScreen() {
-    passBtn = h('button', { class: 'pbtn secondary sn-pass', type: 'button', 'data-action': 'pass', onclick: () => void send('', true) }, 'Pass, play more') as HTMLButtonElement;
-    const b = makeBox('Lock in', passBtn);
+    passBtn = null;
+    const b = makeBox('Lock in');
     stepsEl = h('ol', { class: 'sn-steps', 'aria-label': 'Clips' },
       ...CONFIG.snippet.clipSeconds.map((secs, i) => h('li', { 'data-step': String(i) }, h('b', {}, `${secs}s`), h('span', {}, (CONFIG.snippet.points[i] ?? 0).toLocaleString('en-US')))));
     return phoneScreen('answer', {
@@ -221,7 +222,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       attrs: { 'data-snippet': '' },
       head: [top(), stateRow(word(), subLine, timerBox()), bar(), b.el],
       body: [h('div', { class: 'bz-now' }, stepsEl, pointsLine,
-        h('p', { class: 'ph-hint center' }, 'One answer or pass per clip. The shorter the clip, the more points.'))],
+        h('p', { class: 'ph-hint center' }, 'One answer per clip. The shorter the clip, the more points.'))],
     });
   }
 

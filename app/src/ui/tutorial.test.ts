@@ -91,7 +91,7 @@ describe('How to play content', () => {
     expect(steps[0].title).toBe('A tiny clip');
     expect(text).toContain('After 7 songs');
     expect(text).toContain('from your phone');
-    expect(text).toContain('Pass, play more');
+    expect(text).not.toContain('Pass'); // no Pass button in the room game
     expect(text).toContain('sudden death');
     expect(text).not.toMatch(/blitz|hitster|jackbox/i);
     expect(steps.filter((s) => s.onRules).length).toBe(4);

@@ -80,10 +80,21 @@
 /* Home with Your games on the fixed 1440 x 810 stage: drop the big mark and tighten, and show at most 2 games there. */
 .home-stage:has([data-your-games]) { gap: 18px; }
 .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: none; }
-.home-stage:has([data-your-games]) .home-turns .yg-row:nth-of-type(n+3) { display: none; }
+.home-stage:has([data-your-games]) .home-turns .yg > :nth-child(n+4) { display: none; }
+/* Everything must fit the 810-tall stage with Host again AND 2 games showing (a laptop with a bookmarks bar clipped the logo). */
+@media (min-width: 761px) and (min-height: 521px), (min-width: 1001px) {
+  .home-stage:has([data-your-games]) { gap: 14px; }
+  .home-stage:has([data-your-games]) .home-title { font-size: 68px; line-height: 72px; }
+  .home-stage:has([data-your-games]) .home-tag { font-size: 24px; }
+  .home-stage:has([data-your-games]) .home-card { padding: 22px 28px; }
+  .home-stage:has([data-your-games]) .home-turns { padding: 14px 28px; gap: 8px 24px; }
+  .home-stage:has([data-your-games]) .home-foot-note { display: none; }
+  .home-stage:has([data-your-games]) .home-legal { margin-top: 0; }
+}
 @media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
   .home-wrap .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: block; }
-  .home-wrap .home-stage:has([data-your-games]) .home-turns .yg-row:nth-of-type(n+3) { display: grid; }
+  .home-wrap .home-stage:has([data-your-games]) .home-turns .yg > :nth-child(n+4) { display: flex; }
+  .home-wrap .home-stage:has([data-your-games]) .home-turns .yg > a.yg-row:nth-child(n+4) { display: grid; }
 }
 /* The home page stacks on a phone (style.css "Home on a phone"), so it never needs the "Turn your phone sideways" cover. */
 .home-wrap .rotate-hint { display: none !important; }

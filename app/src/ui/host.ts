@@ -353,6 +353,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
 
   // ------------------------------------------------------------------ lifecycle
   async function open(creds: { code: string; roomId: string; hostToken: string }) {
+    await teardown(); // nothing from an earlier room may keep listening
     session = new HostSession(backend, creds);
     eachGame((g) => g.stop());
     const gameDeps = {
@@ -392,7 +393,14 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     if (deps.onEnded) deps.onEnded(); else location.hash = HOME_HASH;
   }
 
+  let creating = false;
   async function create() {
+    // One room per host page: never a second room while one is being made or is open (it would draw over this one).
+    if (creating || session) { setup = null; render(); return; }
+    creating = true;
+    try { await createOnce(); } finally { creating = false; }
+  }
+  async function createOnce() {
     const d = setup?.draft ?? recallSetup(memory);
     setup = null; error = '';
     renderStarting();

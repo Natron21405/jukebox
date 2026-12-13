@@ -24,7 +24,7 @@ export const CONFIG = {
 const NOISE = 'remaster(?:ed)?|feat\\.?|featuring|ft\\.?|with|version|mono|stereo|single|edit|mix|album|deluxe|bonus|explicit|clean|radio|original|anniversary|digital|reissue|\\d{4}';
 const NOISE_PAREN = new RegExp(`\\s*[\\(\\[][^\\)\\]]*\\b(?:${NOISE})\\b[^\\)\\]]*[\\)\\]]`, 'gi');
 const NOISE_DASH = new RegExp(`\\s+-\\s+[^-]*\\b(?:${NOISE})\\b.*$`, 'i');
-const BANNED = ['live', 'karaoke', 'tribute', 'remix', 'instrumental', 'cover', 'acoustic', 'demo', 'rehearsal', 'medley'];
+const BANNED = ['live', 'karaoke', 'tribute', 'remix', 'instrumental', 'cover', 'acoustic', 'demo', 'rehearsal', 'medley', 'mix'];
 
 /** Title with "remastered", "feat." and similar suffixes removed, then normalised. */
 export function cleanTitle(t) {

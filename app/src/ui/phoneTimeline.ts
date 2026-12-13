@@ -1,3 +1,4 @@
+import { artistBox } from './artistSuggest';
 import { CONFIG, isPaused, normalizeSettings, rightSlotLabel, slotLabel, slotRange, timeLeftMs, yearRangeOf, type Card } from '../logic';
 import { TimelineGame, finalShownOn, sendTimelineAnswer, timelinePhoneView, type TimelinePhoneView, type TimelineReveal } from '../game';
 import type { MyState, PublicRoomState } from '../net';
@@ -262,7 +263,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
       head: liveHead(c, 'Place it', timer),
       body: [picker, message],
       foot: [
-        card('Artist', 'Tiebreaker', artist),
+        card('Artist', 'Tiebreaker', artistBox(artist!)),
         lockBtn,
       ],
     });

@@ -1,5 +1,5 @@
 import { artistBox } from './artistSuggest';
-import { CONFIG, isPaused, normalizeSettings, ordinal, placeChange, rankOf, timeLeftMs, yearRangeOf } from '../logic';
+import { CONFIG, isPaused, normalizeSettings, ordinal, placeChange, rankOf, sillyOf, timeLeftMs, yearRangeOf } from '../logic';
 import { ClosestYearGame, finalShownOn, phoneView, sendAnswer, type ClosestYearReveal, type PhoneView } from '../game';
 import type { MyState, PhoneSession, PlayerRow, PublicRoomState, StoredSeat } from '../net';
 import { h, show } from './dom';
@@ -13,6 +13,7 @@ import {
   finaleNote, finaleScreen, timesUpScreen, waitingScreen, watchScreen, type Ctx,
 } from './phoneShared';
 import { createYearPicker, type YearPicker } from './yearPicker';
+import { tiltYears, type Tilt } from './tilt';
 import type { PhoneAudio } from './phoneAudio';
 
 export interface PhoneGameDeps {
@@ -50,6 +51,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
   let drawn = '';
   let lastYear: number | null = null; // this player's last guess, so the next round starts where they left off
   let picker: YearPicker | null = null;
+  let tilt: Tilt | null = null; // silly mode only
   let timer: PhoneTimer | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let cutoffTimer: ReturnType<typeof setTimeout> | undefined;
@@ -68,6 +70,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     clearTimeout(saveTimer); clearTimeout(cutoffTimer); rearm = null;
     timer?.stop(); timer = null;
     picker?.destroy(); picker = null;
+    tilt?.stop(); tilt = null;
   };
   const ctx = (state: MyState): Ctx => ({ mode: 'closest_year', seat, my: state, pub, now, liveRound: () => my?.round });
 
@@ -180,6 +183,8 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
       onChange: (y) => { draft!.year = y; lastYear = y; paintLock(); scheduleSave(); },
     });
     artist?.addEventListener('input', () => { draft!.artist = artist.value; paintLock(); scheduleSave(); });
+    // Silly mode (#/host/silly): the year rolls with the phone's tilt, and wherever it stops is the guess.
+    if (sillyOf(state.room.settings) === 'tilt') { tilt?.stop(); tilt = tiltYears(picker, range); }
 
     const message = errorLine('', { 'data-message': 'answer' });
     message.hidden = true;
@@ -187,6 +192,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
 
     lockBtn.addEventListener('click', () => {
       if (!draft || !picker?.touched()) return;
+      tilt?.stop();
       const d = { ...draft, year: picker.value(), artist: artist?.value ?? '' };
       draft = d;
       lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Locking in…';
@@ -216,6 +222,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     // The shown year counts, including one carried over from the last round; only the neutral first-round start does not.
     const cutoff = () => {
       if (stopped || !draft || draft.roundId !== roundId || !picker) return;
+      tilt?.stop();
       picker.disable();
       if (artist) { artist.readOnly = true; artist.blur(); }
       lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Time is up';

@@ -1,5 +1,5 @@
 import { artistBox } from './artistSuggest';
-import { CONFIG, isPaused, normalizeSettings, rightSlotLabel, slotLabel, slotRange, timeLeftMs, yearRangeOf, type Card } from '../logic';
+import { CONFIG, isPaused, normalizeSettings, rightSlotLabel, sillyOf, slotLabel, slotRange, timeLeftMs, yearRangeOf, type Card } from '../logic';
 import { TimelineGame, finalShownOn, sendTimelineAnswer, timelinePhoneView, type TimelinePhoneView, type TimelineReveal } from '../game';
 import type { MyState, PublicRoomState } from '../net';
 import { h, show } from './dom';
@@ -14,6 +14,7 @@ import {
 } from './phoneShared';
 import { cardRow, createTimelinePicker, defaultTitle, type TimelinePicker, type TitleOf } from './timelinePicker';
 import { createYearPicker, type YearPicker } from './yearPicker';
+import { tiltTimeline, tiltYears, type Tilt } from './tilt';
 
 /**
  * The Timeline screens on a phone (mockups D-PhoneTimeline, E-PhoneLockedTimeline, E-PhoneResultTimeline,
@@ -32,6 +33,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
   let drawn = '';
   let slotPicker: TimelinePicker | null = null;
   let yearPick: YearPicker | null = null;
+  let tilt: Tilt | null = null; // silly mode only
   let timer: PhoneTimer | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let cutoffTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,6 +56,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     clearTimeout(saveTimer); clearTimeout(cutoffTimer); rearm = null;
     timer?.stop(); timer = null;
     yearPick?.destroy(); yearPick = null; slotPicker = null;
+    tilt?.stop(); tilt = null;
   };
   const ctx = (state: MyState): Ctx => ({ mode: 'timeline', seat, my: state, pub, now, liveRound: () => my?.round });
   const titleOf: TitleOf = (c) => (c.songId && titles.get(c.songId)) || defaultTitle(c);
@@ -201,6 +204,12 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
       picker = slotPicker.el;
     }
     artist?.addEventListener('input', () => { draft!.artist = artist.value; paintLock(); scheduleSave(); });
+    // Silly mode (#/host/silly): the pick rolls with the phone's tilt, and wherever it stops is the guess.
+    if (sillyOf(state.room.settings) === 'tilt') {
+      tilt?.stop();
+      tilt = yearPick ? tiltYears(yearPick, yearRangeOf(state.room.settings)) : slotPicker ? tiltTimeline(slotPicker) : null;
+      if (tilt && slotPicker) picker = h('div', { class: 'tilt-wrap' }, tilt.bar, picker);
+    }
 
     const message = errorLine('', { 'data-message': 'answer' });
     message.hidden = true;
@@ -208,6 +217,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
 
     lockBtn.addEventListener('click', () => {
       if (!draft || !ready()) return;
+      tilt?.stop();
       const d = { ...draft, slot: slotPicker ? slotPicker.value() : null, year: yearPick ? yearPick.value() : null, artist: artist?.value ?? '' };
       draft = d;
       lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Locking in…';
@@ -235,6 +245,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     // before it closes the round (the host waits CONFIG.host.closeGraceMs).
     const cutoff = () => {
       if (stopped || !draft || draft.roundId !== roundId) return;
+      tilt?.stop();
       yearPick?.disable(); slotPicker?.disable();
       if (artist) { artist.readOnly = true; artist.blur(); }
       lockBtn.disabled = true; lockBtn.dataset.busy = '1'; lockBtn.textContent = 'Time is up';

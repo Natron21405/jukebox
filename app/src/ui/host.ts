@@ -1,6 +1,6 @@
 import { keepScreenAwake } from './wakeLock';
 import {
-  CONFIG, MODE_LABELS, checkCanStart, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
+  CONFIG, MODE_LABELS, checkCanStart, sillyOf, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
   type GameMode, type GameSetup, type GameSong,
 } from '../logic';
 import {
@@ -36,6 +36,8 @@ export interface HostDeps {
    * of the game last hosted in this browser, as it was set up).
    */
   start?: 'pick' | 'again';
+  /** Silly mode (#/host/silly): the room this page makes has phones pick by tilting. Never remembered for the next game. */
+  silly?: boolean;
 }
 export interface HostApp {
   stop(): Promise<void>;
@@ -281,6 +283,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
         h('div', { class: 'lobby-game' },
           h('span', { class: 'tag' }, 'JUKEBOX'), h('span', {}, '·'),
           h('span', { class: 'mode', 'data-mode-name': mode }, MODE_LABELS[mode]),
+          sillyOf(s.room.settings) ? h('span', { class: 'silly-badge', 'data-silly': '' }, 'Silly mode') : null,
           lobbyFacts(mode, s.room.settings)),
         h('div', { class: 'lobby-tools' },
           // Last-second changes (a decade, the timer...): everyone stays in the room with their seat.
@@ -405,7 +408,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     setup = null; error = '';
     renderStarting();
     try {
-      const creds = await createHostRoom(backend, d.mode, settingsOf(d));
+      const creds = await createHostRoom(backend, d.mode, deps.silly ? { ...settingsOf(d), silly: 'tilt' } : settingsOf(d));
       if (stopped) return; // the host left before the room was ready; it expires on its own
       rememberHosted(d);
       await open(creds);

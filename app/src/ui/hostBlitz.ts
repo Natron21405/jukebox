@@ -412,6 +412,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const pts = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'pt' : 'pts'}`;
     // Each player's fastest right answer (a total would grow with every song named, so it says little).
     const fastOf = (id: string) => { const f = st?.players.get(id)?.fastestMs; return f === undefined || f === null ? '–' : formatSeconds(f); };
+    // Average time over the songs they named (misses have no time, so they are left out).
+    const avgOf = (id: string) => { const a = st?.players.get(id)?.avgMs; return a === undefined || a === null ? '–' : formatSeconds(a); };
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} songs`,
       winner: win ? {
@@ -420,8 +422,8 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,
       podium: order.slice(1, 3).map((r) => ({ place: r.rank, name: r.name, score: pts(r.total) })),
-      cols: ['Fastest', 'Total'],
-      rows: order.map((r) => ({ id: r.id, name: r.name, rank: r.rank, total: r.total.toLocaleString('en-US'), a: '', b: st ? fastOf(r.id) : '' })),
+      cols: ['Fastest', 'Average', 'Total'],
+      rows: order.map((r) => ({ id: r.id, name: r.name, rank: r.rank, total: r.total.toLocaleString('en-US'), a: st ? fastOf(r.id) : '', b: st ? avgOf(r.id) : '' })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
     }, ...alerts());
   }

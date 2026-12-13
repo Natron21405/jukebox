@@ -381,7 +381,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     });
   }
 
-  /** Game over: your place, points, your fastest answer and songs named, and the top 5. */
+  /** Game over: your place, points, your fastest and average answer and songs named, and the top 5. */
   function overScreen() {
     const s = pub!;
     const win = winnerOf(s.room.settings);
@@ -397,7 +397,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       : won ? `${pts} · You won!` : !winner ? pts
       : gap > 0 ? `${pts} · ${gap.toLocaleString('en-US')} behind ${winner.name}`
         : `${pts} · ${winner.name} won the tiebreaker`;
-    const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
+    const tiles = h('section', { class: 'ph-tiles three', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
     if (phone.rounds) {
       void phone.rounds(s.room.game_no).then((rounds) => {
@@ -405,7 +405,10 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
           .map((r) => r.reveal as BlitzReveal);
         const myRows = rvs.map((rv) => rv.rows.find((x) => x.playerId === seat.playerId)).filter((x): x is BlitzRevealRow => !!x && x.rightMs !== null);
         const fastest = myRows.length ? Math.min(...myRows.map((x) => x.rightMs!)) : null;
-        tiles.replaceChildren(tile(`${myRows.length}/${rvs.length}`, 'songs named'), tile(fastest === null ? '–' : formatSeconds(fastest), 'fastest answer'));
+        // Average over the songs you named (a miss has no answer time).
+        const avg = myRows.length ? Math.round(myRows.reduce((t, x) => t + x.rightMs!, 0) / myRows.length) : null;
+        tiles.replaceChildren(tile(`${myRows.length}/${rvs.length}`, 'songs named'), tile(fastest === null ? '–' : formatSeconds(fastest), 'fastest answer'),
+          tile(avg === null ? '–' : formatSeconds(avg), 'average answer'));
       }, () => undefined);
     }
     const board = h('section', { class: 'ph-card ph-top5', 'aria-label': 'Top of the leaderboard' },

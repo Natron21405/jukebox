@@ -240,16 +240,24 @@ export function wrongSeenAt(createdAt: string, now: number): number {
   return Number.isFinite(sent) ? Math.min(now, sent + CONFIG.blitz.verdictSeenWithinMs) : now;
 }
 
-/** End-of-game numbers from the stored reveals: songs played, and per player the songs named and the fastest answer. */
-export function blitzGameStats(reveals: readonly unknown[]): { songs: number; players: Map<string, { named: number; fastestMs: number | null }> } {
+/**
+ * End-of-game numbers from the stored reveals: songs played, and per player the songs named, the fastest answer and the
+ * average answer time. The average counts right answers only (a miss has no answer time), so it is the mean of the same
+ * times the fastest is picked from. Sudden-death songs are left out, like the points.
+ */
+export function blitzGameStats(reveals: readonly unknown[]): { songs: number; players: Map<string, { named: number; fastestMs: number | null; avgMs: number | null }> } {
   const rv = reveals.filter((r): r is BlitzReveal => (r as BlitzReveal | null)?.mode === 'blitz' && (r as { kind?: string }).kind !== 'sudden_death');
-  const players = new Map<string, { named: number; fastestMs: number | null }>();
+  const players = new Map<string, { named: number; fastestMs: number | null; avgMs: number | null }>();
+  const sums = new Map<string, number>();
   for (const r of rv) {
     for (const row of r.rows) {
-      const cur = players.get(row.playerId) ?? { named: 0, fastestMs: null };
+      const cur = players.get(row.playerId) ?? { named: 0, fastestMs: null, avgMs: null };
       if (row.rightMs !== null) {
         cur.named += 1;
         cur.fastestMs = cur.fastestMs === null ? row.rightMs : Math.min(cur.fastestMs, row.rightMs);
+        const sum = (sums.get(row.playerId) ?? 0) + row.rightMs;
+        sums.set(row.playerId, sum);
+        cur.avgMs = Math.round(sum / cur.named);
       }
       players.set(row.playerId, cur);
     }

@@ -322,7 +322,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
       return h('span', { class: 'c-artist', 'data-mark': 'artist', 'data-ok': 'none', 'data-artist-hit': 'false' }, h('span', { class: 'typed none' }, 'No artist'));
     }
     return artistGuess({
-      playerId: row.playerId, typed: row.typed, hit: row.artistHit, override: row.override, plus: `+${CONFIG.artistBonus}`, set: override,
+      playerId: row.playerId, typed: row.typed, hit: row.artistHit, override: row.override, set: override,
       attrs: { 'data-mark': 'artist', 'data-ok': String(row.artistHit), 'data-artist-hit': String(row.artistHit), ...noteAttrs(row.artistNote, row.artistHit) },
     });
   }

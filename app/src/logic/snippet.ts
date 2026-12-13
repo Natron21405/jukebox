@@ -5,7 +5,7 @@ import type { BlitzSongInfo } from './blitz';
 import { guessCounts } from './blitz';
 import type { NameTarget } from './lobby';
 import { rankBoard } from './leaderboard';
-import { liveNow, livePausedAt, liveSeg, snippetPoints, type LivePause } from './speed';
+import { liveNow, livePausedAt, liveSeg, snippetPoints, snippetWindowMs, snippetWindowsTotalSeconds, type LivePause } from './speed';
 import { resolveSpeedSudden, type SpeedSuddenRow } from './speedSudden';
 
 /**
@@ -31,7 +31,7 @@ export const clipMs = (stage: number) => (CONFIG.snippet.clipSeconds[stage] ?? 0
 export function makeSnippetLive(stage: number, startAt: number, seg = 0): SnippetLive {
   const s = Math.round(startAt);
   const clipEndsAt = s + clipMs(stage);
-  const live: SnippetLive = { stage, startAt: s, clipEndsAt, endsAt: clipEndsAt + CONFIG.snippet.windowSeconds * 1000 };
+  const live: SnippetLive = { stage, startAt: s, clipEndsAt, endsAt: clipEndsAt + snippetWindowMs(stage) };
   if (seg) live.seg = seg;
   return live;
 }
@@ -71,7 +71,7 @@ export function snippetLive(raw: unknown): SnippetLive | null {
 export function snippetMaxSeconds(): number {
   const c = CONFIG.snippet;
   const clips = c.clipSeconds.reduce((a, b) => a + b, 0);
-  return Math.ceil(c.countdownMs / 1000 + clips + c.clipSeconds.length * c.windowSeconds + (c.clipSeconds.length - 1) * (c.nextClipMs / 1000)
+  return Math.ceil(c.countdownMs / 1000 + clips + snippetWindowsTotalSeconds() + (c.clipSeconds.length - 1) * (c.nextClipMs / 1000)
     + c.clipSeconds.length * (c.stageGraceMs / 1000) + 2);
 }
 

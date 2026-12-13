@@ -1,5 +1,5 @@
 import { CONFIG } from '../config';
-import { isGuessRight, snippetPoints } from '../speed';
+import { isGuessRight, snippetPoints, snippetWindowsTotalSeconds } from '../speed';
 import { int, isObj, num, str, type AnswerResult, type TurnRules } from './rules';
 
 /**
@@ -35,7 +35,7 @@ export function snippetTurnLimitMs(): number {
   const c = CONFIG.snippet;
   const clips = c.clipSeconds.reduce((a, b) => a + b, 0) * 1000;
   const n = c.clipSeconds.length;
-  return c.countdownMs + clips + n * c.windowSeconds * 1000 + (n - 1) * c.nextClipMs;
+  return c.countdownMs + clips + snippetWindowsTotalSeconds() * 1000 + (n - 1) * c.nextClipMs;
 }
 
 /** A stored result read back safely (null or junk: no tries). */

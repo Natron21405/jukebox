@@ -1,6 +1,6 @@
 import {
   CONFIG, NAME_TARGET_LABELS, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings, ordinal,
-  speedPaused, snippetBoard, snippetClock, snippetGameStats, snippetLive, tiebreakRows,
+  speedPaused, snippetBoard, snippetWindowSeconds, snippetClock, snippetGameStats, snippetLive, tiebreakRows,
   type GameSong, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal,
 } from '../logic';
 import { SnippetGame, finalShownOn, gamePhase, suddenDeathContenders, winnerKey, winnerOf, type AnyReveal, type SnippetNextRound } from '../game';
@@ -169,7 +169,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
       bigEl.textContent = String(Math.ceil(c.msLeft / 1000));
       bigEl.dataset.phase = 'window';
       subEl!.textContent = `seconds to answer · ${pts.toLocaleString('en-US')} points`;
-      paintCountdownWave(waveEl, c.msLeft / 1000, CONFIG.snippet.windowSeconds);
+      paintCountdownWave(waveEl, c.msLeft / 1000, snippetWindowSeconds(c.stage));
     } else {
       bigEl.textContent = 'Time’s up';
       bigEl.dataset.phase = 'over';

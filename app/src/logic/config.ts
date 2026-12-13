@@ -95,6 +95,11 @@ export const CONFIG = {
     points: [1000, 700, 450, 250] as ReadonlyArray<number>,
     /** Seconds to answer after each clip (closes early once everyone still in has answered or passed). */
     windowSeconds: 6,
+    /**
+     * Extra answer seconds on top of windowSeconds, by stage (missing = 0). Nathan, 2026-12-13: 2 more after the
+     * 1-second clip only, so the first window is 8 s.
+     */
+    extraWindowSeconds: [2] as ReadonlyArray<number>,
     countdownMs: 3000,
     /** Every clip starts here in the preview, so each longer clip includes the shorter ones. */
     clipStartSeconds: 1.5,

@@ -87,6 +87,11 @@ var CONFIG = {
     points: [1e3, 700, 450, 250],
     /** Seconds to answer after each clip (closes early once everyone still in has answered or passed). */
     windowSeconds: 6,
+    /**
+     * Extra answer seconds on top of windowSeconds, by stage (missing = 0). Nathan, 2026-12-13: 2 more after the
+     * 1-second clip only, so the first window is 8 s.
+     */
+    extraWindowSeconds: [2],
     countdownMs: 3e3,
     /** Every clip starts here in the preview, so each longer clip includes the shorter ones. */
     clipStartSeconds: 1.5,
@@ -607,6 +612,13 @@ function isTitleMatch(guess, info) {
 }
 
 // app/src/logic/speed.ts
+function snippetWindowSeconds(stage) {
+  const c = CONFIG.snippet;
+  return c.windowSeconds + (c.extraWindowSeconds[stage] ?? 0);
+}
+function snippetWindowsTotalSeconds() {
+  return CONFIG.snippet.clipSeconds.reduce((sum, _len, i) => sum + snippetWindowSeconds(i), 0);
+}
 function blitzPoints(elapsedMs, windowSeconds) {
   const { maxPoints, minPoints } = CONFIG.blitz;
   const t = Math.min(Math.max(elapsedMs, 0), windowSeconds * 1e3) / (windowSeconds * 1e3);
@@ -738,7 +750,7 @@ function snippetTurnLimitMs() {
   const c = CONFIG.snippet;
   const clips = c.clipSeconds.reduce((a, b) => a + b, 0) * 1e3;
   const n = c.clipSeconds.length;
-  return c.countdownMs + clips + n * c.windowSeconds * 1e3 + (n - 1) * c.nextClipMs;
+  return c.countdownMs + clips + snippetWindowsTotalSeconds() * 1e3 + (n - 1) * c.nextClipMs;
 }
 function snipResultOf(raw) {
   if (!isObj(raw) || !Array.isArray(raw.tries)) return { tries: [], got: null };
@@ -1349,7 +1361,7 @@ var MODES = [
     namesTarget: true,
     timer: null,
     speed: true,
-    rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(" \u2192 ")} s \xB7 ${CONFIG.snippet.windowSeconds} s to answer each step \xB7 players can pass`
+    rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(" \u2192 ")} s \xB7 ${CONFIG.snippet.windowSeconds + (CONFIG.snippet.extraWindowSeconds[0] ?? 0)} s to answer the first clip, ${CONFIG.snippet.windowSeconds} s the rest \xB7 players can pass`
   }
 ];
 var DEFAULT_MODE = MODES[0].id;

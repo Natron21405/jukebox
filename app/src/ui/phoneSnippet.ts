@@ -1,5 +1,5 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, clipName, finalStandings, guessBoxStatus, nameTarget, normalizeSettings,
+  CONFIG, NAME_TARGET_LABELS, sillyOf, audioOutput, blitzClock, blitzLive, clipName, finalStandings, guessBoxStatus, nameTarget, normalizeSettings,
   ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, wrongSeenAt, liveSeg, snippetClock, snippetLive, tiebreakRows,
   type GuessBoxStatus, type NameTarget, type SnippetBoxStatus, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type Suggester,
 } from '../logic';
@@ -202,6 +202,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
       submitLabel: lockLabel, extra, keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
+      pile: sillyOf(pub?.room.settings) !== null, // silly mode (#/host/silly): drag letters out of a pile
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     timerFill = h('span', {});

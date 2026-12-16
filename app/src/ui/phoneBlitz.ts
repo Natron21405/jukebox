@@ -1,5 +1,5 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
+  CONFIG, NAME_TARGET_LABELS, sillyOf, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
   placeChange, rankOf, finalStandings, speedPaused, tiebreakRows, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
 } from '../logic';
 import { finalShownOn, winnerKey, winnerOf, type AnyBlitzReveal } from '../game';
@@ -188,6 +188,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
       keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
+      pile: sillyOf(pub?.room.settings) !== null, // silly mode (#/host/silly): drag letters out of a pile
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     const timerBox = h('div', { class: 'timer-box', role: 'timer' }, timerNum, h('span', { class: 'u' }, 'sec'));

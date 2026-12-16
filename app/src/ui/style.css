@@ -1403,3 +1403,14 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 
 /* Lobby: "Remove a player" beside the Players heading. */
 .players-head .remove-start { height: 48px; font-size: 20px; padding: 0 16px; gap: 8px; }
+
+/* Artist suggestions (Closest Year, Timeline): they open upward over the card above, so the keyboard never hides them. */
+.artist-box { position: relative; }
+.artist-suggest {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; list-style: none; margin: 0; padding: 8px;
+  display: flex; flex-direction: column-reverse; gap: 6px; border-radius: var(--r-control); background: var(--raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.artist-suggest[hidden] { display: none; }
+.artist-suggest li { min-width: 0; }
+.ph-suggest.artist-pick { width: 100%; height: 48px; text-align: left; background: var(--inset); overflow: hidden; text-overflow: ellipsis; }

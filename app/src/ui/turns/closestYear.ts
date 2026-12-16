@@ -1,3 +1,4 @@
+import { artistBox } from '../artistSuggest';
 import { CONFIG, yearRangeOf } from '../../logic';
 import type { CyResult } from '../../logic/match';
 import { h } from '../dom';
@@ -81,7 +82,7 @@ export function closestYearSong(d: TurnSongDeps) {
     body: [
       tapSlot,
       card('Year', `up to ${CONFIG.closestYear.pointsTable[0].points} pts`, picker.el),
-      card('Artist', `+${CONFIG.artistBonus} pts`, artist),
+      card('Artist', `+${CONFIG.artistBonus} pts`, artistBox(artist)),
       message,
     ],
     foot: lockBtn,

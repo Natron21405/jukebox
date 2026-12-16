@@ -4,8 +4,8 @@ import type * as MatterNS from 'matter-js';
  * Silly mode's letter pile (Blitz and Snippet): every letter, digit and title symbol lies once in a heap at the bottom
  * of the phone, with real physics (matter-js, loaded only in silly games). Drag a tile up out of the pile to add that
  * character to the answer; the tile itself falls back in, so nothing ever runs out. Dragging a tile through the heap
- * shoves the others about, and a tile let go mid-swing flies. Letters flicked out of the answer drop back in as extra
- * tiles that fade once they have settled.
+ * shoves the others about, and a tile let go mid-swing flies. A letter flicked out of the answer bounces back in and
+ * stays, while the copy that was already in the pile fades out, so there is always one of each.
  */
 
 /** Rare characters first (they land at the bottom), common ones last (on top, easier to grab). Space is a wide tile. */
@@ -150,6 +150,7 @@ function start(M: typeof MatterNS, o: LetterPileOptions): LetterPile {
     if (dt > 0) M.Engine.update(engine, dt);
     for (const t of [...tiles]) if (t.temp !== undefined && now > t.temp + 1200 && held?.tile !== t) remove(t); // faded out
     draw(now);
+    if (canvas.dataset.tiles !== String(tiles.length)) canvas.dataset.tiles = String(tiles.length); // for tests
     frame = requestAnimationFrame(loop);
   };
   const draw = (now: number) => {
@@ -179,10 +180,16 @@ function start(M: typeof MatterNS, o: LetterPileOptions): LetterPile {
 
   return {
     drop(chars) {
+      // The tile that bounces back in stays; the one already in the pile fades out, so there is still one of each.
+      const fresh = new Set<Tile>();
+      const now = performance.now();
       for (const ch of chars) {
+        const old = tiles.find((t) => t.ch === ch && t.temp === undefined && !fresh.has(t) && held?.tile !== t);
         const t = make(ch, T + Math.random() * (W - 2 * T), T);
-        t.temp = performance.now() + 2500; // settles, then fades (the original is still in the pile)
         M.Body.setVelocity(t.body, { x: (Math.random() - 0.5) * 8, y: 4 });
+        fresh.add(t);
+        if (old) old.temp = now - 600; // fades over 0.6 s, then is gone
+        else t.temp = now + 2500; // no original to swap (held, or a second copy in one dump): this one fades instead
       }
     },
     destroy() {

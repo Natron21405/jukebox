@@ -674,7 +674,6 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .c-artist .typed { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .c-artist .judge ~ .typed, .c-artist .typed:has(+ .judge) { min-width: 84px; }
 .c-artist .typed.none { color: var(--muted); }
-.c-artist .plus { flex: none; font-weight: 700; }
 .c-artist .judge { margin-left: auto; flex: none; display: flex; gap: 8px; }
 .judge-btn { height: 36px; padding: 0 10px; border: 2px solid var(--muted); border-radius: var(--r-chip); background: transparent; color: var(--text); font: inherit; font-size: 20px; line-height: 22px; font-weight: 700; cursor: pointer; }
 .judge-btn.on { background: var(--raised); border-color: var(--text); }
@@ -1388,6 +1387,15 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 }
 .bz-more:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .reveal .rows .bz-answers:not(.open) { gap: 2px; }
+/* With "+N more" under the guess, the override button sits centered on the whole row, not on the guess line. */
+.reveal .rows .bz-answers:not(.open):has(> .bz-more) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center;
+}
+.reveal .rows .bz-answers:not(.open):has(> .bz-more) > .c-artist { display: contents; }
+.reveal .rows .bz-answers:not(.open):has(> .bz-more) .mark { grid-area: 1 / 1; }
+.reveal .rows .bz-answers:not(.open):has(> .bz-more) .typed { grid-area: 1 / 2; }
+.reveal .rows .bz-answers:not(.open):has(> .bz-more) .judge-one { grid-area: 1 / 3 / 3 / 4; align-self: center; }
+.reveal .rows .bz-answers:not(.open):has(> .bz-more) > .bz-more { grid-area: 2 / 1 / 3 / 3; justify-self: start; }
 .reveal .rows .lb-row:has(.bz-answers.open) { height: auto; min-height: var(--row-h); padding-top: 10px; padding-bottom: 10px; }
 .reveal .rows .bz-answers.open { font-size: 22px; line-height: 28px; gap: 6px; overflow: visible; }
 .reveal .rows .bz-answers.open .judge-one { height: 30px; font-size: 18px; padding: 0 10px; }

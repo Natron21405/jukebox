@@ -343,7 +343,7 @@ export function revealView(o: {
  * (Count it on a miss, a quieter Reject on a hit, Undo your call once the host has overruled).
  */
 export function artistGuess(o: {
-  playerId: string; typed: string; hit: boolean; override: boolean | null; plus?: string; tl?: boolean;
+  playerId: string; typed: string; hit: boolean; override: boolean | null; tl?: boolean;
   attrs: Record<string, string>; set: (playerId: string, v: boolean | null) => unknown;
 }): HTMLElement {
   const next: boolean | null = o.override !== null ? null : !o.hit;
@@ -351,7 +351,6 @@ export function artistGuess(o: {
   return h('span', { class: `c-artist${o.tl ? ' tl' : ''}`, ...o.attrs },
     h('span', { class: `mark${mine ? ' mine' : ''}` }, icon(o.hit ? 'correct' : 'miss', 24, o.hit ? 'r-correct' : 'r-miss')),
     h('span', { class: 'typed', title: o.typed }, `“${o.typed}”`),
-    o.hit && o.plus && h('span', { class: 'plus' }, o.plus),
     h('button', {
       class: `judge-one${next === null ? ' mine' : next ? '' : ' quiet'}`, type: 'button', 'data-override': next === null ? 'auto' : String(next),
       title: next === null ? 'You overruled the spelling check. Undo hands it back.' : null,

@@ -183,7 +183,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
       onChange: (y) => { draft!.year = y; lastYear = y; paintLock(); scheduleSave(); },
     });
     artist?.addEventListener('input', () => { draft!.artist = artist.value; paintLock(); scheduleSave(); });
-    // Silly mode (#/host/silly): the year rolls with the phone's tilt, and wherever it stops is the guess.
+    // Silly mode (#/host/v2): the year rolls with the phone's tilt, and wherever it stops is the guess.
     if (sillyOf(state.room.settings) === 'tilt') { tilt?.stop(); tilt = tiltYears(picker, range); }
 
     const message = errorLine('', { 'data-message': 'answer' });

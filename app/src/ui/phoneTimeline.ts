@@ -204,7 +204,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
       picker = slotPicker.el;
     }
     artist?.addEventListener('input', () => { draft!.artist = artist.value; paintLock(); scheduleSave(); });
-    // Silly mode (#/host/silly): the pick rolls with the phone's tilt, and wherever it stops is the guess.
+    // Silly mode (#/host/v2): the pick rolls with the phone's tilt, and wherever it stops is the guess.
     if (sillyOf(state.room.settings) === 'tilt') {
       tilt?.stop();
       tilt = yearPick ? tiltYears(yearPick, yearRangeOf(state.room.settings)) : slotPicker ? tiltTimeline(slotPicker) : null;

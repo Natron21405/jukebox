@@ -36,7 +36,7 @@ export interface HostDeps {
    * of the game last hosted in this browser, as it was set up).
    */
   start?: 'pick' | 'again';
-  /** Silly mode (#/host/silly): the room this page makes has phones pick by tilting. Never remembered for the next game. */
+  /** Silly mode (#/host/v2): the room this page makes has phones pick by tilting. Never remembered for the next game. */
   silly?: boolean;
 }
 export interface HostApp {

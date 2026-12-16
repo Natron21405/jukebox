@@ -93,7 +93,7 @@ export function attachTilt(o: TiltOptions): Tilt {
 
   const say = () => {
     startBtn.hidden = !needsTap();
-    note.textContent = needsTap() ? 'Silly mode: your phone picks by tilting. Tap the button, then tilt.'
+    note.textContent = needsTap() ? 'This round your phone picks by tilting. Tap the button, then tilt.'
       : permission === 'denied' ? 'No tilt allowed, so the marble rolls wherever it likes. Good luck.'
       : !reading && performance.now() - startedAt > 1500 ? 'No tilt sensor here, so the marble wanders on its own.'
       : o.axis === 'x' ? 'Tilt left or right. Wherever the marble stops is your guess.'

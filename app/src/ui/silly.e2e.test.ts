@@ -52,7 +52,7 @@ async function game(mode: GameMode, silly: boolean) {
   return { hostRoot, phones, badge, stop: async () => { for (const a of apps) await a.stop(); } };
 }
 
-describe('Silly mode (#/host/silly): tilt to guess', () => {
+describe('Silly mode (#/host/v2): tilt to guess', () => {
   const stops: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const s of stops.splice(0)) await s(); document.body.replaceChildren(); resetTiltForTests(); });
 

@@ -188,7 +188,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
       keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
-      pile: sillyOf(pub?.room.settings) !== null, // silly mode (#/host/silly): drag letters out of a pile
+      pile: sillyOf(pub?.room.settings) !== null, // silly mode (#/host/v2): drag letters out of a pile
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     const timerBox = h('div', { class: 'timer-box', role: 'timer' }, timerNum, h('span', { class: 'u' }, 'sec'));

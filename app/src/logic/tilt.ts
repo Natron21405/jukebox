@@ -2,7 +2,7 @@
  * Joke "tilt" pickers (silly mode, one family game only): a marble rolls along the picker as the phone tilts, and
  * wherever it sits is the guess. Pure physics here, no DOM; ui/tilt.ts reads the motion sensor and draws the marble.
  *
- * Silly mode is off unless the host opened #/host/silly: that writes `silly: 'tilt'` into that one room's settings.
+ * Silly mode is off unless the host opened #/host/v2: that writes `silly: 'tilt'` into that one room's settings.
  */
 
 export type SillyKind = 'tilt';

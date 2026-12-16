@@ -1433,4 +1433,5 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .tl-list.tilt-y > li { position: static; }
 .tilt-y .tilt-marble { right: 2px; width: 34px; height: 34px; transform: translate(0, -50%); }
 .tilt-frozen .tilt-marble { filter: grayscale(.6); }
-.silly-badge { flex: none; white-space: nowrap; padding: 4px 12px; border-radius: 14px; background: var(--you); color: var(--accent); font-weight: var(--w-bold); }
+.lobby-game .tag { position: relative; }
+.silly-dot { position: absolute; right: -4px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }

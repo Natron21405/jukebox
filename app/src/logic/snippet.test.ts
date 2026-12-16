@@ -21,6 +21,17 @@ describe('Snippet timing', () => {
     expect(snippetClock(null, 0).phase).toBe('ready');
   });
 
+  it('the 1-second clip gets 2 extra seconds to answer; the longer clips do not', () => {
+    const first = makeSnippetLive(0, 10_000);
+    expect(first.clipEndsAt).toBe(11_000);
+    expect(first.endsAt).toBe(11_000 + (CONFIG.snippet.windowSeconds + 2) * 1000);
+    expect(snippetClock(first, 11_000)).toMatchObject({ phase: 'window', stage: 0, msLeft: (CONFIG.snippet.windowSeconds + 2) * 1000 });
+    for (let stage = 1; stage < CONFIG.snippet.clipSeconds.length; stage++) {
+      const l = makeSnippetLive(stage, 0);
+      expect(l.endsAt - l.clipEndsAt).toBe(CONFIG.snippet.windowSeconds * 1000);
+    }
+  });
+
   it('closes a window early once everyone still in answered or passed; ends the song once everyone has it', () => {
     const live = makeSnippetLive(0, 0);
     const g = (playerId: string, stage: number, verdict: 'right' | 'wrong' | 'pass' | null) => ({ playerId, stage, verdict });

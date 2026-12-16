@@ -1,4 +1,4 @@
-import { CONFIG, NAME_TARGET_LABELS, clipName, type Suggester } from '../../logic';
+import { CONFIG, NAME_TARGET_LABELS, clipName, snippetWindowMs, type Suggester } from '../../logic';
 import { snipResultOf, snipUsed, type SnipResult } from '../../logic/match';
 import { h } from '../dom';
 import { icon, wave } from '../kit';
@@ -141,7 +141,7 @@ export function snippetSong(d: TurnSongDeps) {
       const startAt = Math.max(zero, until);
       const go = () => {
         if (stopped || my !== gen || phase.kind !== 'ready') return;
-        phase = { kind: 'live', zero: startAt, clipEnd: startAt + len, windowEnd: startAt + len + C.windowSeconds * 1000 };
+        phase = { kind: 'live', zero: startAt, clipEnd: startAt + len, windowEnd: startAt + len + snippetWindowMs(stage) };
         paint();
       };
       // A player that reports a zero still ahead (the clip is scheduled): open the box when it sounds.

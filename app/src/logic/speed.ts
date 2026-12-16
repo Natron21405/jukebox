@@ -7,6 +7,20 @@ import { isTitleMatch, type TitleInfo } from './titleMatcher';
  * Shared rules for the speed games (Blitz, Snippet). Pure functions; the host screen calls them as guesses arrive.
  */
 
+/** Snippet: seconds to answer after this stage's clip (windowSeconds plus that stage's extraWindowSeconds). */
+export function snippetWindowSeconds(stage: number): number {
+  const c = CONFIG.snippet;
+  return c.windowSeconds + (c.extraWindowSeconds[stage] ?? 0);
+}
+
+/** Snippet: the same in ms. */
+export const snippetWindowMs = (stage: number) => snippetWindowSeconds(stage) * 1000;
+
+/** Snippet: every stage's answer window added up, in seconds. */
+export function snippetWindowsTotalSeconds(): number {
+  return CONFIG.snippet.clipSeconds.reduce((sum, _len, i) => sum + snippetWindowSeconds(i), 0);
+}
+
 /** Blitz: points slide smoothly from maxPoints at 0 s to minPoints when the song's time runs out. Wrong or none: 0. */
 export function blitzPoints(elapsedMs: number, windowSeconds: number): number {
   const { maxPoints, minPoints } = CONFIG.blitz;

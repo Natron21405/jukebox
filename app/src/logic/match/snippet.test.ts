@@ -79,7 +79,7 @@ describe('Snippet turn rules', () => {
   it('time limit covers every clip, window and pause; tie-break reads the total answer time', () => {
     const c = CONFIG.snippet;
     expect(R.limitMs(title)).toBe(snippetTurnLimitMs());
-    expect(snippetTurnLimitMs()).toBe(c.countdownMs + 19_000 + 4 * c.windowSeconds * 1000 + 3 * c.nextClipMs);
+    expect(snippetTurnLimitMs()).toBe(c.countdownMs + 19_000 + (4 * c.windowSeconds + 2) * 1000 + 3 * c.nextClipMs); // 2 extra seconds after the 1-second clip
     expect(R.tiebreak({ stages: 7, timeMs: 12_345 })).toBe(12_345);
     expect(R.tiebreak({ stages: 7 })).toBe(0); // a match started before the time was recorded
     expect(R.tiebreak('junk')).toBe(0);

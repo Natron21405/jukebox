@@ -1,4 +1,4 @@
-import { CONFIG, MODES, NAME_TARGET_LABELS, audioOutput, blitzPoints, nameTarget, normalizeSettings, type GameMode, type NameTarget } from '../logic';
+import { CONFIG, MODES, NAME_TARGET_LABELS, audioOutput, blitzPoints, nameTarget, normalizeSettings, snippetWindowSeconds, type GameMode, type NameTarget } from '../logic';
 import { h, type Child } from './dom';
 import { icon, wave, type IconName } from './kit';
 
@@ -256,7 +256,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
       },
       {
         title: 'One answer per clip', onRules: true, short: 'Your phone tells you at once. Not it? Try again on the next clip.', art: snippetTurnArt,
-        text: [`You get one answer per clip, and ${CONFIG.snippet.windowSeconds} seconds after each clip to give it. Your phone tells you at once. Got it? Sit back for the rest of the song. Not it? Try again on the next clip. Wrong answers cost nothing.`],
+        text: [`You get one answer per clip, and ${CONFIG.snippet.windowSeconds} seconds after each clip to give it (${snippetWindowSeconds(0)} after the 1-second one). Your phone tells you at once. Got it? Sit back for the rest of the song. Not it? Try again on the next clip. Wrong answers cost nothing.`],
       },
       {
         title: 'Most points wins', onRules: true, short: ctx.inRoom ? `After ${ctx.snippetSongs} songs. A tie for 1st goes to sudden death.` : 'A tie for 1st goes to sudden death.',

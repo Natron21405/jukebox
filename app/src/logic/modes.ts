@@ -84,7 +84,7 @@ export const MODES: readonly ModeInfo[] = [
     namesTarget: true,
     timer: null,
     speed: true,
-    rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(' → ')} s · ${CONFIG.snippet.windowSeconds} s to answer each step · players can pass`,
+    rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(' → ')} s · ${CONFIG.snippet.windowSeconds + (CONFIG.snippet.extraWindowSeconds[0] ?? 0)} s to answer the first clip, ${CONFIG.snippet.windowSeconds} s the rest · players can pass`,
   },
 ];
 

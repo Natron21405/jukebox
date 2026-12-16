@@ -909,9 +909,9 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .rotate-note { font-size: 18px; color: var(--muted); line-height: 1.4; }
 .rotate-keep { margin-top: 12px; height: 48px; padding: 0 20px; border: 2px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 18px; font-weight: var(--w-bold); cursor: pointer; }
 
-/* Phone: "More below" pill pinned to the bottom of the scrolling middle (phoneKit.ts moreBelow). */
+/* Phone: "More below" pill in its own row under the scrolling middle, never over the content (phoneKit.ts moreBelow). */
 .ph-more {
-  position: sticky; bottom: 8px; align-self: center; flex: none; margin-top: -40px; z-index: 2;
+  align-self: center; flex: none; margin-top: 4px;
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 999px;
   background: var(--raised); color: var(--text); font: inherit; font-size: var(--p-tiny); font-weight: var(--w-bold);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); cursor: pointer;

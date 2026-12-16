@@ -144,11 +144,12 @@ export const CONFIG = {
     /** No 0/O, 1/I/L, 5/S, 2/Z: easy to read back. */
     codeAlphabet: 'ABCDEFGHJKMNPQRTUVWXY346789',
     /**
-     * The server times each song from when it hands out the clip. It accepts an answer up to this long after the
-     * song's own time is up (the clip has to load first on a slow connection). Later than that, the song is closed as
-     * no answer.
+     * The server times each song from when it hands out the clip, but the phone's timer only starts once the sound
+     * does (a slow connection, the silent switch, "Tap to hear the song"). So the server accepts an answer up to this
+     * long after the song's own time is up; later than that, the song is closed as no answer. 20 s was too short: a
+     * player who took a while to get the sound going lost a song while their phone still showed time left.
      */
-    lateGraceMs: 20000,
+    lateGraceMs: 120000,
     /** Closest Year tie-break (fewer total years off): a song with no usable year counts as this far off. */
     noAnswerYearsOff: 50,
     /** A phone keeps at most this many matches in Your games (oldest dropped). */

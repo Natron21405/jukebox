@@ -1,4 +1,4 @@
-import { CONFIG, MODE_LABELS, suggestName } from '../../logic';
+import { CONFIG, MODE_LABELS, ordinal, suggestName } from '../../logic';
 import {
   formatMatchCode, matchFacts, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
   type MatchView, type PlayedSong, type StartedSong,
@@ -127,8 +127,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     }));
   }
 
-  const homeButton = (kind: 'primary' | 'secondary' = 'secondary') =>
-    bigButton('Your games', { 'data-action': 'home' }, kind, () => deps.go('#/'));
+  const homeButton = (kind: 'primary' | 'secondary' | 'quiet' = 'secondary') => kind === 'quiet'
+    ? h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'home', onclick: () => deps.go('#/') }, 'Your games')
+    : bigButton('Your games', { 'data-action': 'home' }, kind, () => deps.go('#/'));
 
   // ------------------------------------------------------------------ taking a seat
   function claim(v: MatchView) {
@@ -258,6 +259,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
           `${MODE_LABELS[v.game]} · set ${set} of ${v.settings.sets} · ${v.settings.perSet} songs, about ${turnMinutes(v.settings.perSet, secs)} min`,
           left ? h('span', { class: 'tb-left' }, ` · ${left}`) : null,
         ]),
+        me.current ? h('p', { class: 'tb-running', 'data-running': '' }, icon('clock', 20),
+          `Song ${(me.current.index % v.settings.perSet) + 1} was already started, and its clock kept running. Carry on now to answer it.`) : null,
+        v.series ? seriesCard(v) : null,
         lastSet >= 1 ? setTable(v, lastSet) : scoreCard(v, 'Players'),
         footNote('Turn your sound up or put in headphones.'),
       ],
@@ -281,6 +285,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       head: [topRow(chip(v), `SET ${Math.max(1, last)} OF ${v.settings.sets}`)],
       body: [
         heroMessage(icon('waiting', 48, 'ic-accent'), title, text),
+        v.series ? seriesCard(v) : null,
         last >= 1 ? setTable(v, last) : scoreCard(v, 'Players'),
         codeLine(),
       ],
@@ -327,15 +332,24 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     return phoneScreen('final', {
       head: [topRow(chip(v), 'FINAL')],
       body: [
-        heroMessage(icon(won ? 'tick' : 'ended', 48, won ? 'ic-accent' : 'ic-muted'), title, why),
+        heroMessage(finalArt(v, me, won), title, why),
         scoreCard(v, 'Final scores'),
         v.series ? seriesCard(v) : null,
         extra,
         songsList(v),
       ],
-      foot: v.end === 'nobody' || alone ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary')],
+      foot: v.end === 'nobody' || alone ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary'), homeButton('quiet')],
       attrs: { 'data-turns': 'final', 'data-end': v.end ?? '' },
     });
+  }
+
+  /** The top of the final: my place ("1st", "2nd") in big type; a cross if I gave up, a clock if nobody joined. */
+  function finalArt(v: MatchView, me: MatchView['players'][number], won: boolean): HTMLElement | SVGElement {
+    if (v.end === 'nobody') return icon('clock', 48, 'ic-muted');
+    if (me.gaveUp || v.players.length < 2) return icon('x', 48, 'ic-muted');
+    const ahead = v.players.filter((p) => p.id !== me.id && p.outAt === null && !p.gaveUp && (v.winners.includes(p.id) || p.score > me.score)).length;
+    const place = won ? 1 : Math.max(2, ahead + 1);
+    return h('div', { class: `tb-place${won ? ' won' : ''}`, 'data-place': String(place) }, ordinal(place));
   }
 
   async function doRematch(btn: HTMLButtonElement) {
@@ -408,6 +422,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       ? `Set ${set + 1} is new to everyone. Play it now, then send it on.`
       : phase === 'over' ? 'That was the last set.'
       : others.length ? `Now send it on. ${nameList(others.map((p) => p.name))} play${others.length === 1 ? 's' : ''} next.` : 'Now send it on.';
+    // Waiting on the others: keep checking, like the wait screen, so the final (or the next set) shows by itself.
+    if (phase === 'wait') poll = setInterval(() => { if (!playing) void refreshQuiet(); }, WAIT_REFRESH_MS);
     show(phoneScreen('set-done', {
       head: [topRow(chip(v), `SET ${set} OF ${v.settings.sets}`)],
       body: [heroMessage(null, `Set ${set} done`, sub), setTable(v, set)],
@@ -500,20 +516,27 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   /** One set, everyone's points in it (only from songs this seat has played) and the running totals. */
   function setTable(v: MatchView, set: number) {
     const songs = v.songs.filter((s) => s.set === set);
-    const rows = standings(v).map((p) => {
-      const done = songs.length > 0 && songs.every((s) => s.results[p.id]);
-      const pts = songs.reduce((a, s) => a + (s.results[p.id]?.points ?? 0), 0);
-      return h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
+    // Totals up to the end of this set only: a set someone has played ahead of me doesn't count here yet.
+    const upTo = v.songs.filter((s) => s.set <= set);
+    const rows = standings(v).map((p) => ({
+      p,
+      done: songs.length > 0 && songs.every((s) => s.results[p.id]),
+      pts: songs.reduce((a, s) => a + (s.results[p.id]?.points ?? 0), 0),
+      total: upTo.reduce((a, s) => a + (s.results[p.id]?.points ?? 0), 0),
+    }))
+      // Players still in first, then who has played this set, then the total.
+      .sort((a, b) => (a.p.outAt === null ? 0 : 1) - (b.p.outAt === null ? 0 : 1) || Number(b.done) - Number(a.done) || b.total - a.total)
+      .map(({ p, done, pts, total }) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
         h('span', { class: 'tb-name' }, p.name),
         h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? 'Left' : done ? `+${pts} this set` : 'not played it yet'),
-        h('span', { class: 'tb-pts' }, String(p.score)));
-    });
-    return card(`Set ${set}`, 'total', ...rows);
+        h('span', { class: 'tb-pts' }, String(total))));
+    return card(`Set ${set}`, set > 1 ? `total after set ${set}` : 'total', ...rows);
   }
 
   function seriesCard(v: MatchView) {
     const s = v.series!;
-    return card(`Series · ${s.played} game${s.played === 1 ? '' : 's'}`, null,
+    const over = v.status === 'over';
+    return card(over ? `Series · ${s.played} game${s.played === 1 ? '' : 's'}` : `Series · game ${s.played + 1}`, over ? null : `${s.played} played`,
       ...s.rows.map((r) => h('div', { class: `tb-row${r.playerId === v.me?.id ? ' me' : ''}` }, h('span', { class: 'tb-name' }, r.name), h('span', { class: 'tb-sub' }, ''), h('span', { class: 'tb-pts' }, `${r.wins} win${r.wins === 1 ? '' : 's'}`))));
   }
 

@@ -50,7 +50,7 @@ export function snippetSong(d: TurnSongDeps) {
 
   const passBtn = h('button', { class: 'pbtn secondary sn-pass', type: 'button', 'data-action': 'pass', onclick: () => void send({ stage, pass: true }) }, 'Pass, play more') as HTMLButtonElement;
   const box = createGuessBox({
-    label: NAME_TARGET_LABELS[target], placeholder: target === 'artist' ? 'Who sings it?' : 'What’s the song called?',
+    label: NAME_TARGET_LABELS[target], placeholder: target === 'artist' ? 'Who sings it?' : 'Song name?',
     suggest: (typed) => suggester?.suggest(typed) ?? [],
     onSubmit: (text) => void send({ stage, text }),
     submitLabel: 'Lock in', extra: passBtn,

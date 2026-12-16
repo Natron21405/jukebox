@@ -157,10 +157,16 @@ export function createMatch(a: CreateArgs): MatchState {
 export function rematchArgs(m: MatchState, code: string, songs: MatchSong[], now: number, rng: Rng): CreateArgs {
   return {
     code, game: m.game, kind: m.kind, settings: m.settings, songs, now, rng,
-    seats: active(m).map((p) => ({ name: p.name, token: p.token })),
+    seats: rematchSeats(m).map((p) => ({ name: p.name, token: p.token })),
     series: seriesAfter(m),
   };
 }
+
+/**
+ * Who comes back for a rematch: in a Duel always both players (one giving up ends that game, not the series); in a
+ * Group the players still in (a Group stays open, so anyone who left can join the rematch from its link).
+ */
+const rematchSeats = (m: MatchState) => (m.kind === 'duel' ? m.players : active(m));
 
 function seriesAfter(m: MatchState): SeriesState {
   const wins = { ...m.series.wins };
@@ -457,5 +463,5 @@ export function viewOf(m: MatchState, token: string | null, now: number, brief =
 function seriesView(m: MatchState) {
   if (m.series.played < 1) return null;
   const s = m.status === 'over' ? seriesAfter(m) : m.series;
-  return { played: s.played, rows: active(m).map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
+  return { played: s.played, rows: rematchSeats(m).map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
 }

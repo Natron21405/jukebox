@@ -24,22 +24,24 @@ export interface PhoneScreenParts {
 export function phoneScreen(stage: string, p: PhoneScreenParts): HTMLElement {
   const center = h('div', { class: 'ph-center' }, ...(p.body ?? []));
   const body = h('div', { class: 'ph-body' }, center);
-  moreBelow(body, center);
+  const hint = moreBelow(body, center);
   return h('main', { class: `screen phone ph${p.cls ? ` ${p.cls}` : ''}`, 'data-stage': stage, ...(p.attrs ?? {}) },
     p.head ? h('header', { class: 'ph-head' }, ...p.head) : null,
     body,
+    hint,
     p.foot ? h('footer', { class: 'ph-foot' }, ...(Array.isArray(p.foot) ? p.foot : [p.foot])) : null);
 }
 
 /**
- * A small "More below" pill pinned to the bottom of a phone screen's scrolling middle, shown only while part of it is
- * out of sight below (short phones: the artist box, Timeline gaps, the game-over list). Tapping it scrolls down.
+ * A small "More below" pill in its own row between a phone screen's scrolling middle and its bottom bar, shown only
+ * while part of the middle is out of sight below (short phones: the artist box, Timeline gaps, the game-over list).
+ * It takes its own space rather than floating over the content, so it never covers a name box or a row. Tapping it
+ * scrolls down.
  */
-function moreBelow(body: HTMLElement, content: HTMLElement) {
+function moreBelow(body: HTMLElement, content: HTMLElement): HTMLElement {
   const hint = h('button', { class: 'ph-more', type: 'button', 'data-more-below': '', tabindex: '-1', 'aria-hidden': 'true' }, icon('chevronDown', 18), 'More below');
   hint.hidden = true;
   hint.addEventListener('click', () => body.scrollBy({ top: Math.max(120, body.clientHeight * 0.6), behavior: 'smooth' }));
-  body.append(hint);
   let ro: ResizeObserver | null = null;
   const paint = () => {
     if (!body.isConnected) { ro?.disconnect(); return; } // the screen was replaced (removing it fires one last resize)
@@ -51,6 +53,7 @@ function moreBelow(body: HTMLElement, content: HTMLElement) {
     ro.observe(body); ro.observe(content);
   }
   requestAnimationFrame(paint);
+  return hint;
 }
 
 /** "Priya · 27 pts": pink dot, name, muted stat. Never wraps; a long name is cut with an ellipsis. */

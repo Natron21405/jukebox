@@ -4,10 +4,10 @@ import type { CyResult } from '../../logic/match';
 import { h } from '../dom';
 import { yearResult } from '../kit';
 import { appleCredit } from '../hostScreens';
-import { artistInput, bigButton, card, errorLine, phoneScreen, phoneTimer, resultRow, songCard, stateRow, youSaid } from '../phoneKit';
+import { artistInput, bigButton, card, errorLine, phoneScreen, resultRow, songCard, stateRow, youSaid } from '../phoneKit';
 import { closeWithin } from '../phoneShared';
 import { createYearPicker } from '../yearPicker';
-import { endsAt, othersBlock, songTop, startOrTap, type TurnGameScreens, type TurnSongDeps } from './kit';
+import { othersBlock, songTop, startOrTap, turnTimer, type TurnGameScreens, type TurnSongDeps } from './kit';
 
 /**
  * Closest Year in turns: the party game's answer screen (year picker, artist box, Lock in) with the clip playing on
@@ -31,9 +31,8 @@ export function closestYearSong(d: TurnSongDeps) {
   let sent = false;
   let cutoff: ReturnType<typeof setTimeout> | undefined;
   const limit = song.limitMs;
-  // Until the sound starts, the timer shows the full time (or what is left, on a reload mid-song).
-  let endAt = now() + Math.max(0, limit - song.elapsedMs);
-  const timer = phoneTimer(() => endsAt(endAt), limit / 1000, now);
+  // Until the sound starts, the timer stands still at the full time (or what is left, on a reload mid-song).
+  const timer = turnTimer(limit, limit - song.elapsedMs, now);
   const range = yearRangeOf({});
   const carried = lastYear.get(view.code) ?? null;
   const picker = createYearPicker({ range, initial: carried, touched: carried !== null, onChange: (y) => { lastYear.set(view.code, y); paint(); } });
@@ -58,7 +57,7 @@ export function closestYearSong(d: TurnSongDeps) {
     picker.disable();
     artist.readOnly = true; artist.blur();
     lockBtn.disabled = true; lockBtn.textContent = label;
-    const elapsed = Math.max(0, limit - Math.max(0, endAt - now()));
+    const elapsed = Math.max(0, limit - timer.left());
     for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
       const r = await d.answer(final, Math.round(elapsed));
       if (stopped) return;
@@ -93,8 +92,8 @@ export function closestYearSong(d: TurnSongDeps) {
   // The clip starts where this song has got to (a reload resumes it); the timer runs from when the sound starts.
   void startOrTap(tapSlot, () => d.sound.play(song.clipUrl, song.elapsedMs / 1000), d.skip).then((startedAt) => {
     if (stopped || sent) return;
-    endAt = startedAt + Math.max(0, limit - song.elapsedMs);
-    cutoff = setTimeout(() => void send({ year: picker.touched() ? picker.value() : null, artist: artist.value }, 'Time is up'), Math.max(0, endAt - now()));
+    timer.start(startedAt);
+    cutoff = setTimeout(() => void send({ year: picker.touched() ? picker.value() : null, artist: artist.value }, 'Time is up'), timer.left());
   });
   if (song.elapsedMs >= limit) void send({ year: null, artist: '' }, 'Time is up');
 

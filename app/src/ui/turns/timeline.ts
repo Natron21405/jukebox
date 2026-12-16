@@ -3,9 +3,9 @@ import { timelineOf, type MatchView, type TlResult } from '../../logic/match';
 import { h } from '../dom';
 import { icon } from '../kit';
 import { appleCredit } from '../hostScreens';
-import { bigButton, errorLine, phoneScreen, phoneTimer, songCard, stateRow } from '../phoneKit';
+import { bigButton, errorLine, phoneScreen, songCard, stateRow } from '../phoneKit';
 import { cardRow, createTimelinePicker, defaultTitle, type TitleOf } from '../timelinePicker';
-import { endsAt, othersBlock, songTop, startOrTap, type TurnGameScreens, type TurnSongDeps } from './kit';
+import { othersBlock, songTop, startOrTap, turnTimer, type TurnGameScreens, type TurnSongDeps } from './kit';
 import './timeline.css';
 
 /**
@@ -48,8 +48,7 @@ export function timelineSong(d: TurnSongDeps) {
   let cutoff: ReturnType<typeof setTimeout> | undefined;
   const limit = song.limitMs;
   const timeline = timelineOf(view.me?.data);
-  let endAt = now() + Math.max(0, limit - song.elapsedMs);
-  const timer = phoneTimer(() => endsAt(endAt), limit / 1000, now);
+  const timer = turnTimer(limit, limit - song.elapsedMs, now);
   const picker = createTimelinePicker({ timeline, titleOf: titlesFrom(view), onChange: () => paint() });
   const lockBtn = bigButton('', { 'data-action': 'lock' });
   const message = errorLine('', { 'data-message': 'answer' });
@@ -69,7 +68,7 @@ export function timelineSong(d: TurnSongDeps) {
     clearTimeout(cutoff);
     picker.disable();
     lockBtn.disabled = true; lockBtn.textContent = label;
-    const elapsed = Math.max(0, limit - Math.max(0, endAt - now()));
+    const elapsed = Math.max(0, limit - timer.left());
     for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
       const r = await d.answer({ slot }, Math.round(elapsed));
       if (stopped) return;
@@ -99,8 +98,8 @@ export function timelineSong(d: TurnSongDeps) {
 
   void startOrTap(tapSlot, () => d.sound.play(song.clipUrl, song.elapsedMs / 1000), d.skip).then((startedAt) => {
     if (stopped || sent) return;
-    endAt = startedAt + Math.max(0, limit - song.elapsedMs);
-    cutoff = setTimeout(() => void send(picker.value(), 'Time is up'), Math.max(0, endAt - now()));
+    timer.start(startedAt);
+    cutoff = setTimeout(() => void send(picker.value(), 'Time is up'), timer.left());
   });
   if (song.elapsedMs >= limit) void send(null, 'Time is up');
 

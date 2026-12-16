@@ -3,7 +3,7 @@ import type { MatchView, PlayedSong, StartedSong } from '../../logic/match';
 import type { AnswerRes } from './types';
 import { h, type Child } from '../dom';
 import { icon } from '../kit';
-import { bigButton, youChip, topRow } from '../phoneKit';
+import { bigButton, phoneTimer, youChip, topRow } from '../phoneKit';
 import { htmlPhoneClipPlayer, type PhoneClipPlayer } from '../phoneAudio';
 import type { SegmentRequest } from '../clipSegment';
 
@@ -131,6 +131,38 @@ export function othersBlock(v: MatchView, played: PlayedSong, describe: (r: unkn
   return h('section', { class: 'ph-card tb-others', 'aria-label': v.kind === 'duel' ? 'Their answer' : 'Everyone else' },
     h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label' }, v.kind === 'duel' ? 'Their answer' : 'Everyone else')),
     ...rows);
+}
+
+/**
+ * The song timer for a turn: it stands still at the time left (and "Song is playing" stays hidden) until the sound
+ * really starts, so a blocked clip ("Tap to hear the song") never shows a clock running down with nothing playing.
+ */
+export interface TurnTimer {
+  box: HTMLElement;
+  bar: HTMLElement;
+  status: HTMLElement;
+  /** The sound started at this local time: the clock runs from here. */
+  start(localMs: number): void;
+  started(): boolean;
+  /** Local time the song's time runs out (null until the sound starts). */
+  endAt(): number | null;
+  /** Ms left: the full remaining time until the sound starts. */
+  left(): number;
+  stop(): void;
+}
+
+export function turnTimer(limitMs: number, remainingMs: number, now: () => number): TurnTimer {
+  let end: number | null = null;
+  const t = phoneTimer(() => (end === null ? { ends_at: null, paused_remaining_ms: Math.max(0, remainingMs) } : endsAt(end)), limitMs / 1000, now);
+  t.status.hidden = true;
+  return {
+    box: t.box, bar: t.bar, status: t.status,
+    start(at) { end = at + Math.max(0, remainingMs); t.status.hidden = false; },
+    started: () => end !== null,
+    endAt: () => end,
+    left: () => (end === null ? Math.max(0, remainingMs) : Math.max(0, end - now())),
+    stop: () => t.stop(),
+  };
 }
 
 /** Local ms → the `ends_at` shape phoneTimer reads. */

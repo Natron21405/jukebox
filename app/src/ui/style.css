@@ -387,6 +387,10 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-place-line { font-size: 20px; font-weight: 700; }
 .ph-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ph-tiles:empty, .ph-best-slot:empty { display: none; }
+.ph-tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ph-tiles.three .ph-tile { padding: 10px 6px; }
+.ph-tiles.three .n { font-size: 24px; }
+.ph-tiles.three .l { font-size: 13px; text-align: center; line-height: 1.2; }
 .ph-tile { border-radius: 14px; background: var(--surface-2); padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ph-tile .n { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ph-tile .l { font-size: 14px; color: var(--muted); }

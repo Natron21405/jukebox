@@ -130,7 +130,7 @@ describe('Blitz sudden death (a full tie for 1st)', () => {
     const row = { playerId: 'a', guesses: [], rightMs: 1_000, points: 0, order: 1 };
     const st = blitzGameStats([{ mode: 'blitz', kind: 'normal', rows: [row] }, { mode: 'blitz', kind: 'sudden_death', rows: [{ ...row, rightMs: 500, distance: 500 }] }]);
     expect(st.songs).toBe(1);
-    expect(st.players.get('a')).toEqual({ named: 1, fastestMs: 1_000 });
+    expect(st.players.get('a')).toEqual({ named: 1, fastestMs: 1_000, avgMs: 1_000 });
   });
 });
 
@@ -160,13 +160,20 @@ describe('the phone answer box', () => {
 });
 
 describe('Blitz game stats', () => {
-  it('counts songs named and the fastest answer from the reveals', async () => {
+  it('counts songs named, the fastest and the average answer from the reveals', async () => {
     const { blitzGameStats } = await import('.');
     const rows = (a: number | null, b: number | null) => [
       { playerId: 'a', guesses: [], rightMs: a, points: 0, order: null }, { playerId: 'b', guesses: [], rightMs: b, points: 0, order: null }];
     const st = blitzGameStats([{ mode: 'blitz', rows: rows(3_000, null) }, { mode: 'blitz', rows: rows(1_500, 9_000) }, { rows: [] }, null]);
     expect(st.songs).toBe(2);
-    expect(st.players.get('a')).toEqual({ named: 2, fastestMs: 1_500 });
-    expect(st.players.get('b')).toEqual({ named: 1, fastestMs: 9_000 });
+    expect(st.players.get('a')).toEqual({ named: 2, fastestMs: 1_500, avgMs: 2_250 });
+    expect(st.players.get('b')).toEqual({ named: 1, fastestMs: 9_000, avgMs: 9_000 });
+  });
+  it('the average leaves out misses, and is empty for a player who named nothing', async () => {
+    const { blitzGameStats } = await import('.');
+    const row = (rightMs: number | null) => ({ mode: 'blitz', rows: [{ playerId: 'a', guesses: [], rightMs, points: 0, order: null }] });
+    const st = blitzGameStats([row(2_000), row(null), row(4_001), row(null)]);
+    expect(st.players.get('a')).toEqual({ named: 2, fastestMs: 2_000, avgMs: 3_001 });
+    expect(blitzGameStats([row(null)]).players.get('a')).toEqual({ named: 0, fastestMs: null, avgMs: null });
   });
 });

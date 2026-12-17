@@ -39,8 +39,9 @@ async function game(mode: GameMode, family: boolean) {
   hostFromSetup(hostRoot, { mode });
   await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
   const code = q(hostRoot, '[data-room-code]')!.getAttribute('data-room-code')!;
-  // The lobby as drawn, minus what differs between any two rooms (the code, its spoken letters and its QR code).
-  const lobby = hostRoot.innerHTML.replace(`data-room-code="${code}"`, '').replace(`>${code}<`, '><').replace(/aria-label="Room code [A-Z ]+"/, '').replace(/<svg version="1.1"[\s\S]*?<\/svg>/, 'QR');
+  // The lobby as drawn, minus what differs between any two rooms (the code, its spoken letters, its QR code, and the
+  // wider lettering some codes get).
+  const lobby = hostRoot.innerHTML.replace(`data-room-code="${code}"`, '').replace(`>${code}<`, '><').replace('room-code-big wide', 'room-code-big').replace(/aria-label="Room code [A-Z ]+"/, '').replace(/<svg version="1.1"[\s\S]*?<\/svg>/, 'QR');
   for (const name of ['Ana', 'Ben']) {
     const r = root();
     apps.push(await mountPhone(r, { backend, kv: memoryKV(), initialCode: '' }) as PhoneApp);

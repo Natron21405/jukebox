@@ -30,10 +30,29 @@ const artistUrl = (song) => {
   return `https://itunes.apple.com/search?${p}`;
 };
 
+// Last resort: the iTunes search index misses some songs that are in the store, so read the artist's albums directly.
+const catalogues = new Map();
+async function catalogue(client, name) {
+  if (catalogues.has(name)) return catalogues.get(name);
+  const q = new URLSearchParams({ term: name, entity: 'musicArtist', limit: '5', country: CONFIG.country });
+  const artists = ((await client.apiGet(`https://itunes.apple.com/search?${q}`)).results || []).filter((a) => norm(a.artistName) === norm(name));
+  const tracks = [];
+  for (const a of artists.slice(0, 2)) {
+    const albums = ((await client.apiGet(`https://itunes.apple.com/lookup?id=${a.artistId}&entity=album&limit=200&country=${CONFIG.country}`)).results || [])
+      .filter((x) => x.wrapperType === 'collection');
+    for (const b of albums) {
+      const songs = (await client.apiGet(`https://itunes.apple.com/lookup?id=${b.collectionId}&entity=song&country=${CONFIG.country}`)).results || [];
+      tracks.push(...songs.filter((t) => t.wrapperType === 'track'));
+    }
+  }
+  catalogues.set(name, tracks);
+  return tracks;
+}
+
 async function resolve(client, song) {
-  for (const url of [searchUrl(song), artistUrl(song)]) {
-    const data = await client.apiGet(url);
-    for (const r of ranked(song, data.results)) {
+  for (const source of [searchUrl(song), artistUrl(song), 'catalogue']) {
+    const results = source === 'catalogue' ? await catalogue(client, song.artists[0]) : (await client.apiGet(source)).results;
+    for (const r of ranked(song, results)) {
       if (await client.verifyAudio(r.previewUrl)) {
         return {
           previewUrl: r.previewUrl, trackId: r.trackId, trackName: r.trackName, collectionName: r.collectionName ?? '',

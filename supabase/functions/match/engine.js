@@ -932,7 +932,8 @@ function eligible(pool, f, includeEarlier) {
   );
 }
 function chooseNextSong(pool, f, rng) {
-  const avail = eligible(pool, f, true);
+  let avail = eligible(pool, f, true);
+  if (avail.length === 0 && f.reuseEarlier) avail = eligible(pool, f, false);
   if (avail.length === 0) {
     return { status: "exhausted", resetWouldHelp: eligible(pool, f, false).length > 0 };
   }

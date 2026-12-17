@@ -1,5 +1,5 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, sillyOf, audioOutput, blitzClock, blitzLive, clipName, finalStandings, guessBoxStatus, nameTarget, normalizeSettings,
+  CONFIG, familyOf, NAME_TARGET_LABELS, sillyOf, audioOutput, blitzClock, blitzLive, clipName, finalStandings, guessBoxStatus, nameTarget, normalizeSettings,
   ordinal, placeChange, rankOf, snippetBoxStatus, speedPaused, wrongSeenAt, liveSeg, snippetClock, snippetLive, tiebreakRows,
   type GuessBoxStatus, type NameTarget, type SnippetBoxStatus, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal, type Suggester,
 } from '../logic';
@@ -13,7 +13,7 @@ import {
 import { hostReady } from './phoneShared';
 import { suddenGotScreen, suddenIntroScreen as sharedIntro, suddenNext as sharedNext, suddenPlayHint, suddenResultScreen as sharedResult, type SuddenPhoneCtx } from './phoneSpeedSudden';
 import { createGuessBox, guessRefusalText, type GuessBox } from './guessBox';
-import { suggesterFor } from './names';
+import { bankOf, suggesterFor } from './names';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 
 /**
@@ -89,7 +89,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
     const t = target();
     if (suggesterFor_ === t) return;
     suggesterFor_ = t; suggester = null;
-    void suggesterFor(t).then((s) => { if (suggesterFor_ === t) suggester = s; }).catch(() => { suggesterFor_ = null; });
+    void suggesterFor(t, undefined, bankOf(familyOf(pub?.room.settings))).then((s) => { if (suggesterFor_ === t) suggester = s; }).catch(() => { suggesterFor_ = null; });
   }
 
   // ------------------------------------------------------------------ updates

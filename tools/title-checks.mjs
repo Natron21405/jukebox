@@ -7,6 +7,7 @@
 // Then rerun tools/upload-songs.mjs so Duel games get the new fields.
 //   node tools/title-checks.mjs          write songs.json
 //   node tools/title-checks.mjs --check  exit 1 if songs.json is out of date
+//   --songs FILE --aliases FILE           another bank (the Family songs: app/public/family-songs.json, tools/family/title-aliases.json)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,8 +17,9 @@ import os from 'node:os';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(ROOT, 'app', 'package.json'));
 const esbuild = require('esbuild');
-const SONGS = path.join(ROOT, 'app', 'public', 'songs.json');
-const ALIASES = path.join(ROOT, 'tools', 'title-aliases.json');
+const arg = (name) => { const i = process.argv.indexOf(name); return i > -1 ? path.resolve(process.argv[i + 1]) : null; };
+const SONGS = arg('--songs') ?? path.join(ROOT, 'app', 'public', 'songs.json');
+const ALIASES = arg('--aliases') ?? path.join(ROOT, 'tools', 'title-aliases.json');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'title-checks-'));
 const out = path.join(tmp, 'titleChecks.mjs');

@@ -1,4 +1,4 @@
-import { artistBox } from './artistSuggest';
+import { artistBox, roomArtists } from './artistSuggest';
 import { CONFIG, isPaused, normalizeSettings, ordinal, placeChange, rankOf, sillyOf, timeLeftMs, yearRangeOf } from '../logic';
 import { ClosestYearGame, finalShownOn, phoneView, sendAnswer, type ClosestYearReveal, type PhoneView } from '../game';
 import type { MyState, PhoneSession, PlayerRow, PublicRoomState, StoredSeat } from '../net';
@@ -245,7 +245,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
       body: [
         card('Year', sudden ? 'closest wins' : `up to ${CONFIG.closestYear.pointsTable[0].points} pts`, picker.el),
         artist
-          ? card('Artist', `+${CONFIG.artistBonus} pts`, artistBox(artist))
+          ? card('Artist', `+${CONFIG.artistBonus} pts`, artistBox(artist, roomArtists(state.room.settings)))
           : suddenNote(c),
         message,
       ],

@@ -2,7 +2,7 @@ import { cleanRoomCode } from '../logic';
 import { cleanMatchCode } from '../logic/match/engine';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
-export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
+export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
   | { page: 'turns' } | { page: 'match'; code: string; seat?: string };
 
 function safeDecode(s: string): string {
@@ -15,6 +15,7 @@ function safeDecode(s: string): string {
  *   #/host         the host page (the shared screen everyone watches): every visit starts a brand new game at Choose a game
  *   #/host/again   the same, opening on the Setup page of the game last hosted in this browser (Host again on the home page)
  *   #/host/v2      silly mode, a joke game for family night: phones pick by tilting (only the room made on this visit; never linked)
+ *   #/host/family  Family songs: every game looks the same, with songs from the family's own bands (that room only; never linked)
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
  *   #/how[/closest-year|timeline|blitz|snippet|host]  How to play: the rules of each game and how to host
@@ -25,7 +26,12 @@ function safeDecode(s: string): string {
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  if (parts[0] === 'host') return parts[1] === 'again' ? { page: 'host', again: true } : parts[1] === 'v2' ? { page: 'host', silly: true } : { page: 'host' };
+  if (parts[0] === 'host') {
+    if (parts[1] === 'again') return { page: 'host', again: true };
+    if (parts[1] === 'v2') return { page: 'host', silly: true };
+    if (parts[1] === 'family') return { page: 'host', family: true };
+    return { page: 'host' };
+  }
   if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
   if (parts[0] === 'turns') return { page: 'turns' };
   if (parts[0] === 'm' && parts[1]) {

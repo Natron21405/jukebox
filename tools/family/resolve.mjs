@@ -15,13 +15,17 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const CANDIDATES = path.join(DIR, 'candidates.json');
 const OUT = path.join(DIR, 'previews.json');
 
+// Albums of later re-recordings (acoustic redo albums), never the original.
+const REDONE = /burst\s*&\s*decay/i;
+
 /** Accepted results; a result whose name is exactly the song's (brackets included) goes first, then earliest release. */
 export function ranked(song, results) {
   const exact = (r) => norm(r.trackName) === norm(song.title);
   const own = pickCandidates(song, results);
   // Titles made only of symbols normalise to nothing, so they can only match by their exact characters.
   const raw = (results || []).filter((r) => r && r.previewUrl && r.trackName === song.title && norm(r.artistName).includes(norm(song.artists[0])));
-  const all = [...new Map([...own, ...raw].map((r) => [r.trackId ?? r.previewUrl, r])).values()];
+  const all = [...new Map([...own, ...raw].map((r) => [r.trackId ?? r.previewUrl, r])).values()]
+    .filter((r) => !REDONE.test(r.collectionName || ''));
   return all.sort((a, b) => Number(exact(b)) - Number(exact(a)) || String(a.releaseDate || '9999').localeCompare(String(b.releaseDate || '9999')));
 }
 
@@ -50,14 +54,21 @@ async function catalogue(client, name) {
 }
 
 async function resolve(client, song) {
-  for (const source of [searchUrl(song), artistUrl(song), 'catalogue']) {
-    const results = source === 'catalogue' ? await catalogue(client, song.artists[0]) : (await client.apiGet(source)).results;
-    for (const r of ranked(song, results)) {
-      if (await client.verifyAudio(r.previewUrl)) {
-        return {
-          previewUrl: r.previewUrl, trackId: r.trackId, trackName: r.trackName, collectionName: r.collectionName ?? '',
-          releaseYear: r.releaseDate ? Number(String(r.releaseDate).slice(0, 4)) : null,
-        };
+  const exact = (r) => norm(String(r.trackName).replace(/\s*[([](?:feat\.?|featuring|with)\s[^)\]]*[)\]]/i, '')) === norm(song.title);
+  const seen = [];
+  // First the song under its own name only (so a "Japanese Version" or "7-inch Version" is never taken while the
+  // album version is in the store), from every source; then any accepted version.
+  for (const pass of ['exact', 'any']) {
+    for (const [i, source] of [searchUrl(song), artistUrl(song), 'catalogue'].entries()) {
+      seen[i] ??= source === 'catalogue' ? await catalogue(client, song.artists[0]) : (await client.apiGet(source)).results;
+      for (const r of ranked(song, seen[i])) {
+        if (pass === 'exact' && !exact(r)) continue;
+        if (await client.verifyAudio(r.previewUrl)) {
+          return {
+            previewUrl: r.previewUrl, trackId: r.trackId, trackName: r.trackName, collectionName: r.collectionName ?? '',
+            releaseYear: r.releaseDate ? Number(String(r.releaseDate).slice(0, 4)) : null,
+          };
+        }
       }
     }
   }

@@ -559,6 +559,9 @@ function normalizeTitle(input) {
   const n = normalizeName(input);
   return n ? titleWordForms(n.split(" ")).join(" ") : n;
 }
+function symbolKey(input) {
+  return input.normalize("NFKC").replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, "");
+}
 function mainPartOf(title) {
   const main = title.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, " ").replace(/\s+[-–—]\s+.*$/, "").trim();
   return main && main !== title.trim() ? main : null;
@@ -585,6 +588,8 @@ function compareTitles(guess, target) {
 }
 function matchTitleDetail(guess, info) {
   const no = { matched: false, kind: null, fuzzy: false };
+  const sym = symbolKey(guess);
+  if (sym && !normalizeTitle(info.title) && sym === symbolKey(info.title)) return { matched: true, kind: "exact", fuzzy: false };
   const g = normalizeTitle(guess);
   if (!g) return no;
   const whole = compareTitles(g, normalizeTitle(info.title));

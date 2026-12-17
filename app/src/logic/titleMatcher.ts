@@ -25,6 +25,19 @@ export function normalizeTitle(input: string): string {
 }
 
 /**
+ * A title made only of symbols (letters and digits none) normalises to nothing, so it is compared by its own characters:
+ * spaces dropped, curly quotes made straight, full-width forms folded (NFKC).
+ */
+export function symbolKey(input: string): string {
+  return input.normalize('NFKC').replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, '');
+}
+
+/** normalizeTitle, or symbolKey for a name with no letters or digits (suggestion lists use it). */
+export function titleKey(input: string): string {
+  return normalizeTitle(input) || symbolKey(input);
+}
+
+/**
  * The main part of a title, without a bracketed part or a " - ..." tail ("Song (Remastered)", "Song - Live").
  * Returns null when there is nothing to drop.
  */
@@ -66,6 +79,9 @@ export interface TitleMatchDetail extends TitleMatch { fuzzy: boolean }
 /** matchTitle without the decoy check (tools/title-checks.mjs uses it to find the decoys). */
 export function matchTitleDetail(guess: string, info: Pick<TitleInfo, 'title' | 'titleAliases'>): TitleMatchDetail {
   const no: TitleMatchDetail = { matched: false, kind: null, fuzzy: false };
+  // A symbols-only title: the guess must be the same symbols (no typo room, as one wrong symbol is a different name).
+  const sym = symbolKey(guess);
+  if (sym && !normalizeTitle(info.title) && sym === symbolKey(info.title)) return { matched: true, kind: 'exact', fuzzy: false };
   const g = normalizeTitle(guess);
   if (!g) return no;
   const whole = compareTitles(g, normalizeTitle(info.title));

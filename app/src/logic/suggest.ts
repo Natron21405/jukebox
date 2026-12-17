@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import { editDistance } from './matcher';
-import { normalizeTitle } from './titleMatcher';
+import { normalizeTitle, titleKey } from './titleMatcher';
 import type { Song } from './types';
 
 /**
@@ -28,7 +28,7 @@ export function buildNameIndex(songs: ReadonlyArray<Pick<Song, 'title' | 'artist
       const cur = artists.get(k);
       artists.set(k, cur ? [cur[0], cur[1] + 1] : [a, 1]);
     }
-    const k = normalizeTitle(s.title);
+    const k = titleKey(s.title);
     if (!k) continue;
     const pop = s.pop ?? 0;
     const cur = titles.get(k);
@@ -47,7 +47,7 @@ export class Suggester {
   private readonly entries: Entry[];
   constructor(names: readonly string[]) {
     this.entries = names.map((display) => {
-      const norm = normalizeTitle(display);
+      const norm = titleKey(display);
       return { display, norm, words: norm.split(' '), compact: norm.replace(/ /g, '') };
     });
   }
@@ -59,7 +59,7 @@ export class Suggester {
    * Accents, punctuation, case and a leading "The" are ignored.
    */
   suggest(typed: string, limit: number = CONFIG.guessing.suggestions): string[] {
-    const q = normalizeTitle(typed);
+    const q = titleKey(typed);
     if (!q) return [];
     const qc = q.replace(/ /g, '');
     const out: string[] = [];

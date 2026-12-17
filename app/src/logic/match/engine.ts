@@ -154,13 +154,17 @@ export function createMatch(a: CreateArgs): MatchState {
 }
 
 /** The next match of a series: the same players (the same seats, so their phones know them), new songs. */
-export function rematchArgs(m: MatchState, code: string, songs: MatchSong[], now: number, rng: Rng): CreateArgs {
+export function rematchArgs(m: MatchState, code: string, songs: MatchSong[], now: number, rng: Rng, askedBy?: string): CreateArgs {
+  // Everyone comes back, the ones who gave up or ran out of time too (giving up ends a game, not the series; anyone
+  // who doesn't play the rematch drops out as usual). Whoever asked takes the first seat, so the invite names them.
+  const seats = [...m.players].sort((a, b) => Number(b.token === askedBy) - Number(a.token === askedBy));
   return {
     code, game: m.game, kind: m.kind, settings: m.settings, songs, now, rng,
-    seats: active(m).map((p) => ({ name: p.name, token: p.token })),
+    seats: seats.map((p) => ({ name: p.name, token: p.token })),
     series: seriesAfter(m),
   };
 }
+
 
 function seriesAfter(m: MatchState): SeriesState {
   const wins = { ...m.series.wins };
@@ -457,5 +461,5 @@ export function viewOf(m: MatchState, token: string | null, now: number, brief =
 function seriesView(m: MatchState) {
   if (m.series.played < 1) return null;
   const s = m.status === 'over' ? seriesAfter(m) : m.series;
-  return { played: s.played, rows: active(m).map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
+  return { played: s.played, rows: m.players.map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
 }

@@ -76,7 +76,7 @@
 /* The Apple credit sits under the song card on phones (on the host screen it is pinned to the corner). */
 .ph-body .apple-credit { position: static; display: block; margin: -4px 0 0; text-align: right; font-size: 13px; }
 /* Buttons with an icon: icon and label on one line. */
-.ph-foot .pbtn:has(> svg) { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ph-foot .pbtn:has(> svg), .tb-tap .pbtn:has(> svg) { display: flex; align-items: center; justify-content: center; gap: 10px; }
 /* Home with Your games on the fixed 1440 x 810 stage: drop the big mark and tighten, and show at most 2 games there. */
 .home-stage:has([data-your-games]) { gap: 18px; }
 .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: none; }
@@ -119,3 +119,23 @@
 .tb-lost-text { margin: 0; color: var(--muted, #a9a3b5); font-size: 15px; line-height: 1.4; text-align: center; }
 .tb-me-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .tb-me { width: auto; min-height: 44px; padding: 8px 18px; font-size: 16px; }
+/* Final: my place in big type instead of an icon. */
+.tb-place { font-size: 56px; line-height: 60px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tb-place.won { color: var(--accent); }
+.tb-running { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--inset); color: var(--text); font-size: 16px; line-height: 22px; }
+.tb-running .ic { flex: none; margin-top: 1px; color: var(--accent); }
+/* A song's result in turns starts at the top (no empty gap above the song card), and what you typed wraps rather than being cut. */
+.ph[data-turn][data-stage=result] .ph-center { margin: 0 0 auto; }
+.ph[data-turn] .ph-rrow-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.yg-more { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; padding: 6px 2px; cursor: pointer; }
+/* Just after a screen changes, its bottom buttons ignore taps for a moment, so a double tap on the last screen's
+   button can't land on the new one (e.g. "See set results" then "Your games"). */
+.tb-fresh .ph-foot { pointer-events: none; }
+.tb-notice { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--inset); font-size: 16px; line-height: 22px; }
+.tb-notice .ic { flex: none; margin-top: 1px; color: var(--muted); }
+/* The chip keeps at least a few letters of the name next to a big score. */
+.ph[data-turn] .pc-name, .ph[data-turns] .pc-name { min-width: 3.2em; }
+/* Their answer: the whole line ("2015 · off by 3 · artist ✓"), wrapped on a small phone. */
+.tb-other-said { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+/* Quiet extras at the end of the page (Your games, Rejoin link, Give up). */
+.tb-extras { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

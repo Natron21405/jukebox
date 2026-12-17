@@ -265,6 +265,14 @@ describe('turn-based server: a song that will not play, and giving up', () => {
     // The series counts it.
     const re = ok(await f.api.rematch(c.code, c.token));
     expect(ok(await f.api.view(re.code, c.token)).view.series?.rows.find((r) => r.name === 'Nathan')?.wins).toBe(1);
+    // Both come back for the rematch, the one who gave up included (their seat, not an open one).
+    const samRe = ok(await f.api.view(re.code, s.token)).view;
+    expect(samRe.me?.name).toBe('Sam');
+    expect(samRe.players.map((p) => p.name)).toEqual(['Nathan', 'Sam']);
+    expect(samRe.canJoin).toBe(false);
+    expect(samRe.series?.rows.map((r) => `${r.name} ${r.wins}`)).toEqual(['Nathan 1', 'Sam 0']);
+    // Asking from the side that gave up finds the same rematch.
+    expect(ok(await f.api.rematch(c.code, s.token)).code).toBe(re.code);
 
     const solo = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Leo' }));
     const sg = ok(await f.api.giveUp(solo.code, solo.token));

@@ -14,7 +14,7 @@ import { int, isObj, num, str, type AnswerResult, type TurnRules } from './rules
  */
 
 /** One clip's go: a typed guess (with the checker's verdict) or a pass (text ''). */
-export interface SnipTry { stage: number; text: string; pass: boolean; right: boolean }
+export interface SnipTry { stage: number; text: string; pass: boolean; right: boolean; /** A pass because the clip's time ran out (not a tap on Pass). */ late?: boolean }
 
 /** One song's result, stored and shown to everyone who has played it. */
 export interface SnipResult {
@@ -42,7 +42,7 @@ export function snippetTurnLimitMs(): number {
 export function snipResultOf(raw: unknown): SnipResult {
   if (!isObj(raw) || !Array.isArray(raw.tries)) return { tries: [], got: null };
   const tries: SnipTry[] = raw.tries.filter(isObj).map((t) => ({
-    stage: int(t.stage) ?? -1, text: str(t.text), pass: t.pass === true, right: t.right === true,
+    stage: int(t.stage) ?? -1, text: str(t.text), pass: t.pass === true, right: t.right === true, ...(t.late === true ? { late: true } : {}),
   })).filter((t) => t.stage >= 0);
   const got = int(raw.got);
   return { tries, got: got !== null && got >= 0 ? got : null };
@@ -77,7 +77,7 @@ export const snippetTurns: TurnRules = {
     const text = pass ? '' : str(input.text).trim();
     if (!pass && !text) return keep;
     const right = !pass && isGuessRight(text, song, settings.nameTarget);
-    const tries = [...before.tries, { stage, text, pass, right }];
+    const tries: SnipTry[] = [...before.tries, { stage, text, pass, right, ...(pass && input.timedOut === true ? { late: true } : {}) }];
     if (right) {
       const ms = Math.max(0, Math.round(num(elapsedMs)));
       return {

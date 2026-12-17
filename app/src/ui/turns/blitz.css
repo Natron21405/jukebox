@@ -1,3 +1,10 @@
 /* Blitz in turns: the party phone's Blitz look (style.css .bz) plus the retry slot. */
 .tbz-retry:empty { display: none; }
 .tbz-retry { display: flex; flex-direction: column; width: 100%; }
+/* Final: fastest / average answer time and songs named, per player. */
+.tbz-times { gap: 0; }
+.tbz-times-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px 52px; gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--inset); font-size: 17px; font-variant-numeric: tabular-nums; }
+.tbz-times-row > span:not(:first-child) { text-align: right; }
+.tbz-times-row.head { border-top: none; padding-top: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.tbz-times-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbz-times-row.me .tbz-times-name { color: var(--accent); }

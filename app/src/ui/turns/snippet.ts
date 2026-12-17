@@ -50,7 +50,7 @@ export function snippetSong(d: TurnSongDeps) {
 
   const passBtn = h('button', { class: 'pbtn secondary sn-pass', type: 'button', 'data-action': 'pass', onclick: () => void send({ stage, pass: true }) }, 'Pass, play more') as HTMLButtonElement;
   const box = createGuessBox({
-    label: NAME_TARGET_LABELS[target], placeholder: target === 'artist' ? 'Who sings it?' : 'What’s the song called?',
+    label: NAME_TARGET_LABELS[target], placeholder: target === 'artist' ? 'Who sings it?' : 'Song name?',
     suggest: (typed) => suggester?.suggest(typed) ?? [],
     onSubmit: (text) => void send({ stage, text }),
     submitLabel: 'Lock in', extra: passBtn,
@@ -86,7 +86,7 @@ export function snippetSong(d: TurnSongDeps) {
     if (phase.kind === 'live' && now() >= phase.windowEnd - CONFIG.guessing.autoSendMs) {
       // Time is nearly up on this clip: send what is typed, or pass when the box is empty.
       const typed = box.pick();
-      if (typed) void send({ stage, text: typed }, true); else if (now() >= phase.windowEnd) void send({ stage, pass: true }, true);
+      if (typed) void send({ stage, text: typed }, true); else if (now() >= phase.windowEnd) void send({ stage, pass: true, timedOut: true }, true);
       if (typed || now() >= phase.windowEnd) return;
     }
     paint();
@@ -197,7 +197,7 @@ export function snippetSong(d: TurnSongDeps) {
     const rows = res.tries.map((t) => {
       const clip = `${C.clipSeconds[t.stage] ?? '?'}s clip`;
       const attrs = { 'data-try': String(t.stage) };
-      if (t.pass) return resultRow({ kind: 'none', label: `${clip} · ${label}`, word: 'Passed', points: '0', attrs });
+      if (t.pass) return resultRow({ kind: 'none', label: `${clip} · ${label}`, word: t.late ? 'Time ran out' : 'Passed', points: '0', attrs });
       return resultRow({
         kind: t.right ? 'correct' : 'miss', label: youSaid(clip, t.text), word: t.right ? 'Correct' : 'Not it',
         points: t.right ? `+${out.points}` : '0', attrs,

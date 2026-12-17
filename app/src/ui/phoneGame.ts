@@ -10,7 +10,7 @@ import {
 } from './phoneKit';
 import {
   changeAnswerFoot, closeWithin, countingScreen, gameOverScreen, hostReady, liveHead, lockedScreen, quietHead, roundTimer, suddenNote, syncTiming,
-  finaleNote, finaleScreen, timesUpScreen, waitingScreen, watchScreen, type Ctx,
+  finaleNote, finaleScreen, watchingSudden, timesUpScreen, waitingScreen, watchScreen, type Ctx,
 } from './phoneShared';
 import { createYearPicker, type YearPicker } from './yearPicker';
 import { tiltYears, type Tilt } from './tilt';
@@ -260,6 +260,8 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     const row = view.mine;
     const sudden = state.round?.kind === 'sudden_death';
     const played = reveal?.roundsPlayed ?? 0;
+    // Not in the tiebreaker: no "time's up" for a song they were never asked to answer, just the watch screen.
+    if (watchingSudden(c, state.round)) return watchScreen(c);
     if (!row || (row.year === null && !row.typed.trim())) return timesUpScreen(c, played);
 
     const yr = yearResult(row.year === null ? null : row.distance, closeWithin());
@@ -340,7 +342,7 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
 
     let stage: string = view.stage;
     const locallyLocked = localLock && round && localLock.roundId === round.id && stage === 'answer';
-    const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && (view.mine.year !== null || view.mine.typed.trim() !== '');
+    const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && !watchingSudden(ctx(my), round) && (view.mine.year !== null || view.mine.typed.trim() !== '');
     if (view.over) stage = finalResult ? 'result' : finalReady(my) ? 'over' : 'finale';
     else if (locallyLocked) stage = 'locked';
     if (stage === 'locked' && round?.status === 'closed') stage = 'counting';

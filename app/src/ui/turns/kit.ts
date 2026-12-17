@@ -3,7 +3,7 @@ import type { MatchView, PlayedSong, StartedSong } from '../../logic/match';
 import type { AnswerRes } from './types';
 import { h, type Child } from '../dom';
 import { icon } from '../kit';
-import { bigButton, youChip, topRow } from '../phoneKit';
+import { bigButton, phoneTimer, youChip, topRow } from '../phoneKit';
 import { htmlPhoneClipPlayer, type PhoneClipPlayer } from '../phoneAudio';
 import type { SegmentRequest } from '../clipSegment';
 
@@ -54,7 +54,7 @@ export function startOrTap(slot: HTMLElement, start: () => Promise<number>, skip
       btn.disabled = true;
       start().then((t) => { slot.replaceChildren(); resolve(t); }, () => {
         btn.disabled = false;
-        btn.textContent = 'Song won’t play · tap to retry';
+        btn.textContent = 'Won’t play · tap to retry';
         if (skip && !slot.querySelector('[data-action=skip-song]')) {
           const sk = bigButton('Skip this song', { 'data-action': 'skip-song' }, 'secondary', () => { sk.disabled = true; skip(); });
           slot.append(h('p', { class: 'tb-skip-note', 'data-skip-note': '' }, 'If it played for nobody yet, you get a new song instead. If someone else has played it, it counts as a miss.'), sk);
@@ -98,16 +98,21 @@ export interface TurnGameScreens {
   finalExtra?(v: MatchView): HTMLElement | null;
 }
 
-/** "SET 2 · SONG 3 OF 5". */
+/** "Set 2 · Song 3/5": short, so the player's name and a 4-digit score still fit beside it. */
 export function songLabel(v: MatchView, index: number): string {
   const per = v.settings.perSet;
-  return `Set ${Math.floor(index / per) + 1} · Song ${(index % per) + 1} of ${per}`;
+  return `Set ${Math.floor(index / per) + 1} · Song ${(index % per) + 1}/${per}`;
 }
+
+/** A score as everywhere else in the game: "1 pt", "980 pts", "1,964 pts". */
+export const ptsText = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'pt' : 'pts'}`;
+/** A bare score with thousands separators ("7,861"). */
+export const scoreText = (n: number) => n.toLocaleString('en-US');
 
 /** The top row on a song screen: my chip with my score, and the set/song label. */
 export function songTop(v: MatchView, index: number, extraPoints = 0): HTMLElement {
   const me = v.players.find((p) => p.me);
-  return topRow(youChip(me?.name ?? '', `${(me?.score ?? 0) + extraPoints} ${(me?.score ?? 0) + extraPoints === 1 ? "pt" : "pts"}`), songLabel(v, index));
+  return topRow(youChip(me?.name ?? '', ptsText((me?.score ?? 0) + extraPoints)), songLabel(v, index));
 }
 
 /**
@@ -131,6 +136,38 @@ export function othersBlock(v: MatchView, played: PlayedSong, describe: (r: unkn
   return h('section', { class: 'ph-card tb-others', 'aria-label': v.kind === 'duel' ? 'Their answer' : 'Everyone else' },
     h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label' }, v.kind === 'duel' ? 'Their answer' : 'Everyone else')),
     ...rows);
+}
+
+/**
+ * The song timer for a turn: it stands still at the time left (and "Song is playing" stays hidden) until the sound
+ * really starts, so a blocked clip ("Tap to hear the song") never shows a clock running down with nothing playing.
+ */
+export interface TurnTimer {
+  box: HTMLElement;
+  bar: HTMLElement;
+  status: HTMLElement;
+  /** The sound started at this local time: the clock runs from here. */
+  start(localMs: number): void;
+  started(): boolean;
+  /** Local time the song's time runs out (null until the sound starts). */
+  endAt(): number | null;
+  /** Ms left: the full remaining time until the sound starts. */
+  left(): number;
+  stop(): void;
+}
+
+export function turnTimer(limitMs: number, remainingMs: number, now: () => number): TurnTimer {
+  let end: number | null = null;
+  const t = phoneTimer(() => (end === null ? { ends_at: null, paused_remaining_ms: Math.max(0, remainingMs) } : endsAt(end)), limitMs / 1000, now);
+  t.status.hidden = true;
+  return {
+    box: t.box, bar: t.bar, status: t.status,
+    start(at) { end = at + Math.max(0, remainingMs); t.status.hidden = false; },
+    started: () => end !== null,
+    endAt: () => end,
+    left: () => (end === null ? Math.max(0, remainingMs) : Math.max(0, end - now())),
+    stop: () => t.stop(),
+  };
 }
 
 /** Local ms → the `ends_at` shape phoneTimer reads. */

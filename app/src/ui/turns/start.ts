@@ -1,4 +1,4 @@
-import { ALL_DECADES, CONFIG, decadeLabel, MODES, POPULARITY_LABELS, type GameMode, type Popularity } from '../../logic';
+import { ALL_DECADES, CONFIG, decadeLabel, GENRES, MODES, POPULARITY_LABELS, toggleGenre, type GameMode, type Popularity } from '../../logic';
 import { hasTurnRules, normalizeMatchSettings, turnMinutes, type MatchKind, type MatchSettings } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
 import type { KV } from '../../net';
@@ -74,7 +74,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
       return;
     }
     msg.querySelector('.ph-error-text')!.textContent = r.reason === 'few-songs'
-      ? 'Not enough songs fit those choices. Turn on more decades or pick Everything.'
+      ? 'Not enough songs fit those choices. Turn on more decades or genres, or pick Everything.'
       : r.reason === 'too-long' ? `Names can be up to ${CONFIG.maxNameLength} letters.`
       : 'Could not start the game. Check your connection and try again.';
     msg.hidden = false;
@@ -106,7 +106,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
     const gameBtn = (g: (typeof games)[number]) => h('button', {
       class: 'tb-game', type: 'button', 'aria-pressed': pressed(c.game === g.id), 'data-game': g.id,
       onclick: () => { c = { ...c, game: g.id }; save(); draw(); },
-    }, icon(g.icon, 28), h('b', {}, g.name), h('span', {}, g.facts.join(' · ')));
+    }, icon(g.icon, 28), h('b', {}, g.name), h('span', {}, g.facts.filter((f) => f !== g.length.label).join(' · ')));
     const timer = info?.timer
       ? info.timer.key === 'blitzSeconds'
         ? stepper('Time per song', 'seconds', s.blitzSeconds, L.blitzSeconds, (n) => { s.blitzSeconds = n; save(); paintSummary(); }, 'blitzSeconds')
@@ -128,6 +128,11 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
         save(); draw();
       },
     }, decadeLabel(d))));
+    // Genres, as in the party game's setup: tap to turn one off or on; at least one stays on.
+    const genres = h('div', { class: 'tb-chips', role: 'group', 'aria-label': 'Genres' }, ...GENRES.map((g) => h('button', {
+      type: 'button', 'aria-pressed': pressed(s.genres.includes(g.key)), 'data-genre': g.key,
+      onclick: () => { s.genres = toggleGenre(s.genres, g.key); save(); draw(); },
+    }, g.label)));
     const pops = h('div', { class: 'tb-chips', role: 'group', 'aria-label': 'Songs' }, ...(['hits', 'everything', 'deep'] as Popularity[]).map((p) => h('button', {
       type: 'button', 'aria-pressed': pressed(s.popularity === p), 'data-popularity': p,
       onclick: () => { s.popularity = p; save(); draw(); },
@@ -149,7 +154,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
           stepper('Songs per set', '', s.perSet, { ...T.songsPerSet, step: 1 }, (n) => { s.perSet = n; save(); paintSummary(); }, 'perSet'),
           timer, summary),
         names ? card(null, null, names) : null,
-        card('Songs', null, decades, pops),
+        card('Songs', null, decades, genres, pops),
         card('Your name', null, name),
         msg,
       ],

@@ -184,7 +184,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     box?.destroy();
     const label = NAME_TARGET_LABELS[target()];
     box = createGuessBox({
-      label, placeholder: target() === 'artist' ? 'Who sings it?' : 'What’s the song called?',
+      label, placeholder: target() === 'artist' ? 'Who sings it?' : 'Song name?',
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
       keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,

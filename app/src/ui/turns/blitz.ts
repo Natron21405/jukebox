@@ -1,12 +1,12 @@
 import { CONFIG, NAME_TARGET_LABELS, blitzPoints, type Suggester } from '../../logic';
-import { bzResultOf, type BzTry } from '../../logic/match';
+import { bzResultOf, type BzTry, type MatchView } from '../../logic/match';
 import { h } from '../dom';
 import { wave } from '../kit';
 import { appleCredit } from '../hostScreens';
-import { bigButton, phoneScreen, phoneTimer, resultRow, songCard, stateRow, youSaid } from '../phoneKit';
+import { bigButton, phoneScreen, resultRow, songCard, stateRow, youSaid } from '../phoneKit';
 import { createGuessBox } from '../guessBox';
 import { suggesterFor } from '../names';
-import { endsAt, othersBlock, songTop, startOrTap, type TurnGameScreens, type TurnSongDeps } from './kit';
+import { othersBlock, songTop, startOrTap, turnTimer, type TurnGameScreens, type TurnSongDeps } from './kit';
 import type { AnswerRes } from './types';
 import './blitz.css';
 
@@ -40,14 +40,13 @@ export function blitzSong(d: TurnSongDeps) {
   let suggester: Suggester | null = null;
   void suggesterFor(target).then((s) => { suggester = s; }, () => undefined);
 
-  let endAt = now() + remaining;
-  const timer = phoneTimer(() => endsAt(endAt), limit / 1000, now);
+  const timer = turnTimer(limit, remaining, now);
   /** Answer time from the song's start: the time gone before this visit, plus this phone's own since its sound began. */
   const elapsed = () => Math.min(limit, song.elapsedMs + (startedAt === null ? 0 : Math.max(0, now() - startedAt)));
 
   const box = createGuessBox({
     label: NAME_TARGET_LABELS[target],
-    placeholder: target === 'artist' ? 'Who sings it?' : 'What’s the song called?',
+    placeholder: target === 'artist' ? 'Who sings it?' : 'Song name?',
     suggest: (typed) => suggester?.suggest(typed) ?? [],
     onSubmit: (text) => void tryText(text),
   });
@@ -58,7 +57,7 @@ export function blitzSong(d: TurnSongDeps) {
   const ticker = setInterval(() => {
     paintPoints();
     // Just before time runs out, send what is typed (if anything), once, so a half-sent answer still counts.
-    if (!autoSent && startedAt !== null && !busy && !done && !timeUp && now() >= endAt - CONFIG.guessing.autoSendMs) {
+    if (!autoSent && startedAt !== null && !busy && !done && !timeUp && timer.left() <= CONFIG.guessing.autoSendMs) {
       autoSent = true;
       box.autoSend();
     }
@@ -138,11 +137,11 @@ export function blitzSong(d: TurnSongDeps) {
     }), d.skip).then((t) => {
       if (stopped || done || timeUp) return;
       startedAt = t;
-      endAt = t + remaining;
+      timer.start(t);
       box.setDisabled(false);
       triesLine();
       box.focus();
-      cutoff = setTimeout(() => void giveUp(), Math.max(0, endAt - now()));
+      cutoff = setTimeout(() => void giveUp(), timer.left());
     });
   }
 
@@ -187,16 +186,38 @@ export function blitzSong(d: TurnSongDeps) {
     stop() {
       stopped = true;
       clearTimeout(cutoff);
-        clearInterval(ticker);
+      clearInterval(ticker);
       timer.stop();
       box.destroy();
     },
   };
 }
 
+/**
+ * Final screen: each player's fastest and average answer time (right answers only, as in the party game's final) and
+ * how many songs they named.
+ */
+function answerTimes(v: MatchView): HTMLElement | null {
+  const rows = v.players.filter((p) => p.data !== undefined).map((p) => {
+    const d = (p.data ?? {}) as { timeMs?: number; fastMs?: number; named?: number };
+    const named = Number(d.named) || 0;
+    const fast = named > 0 ? Number(d.fastMs) || Number(d.timeMs) || 0 : null;
+    const avg = named > 0 ? (Number(d.timeMs) || 0) / named : null;
+    return { p, named, fast, avg };
+  });
+  if (!rows.length) return null;
+  const cell = (ms: number | null) => (ms === null ? '–' : secs(ms));
+  return h('section', { class: 'ph-card tbz-times', 'aria-label': 'Answer times', 'data-answer-times': '' },
+    h('div', { class: 'tbz-times-row head' }, h('span', {}, ''), h('span', {}, 'Fastest'), h('span', {}, 'Average'), h('span', {}, 'Named')),
+    ...rows.map(({ p, named, fast, avg }) => h('div', { class: `tbz-times-row${p.me ? ' me' : ''}`, 'data-player': p.name },
+      h('span', { class: 'tbz-times-name' }, p.name), h('span', { 'data-fastest': '' }, cell(fast)), h('span', { 'data-average': '' }, cell(avg)),
+      h('span', {}, String(named)))));
+}
+
 export const blitzScreens: TurnGameScreens = {
   game: 'blitz',
   song: blitzSong,
+  finalExtra: answerTimes,
   short: (r, points) => {
     const x = bzResultOf(r);
     return x.rightMs === null ? 'missed · +0' : `${secs(x.rightMs)} · +${points}`;

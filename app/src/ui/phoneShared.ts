@@ -165,6 +165,10 @@ export function contenderNames(c: Ctx, exceptMe: boolean): string[] {
   return players(c).filter((p) => ids.includes(p.id) && (!exceptMe || p.id !== c.my.player.id)).map((p) => p.name);
 }
 
+/** In a sudden-death round, is this phone only watching (not one of the tied players)? */
+export const watchingSudden = (c: Ctx, round: { kind?: string } | null | undefined) =>
+  round?.kind === 'sudden_death' && !suddenDeathContenders(c.my.room.settings).includes(c.my.player.id);
+
 /** F-PhoneSuddenDeathWatch: everyone who is not in the tiebreaker. */
 export function watchScreen(c: Ctx): HTMLElement {
   const names = contenderNames(c, false);

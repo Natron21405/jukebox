@@ -31,7 +31,7 @@ describe('Group: who can see the scores', () => {
     // Someone who only has the link: no seat, but the scores.
     const viewer = await mount();
     expect(viewer.querySelector('[data-turns=claim]')!.textContent).toContain('you start from set 1 and catch up'); // late friends can still join
-    expect(viewer.querySelector('[data-player=Leo] .tb-sub')!.textContent).toBe('Left · missed set 1');
+    expect(viewer.querySelector('[data-player=Leo] .tb-sub')!.textContent).toBe('Out · missed set 1');
     expect(viewer.querySelector('[data-player=Sam]')).not.toBeNull();
     expect(viewer.querySelector('#turn-name')).not.toBeNull();
 
@@ -40,6 +40,6 @@ describe('Group: who can see the scores', () => {
     matchStore(kv).put({ code: c.code, token: leo.token, name: 'Leo', game: 'closest_year', kind: 'group', savedAt: 0 });
     const out = await mount(kv);
     expect(out.querySelector('[data-turns=out]')).not.toBeNull();
-    expect(out.querySelector('[data-player=Leo] .tb-sub')!.textContent).toBe('Left · missed set 1');
+    expect(out.querySelector('[data-player=Leo] .tb-sub')!.textContent).toBe('Out · missed set 1');
   });
 });

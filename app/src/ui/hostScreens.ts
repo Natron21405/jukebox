@@ -408,7 +408,7 @@ export function overView(o: {
   cols.push([subB, 100, true], [totalCol, 90, true]);
   const head = tableHead(cols);
   const rows = o.rows.map((r) => h('div', {
-    class: `lb-row tall${r.id === o.winnerId ? ' first' : ''}`, role: 'row', 'data-player': r.name, 'data-rank': String(r.rank),
+    class: `lb-row tall${r.id === o.winnerId || (o.winnerId !== null && r.rank === 1) ? ' first' : ''}`, role: 'row', 'data-player': r.name, 'data-rank': String(r.rank),
   },
     h('span', { class: `c-rank${r.rank === 1 ? ' top' : ''}` }, String(r.rank)),
     h('span', { class: 'c-name', style: 'flex:1;min-width:0' }, r.name),
@@ -419,6 +419,9 @@ export function overView(o: {
     icon('replay', 26), 'Play again');
   bindSpace(() => again);
   const w = o.winner;
+  const shared = !!w && w.decidedBy === DECIDED_BY.tie;
+  // Co-winners are all named as the winner, so the 2nd/3rd cards leave out anyone placed 1st.
+  const podium = o.podium.filter((p) => p.place !== 1);
   return hostStage({ class: 'over', 'data-stage': 'over' },
     stageTop('GAME OVER', o.topRest, roomTag(o.code)),
     h('div', { class: 'over-body' },
@@ -426,11 +429,12 @@ export function overView(o: {
         h('div', { class: 'winner-block' },
           wave('hero'),
           w ? h('div', { class: 'winner-label' }, 'Winner') : h('div', { class: 'winner-label' }, 'That is the game'),
-          w && h('div', { class: `winner-name${w.name.length > 7 ? ' long' : ''}`, 'data-winner': w.name, title: w.name }, w.name),
+          // A shared 1st ("Maya and Jonah") wraps onto lines in smaller type instead of being cut off.
+          w && h('div', { class: `winner-name${shared ? ' shared' : w.name.length > 7 ? ' long' : ''}`, 'data-winner': w.name, title: w.name }, w.name),
           w && h('div', { class: 'winner-score' }, w.score),
           w && h('div', { class: 'winner-stats' }, w.stats),
           w && w.decidedBy && h('div', { class: 'winner-stats', 'data-decided-by': w.decidedBy }, w.decidedBy)),
-        o.podium.length > 0 && h('div', { class: 'podium' }, ...o.podium.map((p) => h('div', { class: 'podium-card' },
+        podium.length > 0 && h('div', { class: 'podium' }, ...podium.map((p) => h('div', { class: 'podium-card' },
           h('span', { class: 'place' }, ordinal(p.place)), h('span', { class: 'n', title: p.name }, p.name), h('span', { class: 's' }, p.score))))),
       h('div', { class: 'over-right' },
         scrollTable({ label: 'Final leaderboard', head, rows, more, attrs: { 'data-leaderboard': String(rows.length) } }))),

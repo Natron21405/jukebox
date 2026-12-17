@@ -37,15 +37,20 @@ export function yourGames(kv: KV, api: MatchApi | undefined, max = 4): HTMLEleme
     return h('div', { class: 'yg-item', 'data-match-item': m.code }, row, hide);
   };
   let last = new Map<string, MatchView>();
+  // The home page shows the first few; "Show all" opens the rest in place, so no game is out of reach.
+  let showAll = false;
   const paint = (views: Map<string, MatchView>) => {
     last = views;
-    const rows = shown()
+    const all = shown()
       .map((m) => ({ m, v: views.get(m.code) ?? null }))
       // Your turn first, then waiting, then finished; newest first within each.
-      .sort((a, b) => rank(a.v) - rank(b.v) || b.m.savedAt - a.m.savedAt)
-      .slice(0, max)
-      .map(({ m, v }) => rowFor(m, v));
-    list.replaceChildren(h('div', { class: 'yg-head' }, 'Your games'), ...rows);
+      .sort((a, b) => rank(a.v) - rank(b.v) || b.m.savedAt - a.m.savedAt);
+    const rows = (showAll ? all : all.slice(0, max)).map(({ m, v }) => rowFor(m, v));
+    const more = all.length > max && !showAll
+      ? h('button', { class: 'yg-more', type: 'button', 'data-action': 'show-all-games', onclick: () => { showAll = true; paint(last); } },
+        `Show all ${all.length} games`)
+      : null;
+    list.replaceChildren(h('div', { class: 'yg-head' }, 'Your games'), ...rows, ...(more ? [more] : []));
   };
   const rank = (v: MatchView | null) => (!v ? 1 : listLine(v).tone === 'go' ? 0 : listLine(v).tone === 'wait' ? 1 : 2);
   paint(new Map());

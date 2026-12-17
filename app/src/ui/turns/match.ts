@@ -8,7 +8,7 @@ import type { KV } from '../../net';
 import { h, type Child } from '../dom';
 import { icon, logoMark } from '../kit';
 import { bigButton, brandMark, card, errorLine, footNote, heroMessage, phoneScreen, topRow, youChip } from '../phoneKit';
-import { htmlTurnSound, type TurnSound } from './kit';
+import { htmlTurnSound, ptsText, scoreText, type TurnSound } from './kit';
 import { TURN_SCREENS } from './screens';
 import { shareLink, type ShareFn } from './share';
 import './turns.css';
@@ -37,6 +37,8 @@ export interface MatchPage { stop(): Promise<void> }
 
 export const NAME_KEY = 'jukebox.turnName';
 const WAIT_REFRESH_MS = 30_000;
+/** How long a new screen's bottom buttons ignore taps (a double tap's second tap comes well within this). */
+const FRESH_MS = 600;
 
 export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promise<MatchPage> {
   const { api, kv, code } = deps;
@@ -101,7 +103,13 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     claim(r.view);
   }
 
-  function show(el: HTMLElement) { if (!stopped) root.replaceChildren(el); }
+  function show(el: HTMLElement) {
+    if (stopped) return;
+    // A double tap on the previous screen's button must not press a button of this one.
+    el.classList.add('tb-fresh');
+    setTimeout(() => el.classList.remove('tb-fresh'), FRESH_MS);
+    root.replaceChildren(el);
+  }
 
   // ------------------------------------------------------------------ simple screens
   const loadingScreen = () => phoneScreen('loading', { head: [topRow(brandMark(), '')], body: [heroMessage(logoMark(64), 'Opening the game…', '')] });
@@ -170,10 +178,11 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     form.addEventListener('submit', (e) => { e.preventDefault(); void join(); });
     btn.addEventListener('click', (e) => { e.preventDefault(); void join(); });
 
-    const title = over ? 'This game is over' : !v.canJoin
+    const closed = over && v.end === 'gave-up' && v.players.length < 2;
+    const title = closed ? `${first?.name ?? 'Someone'} closed this duel` : over ? 'This game is over' : !v.canJoin
       ? (v.kind === 'duel' ? 'This duel is full' : 'This game is full')
-      : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a game`;
-    const text = over ? 'Here is how it ended.' : !v.canJoin
+      : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a ${v.series ? 'rematch' : 'game'}`;
+    const text = closed ? 'It ended before anyone took the challenge. Start a duel of your own instead.' : over ? 'Here is how it ended.' : !v.canJoin
       ? (v.kind === 'duel' ? 'Two people are already playing it. You can follow the scores here, or start a duel of your own.' : `This game is full (${CONFIG.maxPlayers} players). You can follow the scores here, or start your own game.`)
       : v.kind === 'duel' ? `${matchFacts(v)}. Play your turn now, then send it back. No time limit, so play whenever you like.`
       : v.openSet > 1 ? `${matchFacts(v)}. The others are on set ${v.openSet}: you start from set 1 and catch up. You have ${CONFIG.turns.turnHours} hours from now.`
@@ -182,7 +191,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       head: [topRow(brandMark(), v.kind === 'duel' ? 'DUEL' : 'GROUP')],
       body: [
         heroMessage(icon(v.kind === 'duel' ? 'bolt' : 'note', 48, 'ic-accent'), title, text),
-        v.players.length ? scoreCard(v, over ? 'Final scores' : v.canJoin ? 'Players' : 'Scores') : null,
+        v.players.length && !closed ? scoreCard(v, over ? 'Final scores' : v.canJoin ? 'Players' : 'Scores') : null,
         !over && v.canJoin ? form : null,
         !over && !v.canJoin ? lostSeat(v) : null,
       ],
@@ -209,12 +218,17 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     type: 'button', class: 'pbtn secondary tb-me', 'data-action': 'reclaim', 'data-name': who, onclick: onTap,
   }, `I'm ${who}`);
 
+  /** The quiet extras (Your games, Rejoin link, Give up) at the end of the page, not pinned: on a small phone the
+   *  pinned bar keeps only the main buttons, so the scores stay in sight. */
+  const extras = (...kids: Child[]) => h('div', { class: 'tb-extras' }, ...kids);
+
   const startOwn = () => bigButton('Start your own', { 'data-action': 'start-own' }, 'primary', () => deps.go('#/turns'));
 
   // ------------------------------------------------------------------ the hub
   function hub() {
     clearPoll();
     playing = false;
+    notice = null;
     const v = view!;
     const phase = phaseOf(v);
     if (phase === 'play') return show(turnScreen(v));
@@ -236,7 +250,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   }
 
   const meOf = (v: MatchView) => v.players.find((p) => p.me)!;
-  const chip = (v: MatchView) => youChip(meOf(v).name, `${meOf(v).score} pts`);
+  const chip = (v: MatchView) => youChip(meOf(v).name, ptsText(meOf(v).score));
   const setNoOf = (v: MatchView, index: number) => Math.floor(index / v.settings.perSet) + 1;
 
   function turnScreen(v: MatchView) {
@@ -247,7 +261,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const secs = v.game === 'blitz' ? v.settings.blitzSeconds : v.game === 'snippet' ? 25 : v.settings.roundSeconds;
     const label = mid ? `Carry on · song ${(me.next % v.settings.perSet) + 1} of ${v.settings.perSet}` : `Play set ${set}`;
     const btn = bigButton(label, { 'data-action': 'play-set' }, 'primary', () => {
-      void sound.unlock(); // inside the tap, so the songs may play
+      sound.unlock().catch(() => undefined); // inside the tap, so the songs may play
       void playNext();
     });
     btn.prepend(icon('play', 26));
@@ -264,8 +278,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         v.series ? seriesCard(v) : null,
         lastSet >= 1 ? setTable(v, lastSet) : scoreCard(v, 'Players'),
         footNote('Turn your sound up or put in headphones.'),
+        extras(rejoinButton(), giveUpButton(v)),
       ],
-      foot: [btn, rejoinButton(), giveUpButton(v)],
+      foot: [btn],
       attrs: { 'data-turns': 'turn', 'data-set': String(set) },
     });
   }
@@ -288,8 +303,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         v.series ? seriesCard(v) : null,
         last >= 1 ? setTable(v, last) : scoreCard(v, 'Players'),
         codeLine(),
+        extras(homeButton('quiet'), rejoinButton(), giveUpButton(v)),
       ],
-      foot: [sendButton(v, 'primary'), homeButton(), rejoinButton(), giveUpButton(v)],
+      foot: [sendButton(v, 'primary')],
       attrs: { 'data-turns': 'wait' },
     });
   }
@@ -301,7 +317,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       head: [topRow(chip(v), 'OUT')],
       body: [
         heroMessage(icon(gaveUp ? 'ended' : 'clock', 48, 'ic-muted'), gaveUp ? 'You gave up' : 'You’re out of this one',
-          gaveUp ? 'The others play on without you. This page keeps the scores.' : `Set ${out} ran out of time before you finished it, so the game went on without you.`),
+          gaveUp ? 'The others play on without you. This page keeps the scores.' : (v.me!.next > (out - 1) * v.settings.perSet
+            ? `Set ${out} ran out of time before you finished it, so the game went on without you.`
+            : `You didn’t play set ${out} in time, so the game went on without you.`)),
         scoreCard(v, 'Scores'),
       ],
       foot: [startOwn(), homeButton()],
@@ -337,16 +355,17 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         v.series ? seriesCard(v) : null,
         extra,
         songsList(v),
+        v.end === 'nobody' || alone ? null : extras(homeButton('quiet')),
       ],
-      foot: v.end === 'nobody' || alone ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary'), homeButton('quiet')],
+      foot: v.end === 'nobody' || alone ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary')],
       attrs: { 'data-turns': 'final', 'data-end': v.end ?? '' },
     });
   }
 
-  /** The top of the final: my place ("1st", "2nd") in big type; a cross if I gave up, a clock if nobody joined. */
+  /** The top of the final: my place ("1st", "2nd") in big type; a cross if I gave up or was out, a clock if nobody joined. */
   function finalArt(v: MatchView, me: MatchView['players'][number], won: boolean): HTMLElement | SVGElement {
     if (v.end === 'nobody') return icon('clock', 48, 'ic-muted');
-    if (me.gaveUp || v.players.length < 2) return icon('x', 48, 'ic-muted');
+    if (me.gaveUp || me.outAt !== null || v.players.length < 2) return icon('x', 48, 'ic-muted');
     const ahead = v.players.filter((p) => p.id !== me.id && p.outAt === null && !p.gaveUp && (v.winners.includes(p.id) || p.score > me.score)).length;
     const place = won ? 1 : Math.max(2, ahead + 1);
     return h('div', { class: `tb-place${won ? ' won' : ''}`, 'data-place': String(place) }, ordinal(place));
@@ -391,7 +410,16 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     let skipping = false;
     songScreen = screens.song({
       root, view: before, song: s, sound, now,
-      answer: (input, elapsedMs) => api.answer(code, token!, s.index, input, elapsedMs),
+      answer: async (input, elapsedMs) => {
+        const r = await api.answer(code, token!, s.index, input, elapsedMs);
+        // Refused, not a lost connection: the game has moved on under this song (the other player gave up, or the
+        // song was closed elsewhere). Leave the song and show where the game stands, e.g. the final.
+        if (!r.ok && r.reason !== 'network' && !stopped) {
+          songScreen?.stop(); songScreen = null; playing = false; sound.stop();
+          void load();
+        }
+        return r;
+      },
       nextLabel: endsSet ? 'See set results' : 'Next song',
       next,
       // The clip will not play: a spare song in its place, or (it played for someone else) a miss, and on.
@@ -402,10 +430,20 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         if (stopped) return;
         skipping = false;
         if (!r.ok) { songScreen?.stop(); songScreen = null; playing = false; await load(); return; }
-        if (r.kind === 'swapped') { sound.stop(); mountSong(r.song); return; }
+        if (r.kind === 'swapped') { sound.stop(); mountSong(r.song); putNotice('A new song: the last one wouldn’t play, so it was swapped out.'); return; }
+        notice = 'Skipped: that song played for someone else, so it counts as a miss.';
         next(r.view);
       },
     });
+    putNotice();
+  }
+
+  /** A one-line note at the top of the screen that comes next (what happened to a skipped song). */
+  let notice: string | null = null;
+  function putNotice(text: string | null = notice) {
+    notice = null;
+    if (!text) return;
+    root.querySelector('.ph-center')?.prepend(h('p', { class: 'tb-notice', 'data-notice': '' }, icon('alert', 20), text));
   }
 
   function setDone(v: MatchView, set: number) {
@@ -413,7 +451,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     sound.stop();
     const phase = phaseOf(v);
     const go = phase === 'play'
-      ? bigButton(`Play set ${set + 1}`, { 'data-action': 'play-set' }, 'primary', () => { void sound.unlock(); void playNext(); })
+      ? bigButton(`Play set ${set + 1}`, { 'data-action': 'play-set' }, 'primary', () => { sound.unlock().catch(() => undefined); void playNext(); })
       : null;
     if (go) go.prepend(icon('play', 26));
     const after = phase === 'over' ? bigButton('See the final', { 'data-action': 'see-final' }, 'primary', () => hub()) : null;
@@ -430,6 +468,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       foot: go ? [go, sendButton(v, 'secondary', 'Send it on first')] : after ? [after] : [sendButton(v, 'primary'), homeButton()],
       attrs: { 'data-turns': 'set-done', 'data-set': String(set) },
     }));
+    putNotice();
   }
 
   // ------------------------------------------------------------------ pieces
@@ -489,7 +528,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
           if (r.reason !== 'network') void load();
         });
       });
-      const no = bigButton('Keep playing', { 'data-action': 'cancel-give-up' }, 'primary', () => box.replaceWith(b));
+      const no = bigButton('Keep playing', { 'data-action': 'cancel-give-up' }, 'secondary', () => box.replaceWith(b));
       const box = h('div', { class: 'tb-giveup', 'data-give-up': '' }, h('p', {}, `Give up? ${what}`), yes, no);
       b.replaceWith(box);
     });
@@ -505,8 +544,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   function scoreCard(v: MatchView, label: string) {
     const rows = standings(v).map((p) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
       h('span', { class: 'tb-name' }, p.name, v.winners.includes(p.id) ? h('span', { class: 'tb-crown' }, ' · winner') : null),
-      h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? `Left · missed set ${p.outAt}` : progress(v, p.done)),
-      h('span', { class: 'tb-pts' }, String(p.score))));
+      h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? `Out · missed set ${p.outAt}` : progress(v, p.done)),
+      h('span', { class: 'tb-pts' }, scoreText(p.score))));
     return card(label, null, ...rows);
   }
 
@@ -528,8 +567,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       .sort((a, b) => (a.p.outAt === null ? 0 : 1) - (b.p.outAt === null ? 0 : 1) || Number(b.done) - Number(a.done) || b.total - a.total)
       .map(({ p, done, pts, total }) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
         h('span', { class: 'tb-name' }, p.name),
-        h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? 'Left' : done ? `+${pts} this set` : 'not played it yet'),
-        h('span', { class: 'tb-pts' }, String(total))));
+        h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? 'Out' : done ? `+${scoreText(pts)} this set` : 'not played it yet'),
+        h('span', { class: 'tb-pts' }, scoreText(total))));
     return card(`Set ${set}`, set > 1 ? `total after set ${set}` : 'total', ...rows);
   }
 

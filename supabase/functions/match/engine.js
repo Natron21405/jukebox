@@ -759,7 +759,8 @@ function snipResultOf(raw) {
     stage: int(t.stage) ?? -1,
     text: str(t.text),
     pass: t.pass === true,
-    right: t.right === true
+    right: t.right === true,
+    ...t.late === true ? { late: true } : {}
   })).filter((t) => t.stage >= 0);
   const got = int(raw.got);
   return { tries, got: got !== null && got >= 0 ? got : null };
@@ -787,7 +788,7 @@ var snippetTurns = {
     const text = pass ? "" : str(input.text).trim();
     if (!pass && !text) return keep;
     const right = !pass && isGuessRight(text, song, settings.nameTarget);
-    const tries = [...before.tries, { stage, text, pass, right }];
+    const tries = [...before.tries, { stage, text, pass, right, ...pass && input.timedOut === true ? { late: true } : {} }];
     if (right) {
       const ms = Math.max(0, Math.round(num(elapsedMs)));
       return {
@@ -1046,7 +1047,8 @@ function createMatch(a) {
   for (const s of a.seats) m.players.push(newPlayer(m, s.name, s.token, a.now));
   return m;
 }
-function rematchArgs(m, code, songs, now, rng) {
+function rematchArgs(m, code, songs, now, rng, askedBy) {
+  const seats = [...m.players].sort((a, b) => Number(b.token === askedBy) - Number(a.token === askedBy));
   return {
     code,
     game: m.game,
@@ -1055,11 +1057,10 @@ function rematchArgs(m, code, songs, now, rng) {
     songs,
     now,
     rng,
-    seats: rematchSeats(m).map((p) => ({ name: p.name, token: p.token })),
+    seats: seats.map((p) => ({ name: p.name, token: p.token })),
     series: seriesAfter(m)
   };
 }
-var rematchSeats = (m) => m.kind === "duel" ? m.players : active(m);
 function seriesAfter(m) {
   const wins = { ...m.series.wins };
   const w = seriesWinner(m);
@@ -1311,7 +1312,7 @@ function viewOf(m, token, now, brief = false) {
 function seriesView(m) {
   if (m.series.played < 1) return null;
   const s = m.status === "over" ? seriesAfter(m) : m.series;
-  return { played: s.played, rows: rematchSeats(m).map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
+  return { played: s.played, rows: m.players.map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
 }
 
 // app/src/logic/modes.ts
@@ -1494,7 +1495,7 @@ async function handleMatch(d, req) {
         const used = [...m.series.usedSongs, ...m.songs.map((s) => s.id)];
         const songs = pickMatchSongs(pool, m.settings, m.songs.length, used, d.rng);
         if (!songs) return fail("few-songs");
-        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng)));
+        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng, token ?? void 0)));
         if (!made) return fail("busy");
         m.rematch = made.code;
         return { ok: true, code: made.code };

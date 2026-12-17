@@ -10,7 +10,7 @@ import {
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 import {
   changeAnswerFoot, closeWithin, countingScreen, gameOverScreen, hostReady, liveHead, lockedScreen, quietHead, roundTimer, roundsPlayed, syncTiming,
-  finaleNote, finaleScreen, suddenNote, timesUpScreen, waitingScreen, watchScreen, type Ctx,
+  finaleNote, finaleScreen, watchingSudden, suddenNote, timesUpScreen, waitingScreen, watchScreen, type Ctx,
 } from './phoneShared';
 import { cardRow, createTimelinePicker, defaultTitle, type TimelinePicker, type TitleOf } from './timelinePicker';
 import { createYearPicker, type YearPicker } from './yearPicker';
@@ -292,6 +292,8 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     const played = reveal?.roundsPlayed ?? roundsPlayed(state.room.settings);
     // Joined while this song was playing: they had no timeline yet, so this song was never theirs (not "time's up").
     if (!sudden && view.timeline.length === 0) return waitingScreen(c);
+    // Not in the tiebreaker: no "time's up" for a song they were never asked to answer, just the watch screen.
+    if (watchingSudden(c, state.round)) return watchScreen(c);
     if (!row || (sudden ? row.year === null : row.slot === null && !row.typed.trim())) return timesUpScreen(c, played);
     const head = quietHead(c, sudden ? 'Tiebreaker result' : 'Round result', 'Everyone’s answers are on the host’s screen', true, played);
 
@@ -380,7 +382,7 @@ export function createPhoneTimeline(root: HTMLElement, deps: PhoneGameDeps): Pho
     if (localLock && localLock.roundId !== round?.id) localLock = null;
 
     let stage: string = view.stage;
-    const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && (view.input === 'year' ? view.mine.year !== null : view.mine.slot !== null || view.mine.typed.trim() !== '');
+    const finalResult = view.over && view.stage === 'result' && round?.status === 'revealed' && finalSeen !== round.id && !!view.mine && !watchingSudden(ctx(my), round) && (view.input === 'year' ? view.mine.year !== null : view.mine.slot !== null || view.mine.typed.trim() !== '');
     if (view.over) stage = finalResult ? 'result' : finalReady(my) ? 'over' : 'finale';
     else if (localLock && round && localLock.roundId === round.id && stage === 'answer') stage = 'locked';
     if (stage === 'locked' && round?.status === 'closed') stage = 'counting';

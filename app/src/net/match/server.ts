@@ -164,7 +164,7 @@ export async function handleMatch(d: ServerDeps, req: MatchRequest): Promise<Mat
         const used = [...m.series.usedSongs, ...m.songs.map((s) => s.id)];
         const songs = pickMatchSongs(pool, m.settings, m.songs.length, used, d.rng);
         if (!songs) return fail('few-songs');
-        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng)));
+        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng, token ?? undefined)));
         if (!made) return fail('busy');
         m.rematch = made.code;
         return { ok: true, code: made.code };

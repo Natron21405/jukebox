@@ -51,7 +51,7 @@ async function playRounds({ hostRoot, phones, audio, rounds, label }: Play) {
     }
     await until(() => stage(hostRoot) === 'reveal', `${label} round ${r} host reveal`);
     // The last round's reveal ends the game: phones go straight to their game-over screen.
-    await until(() => phones.every((p) => stage(p) === 'result' || stage(p) === 'over'), `${label} round ${r} phone results`);
+    await until(() => phones.every((p) => ['result', 'over', 'watching', 'finale'].includes(stage(p))), `${label} round ${r} phone results`);
   }
 }
 
@@ -94,7 +94,7 @@ async function playTimelineGame({ hostRoot, phones, audio, label }: { hostRoot: 
       q(p, '[data-action=lock]')!.click();
     }
     await until(() => stage(hostRoot) === 'reveal', `${label} round ${r} host reveal`);
-    await until(() => phones.every((p) => stage(p) === 'result' || stage(p) === 'over'), `${label} round ${r} phone results`);
+    await until(() => phones.every((p) => ['result', 'over', 'watching', 'finale'].includes(stage(p))), `${label} round ${r} phone results`);
     if (q(hostRoot, '[data-action=next]')!.textContent === 'Final results') {
       q(hostRoot, '[data-action=next]')!.click();
       await until(() => stage(hostRoot) === 'over', `${label} host game over`);

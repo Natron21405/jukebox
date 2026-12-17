@@ -106,7 +106,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
     const gameBtn = (g: (typeof games)[number]) => h('button', {
       class: 'tb-game', type: 'button', 'aria-pressed': pressed(c.game === g.id), 'data-game': g.id,
       onclick: () => { c = { ...c, game: g.id }; save(); draw(); },
-    }, icon(g.icon, 28), h('b', {}, g.name), h('span', {}, g.facts.join(' · ')));
+    }, icon(g.icon, 28), h('b', {}, g.name), h('span', {}, g.facts.filter((f) => f !== g.length.label).join(' · ')));
     const timer = info?.timer
       ? info.timer.key === 'blitzSeconds'
         ? stepper('Time per song', 'seconds', s.blitzSeconds, L.blitzSeconds, (n) => { s.blitzSeconds = n; save(); paintSummary(); }, 'blitzSeconds')

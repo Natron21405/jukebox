@@ -1462,3 +1462,10 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .pile-mode .guess-suggest { min-height: 96px; align-content: flex-start; }
 .pile-none { visibility: hidden; }
 .pile-head { display: flex; align-items: center; justify-content: space-between; }
+/* Host game over: a shared 1st place names every winner, wrapped, in smaller type. */
+.winner-name.shared { font-size: 52px; line-height: 62px; white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+/* Narrow phones (320 px): a slimmer answer button, so the box's hint ("Song name?") still fits beside "Get ready". */
+@media (max-width: 340px) {
+  .pbtn.guess-submit { min-width: 0; padding: 0 12px; font-size: 17px; }
+  .guess-row .ph-input { padding-left: 12px; padding-right: 8px; }
+}

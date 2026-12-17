@@ -16,7 +16,7 @@ describe('app/public/family-songs.json', () => {
     expect(songs.length).toBeGreaterThan(100);
     expect(new Set(songs.map((s) => s.id)).size).toBe(songs.length);
     const now = new Date().getFullYear();
-    const bad = songs.filter((s) => !/^family-\d{3}$/.test(s.id) || !/^https:\/\//.test(s.previewUrl) || !s.title || s.artists.length === 0
+    const bad = songs.filter((s) => !/^family-\d{3}$/.test(s.id) || !/^https:\/\//.test(s.previewUrl ?? "") || !s.title || s.artists.length === 0
       || !Number.isInteger(s.year) || s.year < 1950 || s.year > now);
     expect(bad.map((s) => s.id)).toEqual([]);
   });

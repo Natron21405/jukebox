@@ -44,7 +44,7 @@ async function mountRoute(): Promise<Page> {
   const devPlay = import.meta.env.DEV ? /^#\/dev-(play|frame)\/?(\w*)/.exec(location.hash) : null;
   if (devPlay) {
     const { mountPlaySandbox, mountSandboxFrame } = await import('./dev/playSandbox');
-    return devPlay[1] === 'play' ? mountPlaySandbox(root, Number(devPlay[2] || 3)) : mountSandboxFrame(root, devPlay[2]);
+    return devPlay[1] === 'play' ? mountPlaySandbox(root, parseInt(devPlay[2], 10) || (devPlay[2]?.startsWith('0') ? 0 : 3), devPlay[2]?.endsWith('silly')) : mountSandboxFrame(root, devPlay[2]);
   }
   const r = parseRoute(location.hash);
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
@@ -52,7 +52,7 @@ async function mountRoute(): Promise<Page> {
     : r.page === 'how' ? mountHow(root, r.tab)
     : r.page === 'turns' ? mountStart(root, { api: matches, kv, go })
     : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, seat: r.seat, pageUrl: () => location.href, go })
-    : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick' })
+    : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick', silly: r.silly, family: r.family })
     : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
 }
 

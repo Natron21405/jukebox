@@ -1,4 +1,8 @@
 {
   "note": "Internal. Pairs of song ids that were checked by a human and are different songs despite a shared title, year and artist word. Used by tools/duplicates.mjs.",
-  "pairs": []
+  "pairs": [
+    "family-019+family-175",
+    "family-086+family-096",
+    "family-090+family-095"
+  ]
 }

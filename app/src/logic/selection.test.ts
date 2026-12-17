@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from './rng';
-import { availableSongs, chooseNextSong, type PoolSong } from './selection';
+import { availableSongs, chooseNextSong, songChoices, type PoolSong } from './selection';
 
 const pool: PoolSong[] = Array.from({ length: 30 }, (_, i) => ({ id: `t-${String(i).padStart(3, '0')}`, year: 1960 + i * 2 }));
 
@@ -69,5 +69,31 @@ describe('song selection', () => {
     const a = availableSongs(pool, { playedThisGame: [pool[0].id], playedEarlier: [pool[1].id] });
     expect(a.map((s) => s.id)).not.toContain(pool[0].id);
     expect(a).toHaveLength(pool.length - 2);
+  });
+});
+
+describe('Family songs (settings.songs = family)', () => {
+  const fam: PoolSong[] = [
+    { id: 'f1', year: 1997 }, { id: 'f2', year: 2005, genres: ['rock'] }, { id: 'f3', year: 2013, pop: 0.1 },
+  ];
+  const settings = { songs: 'family', decades: [1960], genres: ['country'], popularity: 'hits' };
+
+  it('ignores the decade, genre and popularity choices (the whole small bank plays)', () => {
+    const f = { playedThisGame: [], ...songChoices(settings) };
+    expect(availableSongs(fam, f).map((s) => s.id)).toEqual(['f1', 'f2', 'f3']);
+    expect(availableSongs(fam, { playedThisGame: [], ...songChoices({ decades: [1960] }) })).toEqual([]); // a normal room still filters
+  });
+
+  it('starts the bank again once earlier games used it up, never repeating a song within a game', () => {
+    const f = { playedThisGame: ['f1'], playedEarlier: ['f1', 'f2', 'f3'], ...songChoices(settings) };
+    for (let i = 0; i < 20; i++) {
+      const r = chooseNextSong(fam, f, seededRng(i));
+      expect(r.status).toBe('ok');
+      if (r.status === 'ok') expect(r.song.id).not.toBe('f1');
+    }
+    const all = chooseNextSong(fam, { ...f, playedThisGame: ['f1', 'f2', 'f3'] }, seededRng(1));
+    expect(all.status).toBe('exhausted');
+    // A normal room runs out instead (the host is offered a reset).
+    expect(chooseNextSong(fam, { playedThisGame: [], playedEarlier: ['f1', 'f2', 'f3'] }, seededRng(1)).status).toBe('exhausted');
   });
 });

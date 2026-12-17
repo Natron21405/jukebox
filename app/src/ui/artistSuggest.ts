@@ -1,6 +1,9 @@
-import { CONFIG, type Suggester } from '../logic';
+import { CONFIG, familyOf, type Suggester } from '../logic';
 import { h } from './dom';
-import { suggesterFor } from './names';
+import { bankOf, suggesterFor } from './names';
+
+/** The artist list for a room: the Family bank's artists in a Family room (#/host/family), else every artist. */
+export const roomArtists = (settings: Record<string, unknown> | null | undefined) => () => suggesterFor('artist', undefined, bankOf(familyOf(settings)));
 
 /**
  * Artist suggestions for the artist box in Closest Year and Timeline (live and turn-based), like the Blitz/Snippet

@@ -1,5 +1,5 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
+  CONFIG, familyOf, NAME_TARGET_LABELS, sillyOf, audioOutput, blitzClock, blitzLive, formatSeconds, guessBoxStatus, nameTarget, normalizeSettings, ordinal,
   placeChange, rankOf, finalStandings, speedPaused, tiebreakRows, wrongSeenAt, type BlitzReveal, type BlitzRevealRow, type GuessBoxStatus, type NameTarget,
 } from '../logic';
 import { finalShownOn, winnerKey, winnerOf, type AnyBlitzReveal } from '../game';
@@ -14,7 +14,7 @@ import {
   suddenContenders, suddenGotScreen, suddenIntroScreen, suddenNext, suddenPlayHint, suddenResultScreen, type SuddenPhoneCtx,
 } from './phoneSpeedSudden';
 import { createGuessBox, guessRefusalText, type GuessBox } from './guessBox';
-import { suggesterFor } from './names';
+import { bankOf, suggesterFor } from './names';
 import type { PhoneGame, PhoneGameDeps } from './phoneGame';
 import type { Suggester } from '../logic';
 
@@ -90,7 +90,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
     const t = target();
     if (suggesterFor_ === t) return;
     suggesterFor_ = t; suggester = null;
-    void suggesterFor(t).then((s) => { if (suggesterFor_ === t) suggester = s; }).catch(() => { suggesterFor_ = null; });
+    void suggesterFor(t, undefined, bankOf(familyOf(pub?.room.settings))).then((s) => { if (suggesterFor_ === t) suggester = s; }).catch(() => { suggesterFor_ = null; });
   }
 
   // ------------------------------------------------------------------ updates
@@ -188,6 +188,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
       suggest: (typed) => suggester?.suggest(typed) ?? [],
       onSubmit: (text) => void send(text),
       keepKey: `${seat.playerId}|${currentRound()?.id ?? ''}`,
+      pile: sillyOf(pub?.room.settings) !== null, // silly mode (#/host/v2): drag letters out of a pile
     });
     timerNum = h('span', { class: 'n', 'data-countdown': '' });
     const timerBox = h('div', { class: 'timer-box', role: 'timer' }, timerNum, h('span', { class: 'u' }, 'sec'));

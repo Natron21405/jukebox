@@ -1,6 +1,7 @@
 import { CONFIG } from '../logic';
 import { h, type Child } from './dom';
 import { icon } from './kit';
+import { mountLetterPile, type LetterPile } from './letterPile';
 
 /**
  * The phone's answer box for the typed-guess games (Blitz, Snippet). It sits at the top of the screen so the iPhone
@@ -32,6 +33,11 @@ export interface GuessBoxOptions {
    * gets it back. Only the latest box's text is kept; it is never sent anywhere.
    */
   keepKey?: string;
+  /**
+   * Silly mode: no keyboard. The answer is built by dragging tiles up out of a letter pile (ui/letterPile.ts), shown as
+   * tiles that a tap flicks back into the pile; Dump empties it. Suggestions start after 3 characters.
+   */
+  pile?: boolean;
 }
 
 const KEEP = 'jukebox.typed';
@@ -89,15 +95,27 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   const list = h('ul', { class: 'guess-suggest', 'data-suggestions': '', 'aria-label': 'Suggestions' });
   const status = h('p', { class: 'guess-status', 'data-guess-status': '', role: 'status', 'aria-live': 'polite' });
   status.hidden = true;
-  const form = h('form', { class: 'guess-row', autocomplete: 'off' }, input, submit);
-  const el = h('section', { class: 'guess-box', 'data-component': 'guess-box' },
-    h('label', { class: 'guess-label', for: 'guess' }, o.label),
-    form, list, status, o.extra ?? null);
+  // Silly mode: the typed text is shown as tiles (the input stays, hidden, so everything else works unchanged).
+  const tiles = o.pile ? h('div', { class: 'pile-answer', 'data-pile-answer': '', 'aria-live': 'polite' }) : null;
+  const dump = o.pile ? h('button', { class: 'pile-dump', type: 'button', 'data-action': 'dump', 'aria-label': 'Dump all letters back' }, 'Dump') : null;
+  const pileHost = o.pile ? h('div', { class: 'pile-host' }) : null;
+  if (o.pile) {
+    input.readOnly = true;
+    input.setAttribute('inputmode', 'none');
+    input.tabIndex = -1;
+    input.classList.add('pile-hidden');
+  }
+  const form = h('form', { class: 'guess-row', autocomplete: 'off' }, input, tiles, submit);
+  const el = h('section', { class: `guess-box${o.pile ? ' pile-mode' : ''}`, 'data-component': 'guess-box' },
+    dump ? h('div', { class: 'pile-head' }, h('label', { class: 'guess-label', for: 'guess' }, o.label), dump)
+      : h('label', { class: 'guess-label', for: 'guess' }, o.label),
+    form, list, status, o.extra ?? null, pileHost);
 
   let label = o.submitLabel ?? 'Submit';
   let off = false;
   let locked = false;
   let lockTimer: ReturnType<typeof setInterval> | undefined;
+  let gone = false;
 
   const paintButton = (text?: string) => {
     submit.disabled = off || locked || input.value.trim() === '';
@@ -108,7 +126,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   let listKey = '';
   const paintList = () => {
     const typed = input.value;
-    const names = off || locked || typed.trim() === '' ? [] : o.suggest(typed).slice(0, CONFIG.guessing.suggestions);
+    const names = off || locked || typed.trim().length < (o.pile ? 3 : 1) ? [] : o.suggest(typed).slice(0, CONFIG.guessing.suggestions);
     // The game repaints the box many times a second: only rebuild the buttons when they change, or a tap that lands
     // between pointerdown and click hits a button that was just replaced and does nothing (it took several taps).
     const key = JSON.stringify(names);
@@ -120,7 +138,9 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
       onpointerdown: (e: Event) => e.preventDefault(),
       onclick: () => { if (off || locked) return; input.value = n; o.onSubmit(n); },
     }, n))));
-    list.hidden = names.length === 0;
+    // Silly mode keeps the list's space even when empty, so the pile under it never jumps mid-drag.
+    if (o.pile) list.classList.toggle('pile-none', names.length === 0);
+    else list.hidden = names.length === 0;
   };
   const send = () => {
     const text = pick();
@@ -131,7 +151,24 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
 
   if (o.keepKey) input.value = keptText(o.keepKey).slice(0, CONFIG.guessing.maxGuessLength);
   const keep = () => { if (o.keepKey) keepText(o.keepKey, input.value); };
-  input.addEventListener('input', () => { keep(); paintList(); paintButton(); });
+  let pile: LetterPile | null = null;
+  const paintTiles = () => {
+    if (!tiles || !dump) return;
+    const chars = [...input.value];
+    tiles.replaceChildren(...(chars.length ? chars.map((ch, i) => h('button', {
+      class: `pile-tile${ch === ' ' ? ' space' : ''}`, type: 'button', 'data-tile': ch, 'aria-label': `Remove ${ch === ' ' ? 'space' : ch}`,
+      // A tap or a flick sends the tile back into the pile.
+      onpointerup: () => setText(chars.filter((_, k) => k !== i).join(''), ch),
+    }, ch === ' ' ? '' : ch)) : [h('span', { class: 'pile-empty' }, 'Drag letters up here')]));
+    dump.classList.toggle('pile-none', chars.length === 0);
+  };
+  /** Change the answer (silly mode) and throw `back` into the pile. */
+  const setText = (text: string, back = '') => {
+    input.value = text.slice(0, CONFIG.guessing.maxGuessLength);
+    if (back.trim() !== '') pile?.drop(back.replace(/ /g, ''));
+    input.dispatchEvent(new Event('input'));
+  };
+  input.addEventListener('input', () => { keep(); paintList(); paintButton(); paintTiles(); });
   // While closed (Get ready, Checking, a wait after a miss, Paused) the box keeps focus and the keyboard, so a player can
   // tap it early and be ready the moment it opens; only the typing itself is refused. (A read-only box would not bring
   // the iPhone keyboard up at all, and the page cannot raise it later without another tap.)
@@ -143,7 +180,16 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   input.addEventListener('keydown', (e) => { if (closed() && e.key.length === 1 && !e.metaKey && !e.ctrlKey) e.preventDefault(); });
   const paintClosed = () => { input.setAttribute('aria-readonly', String(closed())); input.dataset.closed = closed() ? 'true' : ''; };
   form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
-  paintList(); paintButton(); paintClosed();
+  paintList(); paintButton(); paintClosed(); paintTiles();
+  if (pileHost && dump) {
+    dump.addEventListener('click', () => setText('', input.value));
+    // Wait until the box is on the page, so the pile knows how wide it is.
+    const mount = () => {
+      if (pile || !el.isConnected) { if (!pile && !gone) requestAnimationFrame(mount); return; }
+      pile = mountLetterPile({ host: pileHost, canTake: () => !closed(), onLetter: (ch) => setText(input.value + ch) });
+    };
+    requestAnimationFrame(mount);
+  }
 
   const setStatus = (text: string, kind: GuessStatusKind = 'info') => {
     status.textContent = text;
@@ -157,7 +203,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
     value: () => input.value,
     pick,
     autoSend: () => send(),
-    clear() { input.value = ''; keep(); paintList(); paintButton(); },
+    clear() { input.value = ''; keep(); paintList(); paintButton(); paintTiles(); },
     focus() { input.focus({ preventScroll: true }); },
     setSubmitLabel(l) { label = l; paintButton(); },
     setStatus,
@@ -191,7 +237,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
       tick();
       if (locked) lockTimer = setInterval(tick, 100);
     },
-    destroy() { stopLock(); },
+    destroy() { stopLock(); gone = true; pile?.destroy(); pile = null; },
   };
 }
 

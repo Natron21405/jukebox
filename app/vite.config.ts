@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { buildNameIndex } from './src/logic/suggest';
@@ -6,26 +6,31 @@ import { fakeMatchServer } from './src/net/match/client';
 
 /**
  * names.json: the answer suggestions phones show in Blitz and Snippet (every artist and title, no years), built from
- * public/songs.json at build time and served on the fly in dev, so it can never drift from the song bank.
+ * public/songs.json at build time (family-names.json the same from the Family bank, public/family-songs.json) and served on the fly in dev, so it
+ * can never drift from the song banks.
  */
 function namesJson(): Plugin {
-  const songsPath = fileURLToPath(new URL('./public/songs.json', import.meta.url));
-  const build = () => {
-    const raw = JSON.parse(readFileSync(songsPath, 'utf8'));
-    return JSON.stringify(buildNameIndex(Array.isArray(raw) ? raw : raw.songs));
+  const read = (file: string) => {
+    const p = fileURLToPath(new URL(`./public/${file}`, import.meta.url));
+    if (!existsSync(p)) return [];
+    const raw = JSON.parse(readFileSync(p, 'utf8'));
+    return Array.isArray(raw) ? raw : raw.songs;
   };
+  const build = (file: string) => JSON.stringify(buildNameIndex(read(file)));
+  const BANKS: Record<string, string> = { 'names.json': 'songs.json', 'family-names.json': 'family-songs.json' };
   return {
     name: 'jukebox-names-json',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if (!req.url || !req.url.split('?')[0].endsWith('/names.json')) return next();
+        const name = req.url?.split('?')[0].split('/').pop() ?? '';
+        if (!BANKS[name]) return next();
         res.setHeader('Content-Type', 'application/json');
         // DEV_MATCH_FAKE: suggestions from the made-up songs, so screenshots never show real names.
-        res.end(process.env.DEV_MATCH_FAKE ? JSON.stringify(buildNameIndex(fakeSongs())) : build());
+        res.end(process.env.DEV_MATCH_FAKE ? JSON.stringify(buildNameIndex(fakeSongs())) : build(BANKS[name]));
       });
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'names.json', source: build() });
+      for (const [name, bank] of Object.entries(BANKS)) this.emitFile({ type: 'asset', fileName: name, source: build(bank) });
     },
   };
 }

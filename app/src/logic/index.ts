@@ -25,3 +25,5 @@ export * from './blitz';
 export * from './snippet';
 export * from './speedSudden';
 export * from './setup';
+export * from './tilt';
+export * from './family';

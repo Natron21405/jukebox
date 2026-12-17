@@ -1,6 +1,6 @@
 import { keepScreenAwake } from './wakeLock';
 import {
-  CONFIG, MODE_LABELS, checkCanStart, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
+  CONFIG, MODE_LABELS, checkCanStart, sillyOf, familyOf, FAMILY_SETTINGS, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
   type GameMode, type GameSetup, type GameSong,
 } from '../logic';
 import {
@@ -36,6 +36,12 @@ export interface HostDeps {
    * of the game last hosted in this browser, as it was set up).
    */
   start?: 'pick' | 'again';
+  /** Silly mode (#/host/v2): the room this page makes has phones pick by tilting. Never remembered for the next game. */
+  silly?: boolean;
+  /** Family songs (#/host/family): the room this page makes plays the Family bank. Never remembered for the next game. */
+  family?: boolean;
+  /** Loads the Family bank (default: family-songs.json next to the app). Used by rooms made with `family`. */
+  loadFamilyPool?: () => Promise<GameSong[]>;
 }
 export interface HostApp {
   stop(): Promise<void>;
@@ -44,9 +50,9 @@ export interface HostApp {
 }
 
 /** songs.json is built by the song pipeline and shipped next to the app (a list of songs, or an object holding one). */
-async function defaultLoadPool(): Promise<GameSong[]> {
-  const res = await fetch(`${import.meta.env.BASE_URL}songs.json`);
-  if (!res.ok) throw new Error('songs.json not available');
+async function defaultLoadPool(file = 'songs.json'): Promise<GameSong[]> {
+  const res = await fetch(`${import.meta.env.BASE_URL}${file}`);
+  if (!res.ok) throw new Error(`${file} not available`);
   const data = await res.json() as GameSong[] | { songs: GameSong[] };
   return Array.isArray(data) ? data : data.songs;
 }
@@ -86,7 +92,11 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   })();
   // Genre and popularity choices show only once the song list has that data (see mixDataReady).
   let mixReady = { genres: false, popularity: false };
-  void (deps.loadPool ?? defaultLoadPool)()
+  const loadMain = deps.loadPool ?? (() => defaultLoadPool());
+  const loadFamily = deps.loadFamilyPool ?? (() => defaultLoadPool('family-songs.json'));
+  // The games' songs: the Family bank in a Family room, else the usual bank (chosen per call, from the room itself).
+  const loadPool = () => (familyOf(state?.room.settings) ? loadFamily() : loadMain());
+  void loadMain() // the setup screen always looks the same, so it is ready from the usual bank
     .then((pool) => { mixReady = mixDataReady(pool); if (setup) renderSetup(); })
     .catch(() => undefined);
 
@@ -279,7 +289,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     return hostStage({ class: 'lobby', 'data-page': 'host', 'data-stage': 'lobby' },
       h('div', { class: 'stage-top' },
         h('div', { class: 'lobby-game' },
-          h('span', { class: 'tag' }, 'JUKEBOX'), h('span', {}, '·'),
+          // Silly mode's only sign on the big screen: a tiny dot on the K of JUKEBOX that only the host knows about.
+          h('span', { class: 'tag' }, 'JUKEBOX', sillyOf(s.room.settings) ? h('span', { class: 'silly-dot', 'data-silly': '', 'aria-hidden': 'true' }) : null), h('span', {}, '·'),
           h('span', { class: 'mode', 'data-mode-name': mode }, MODE_LABELS[mode]),
           lobbyFacts(mode, s.room.settings)),
         h('div', { class: 'lobby-tools' },
@@ -335,7 +346,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     if (!session) return;
     songs?.close();
     songs = openSongsScreen(root, {
-      session, loadPool: deps.loadPool ?? defaultLoadPool,
+      session, loadPool,
       onBack: () => { songs?.close(); songs = null; render(); },
     });
   }
@@ -358,7 +369,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     eachGame((g) => g.stop());
     const gameDeps = {
       session, player: deps.player ?? htmlClipPlayer(), now: deps.now, rng: deps.rng,
-      loadPool: deps.loadPool ?? defaultLoadPool,
+      loadPool,
       code: creds.code,
       // "Change settings" on the game-over screen: a clean lobby (the finished game's rounds, scores and results are gone),
       // with the setup screen open over it.
@@ -405,7 +416,9 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     setup = null; error = '';
     renderStarting();
     try {
-      const creds = await createHostRoom(backend, d.mode, settingsOf(d));
+      const creds = await createHostRoom(backend, d.mode, {
+        ...settingsOf(d), ...(deps.silly ? { silly: 'tilt' } : {}), ...(deps.family ? FAMILY_SETTINGS : {}),
+      });
       if (stopped) return; // the host left before the room was ready; it expires on its own
       rememberHosted(d);
       await open(creds);

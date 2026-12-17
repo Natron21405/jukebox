@@ -1,4 +1,5 @@
 import { decadeOf } from './decades';
+import { familyOf } from './family';
 import { chosenDecades } from './decades';
 import type { Rng } from './rng';
 import { chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, pickSong, type Genre, type Popularity } from './songMix';
@@ -23,10 +24,19 @@ export interface SelectionFilters {
   genres?: readonly Genre[];
   /** Hits / Everything / Deep cuts. Missing means Everything. */
   popularity?: Popularity;
+  /**
+   * When every song has been played in earlier games, start again from them (only this game's songs are skipped)
+   * instead of running out. On for the small Family bank, which a few games use up.
+   */
+  reuseEarlier?: boolean;
 }
 
-/** The host's song choices (decades, genres, popularity) from a room's settings, ready for the filters. */
-export function songChoices(settings: Record<string, unknown> | null | undefined): Pick<SelectionFilters, 'decades' | 'genres' | 'popularity'> {
+/**
+ * The host's song choices (decades, genres, popularity) from a room's settings, ready for the filters.
+ * A Family room (#/host/family) plays its whole small bank whatever was chosen, and starts the bank again once used up.
+ */
+export function songChoices(settings: Record<string, unknown> | null | undefined): Pick<SelectionFilters, 'decades' | 'genres' | 'popularity' | 'reuseEarlier'> {
+  if (familyOf(settings)) return { decades: undefined, genres: undefined, popularity: undefined, reuseEarlier: true };
   return { decades: chosenDecades(settings), genres: chosenGenres(settings), popularity: chosenPopularity(settings) };
 }
 
@@ -57,7 +67,8 @@ export function availableSongs<T extends PoolSong>(pool: readonly T[], f: Select
 }
 
 export function chooseNextSong<T extends PoolSong>(pool: readonly T[], f: SelectionFilters, rng: Rng): SelectionResult<T> {
-  const avail = eligible(pool, f, true);
+  let avail = eligible(pool, f, true);
+  if (avail.length === 0 && f.reuseEarlier) avail = eligible(pool, f, false);
   if (avail.length === 0) {
     return { status: 'exhausted', resetWouldHelp: eligible(pool, f, false).length > 0 };
   }

@@ -8,6 +8,7 @@ import { POOL, silent } from './hostPreview';
  * by side in two frames that share one in-memory fake backend, plus a few bot players who join and answer on their own.
  * Made-up songs only, and the clips are silent.
  *   http://localhost:5173/jukebox/#/dev-play/3   (the number is how many bots; 0-8)
+ *   http://localhost:5173/jukebox/#/dev-play/3silly   the same in silly mode (tilt to guess)
  * Nothing here is shipped: main.ts only imports it in dev.
  */
 
@@ -16,7 +17,7 @@ const BOT_NAMES = ['Maya', 'Jonah', 'Theo', 'Ruby', 'Felix', 'Ines', 'Omar', 'Le
 interface SandboxShared { backend: FakeBackend }
 type SandboxWindow = Window & { __jbSandbox?: SandboxShared };
 
-export async function mountPlaySandbox(root: HTMLElement, count: number) {
+export async function mountPlaySandbox(root: HTMLElement, count: number, silly = false) {
   const fake = createFakeBackend(Date.now());
   let last = Date.now();
   const clock = setInterval(() => { const n = Date.now(); fake.advance(n - last); last = n; }, 200);
@@ -38,7 +39,7 @@ export async function mountPlaySandbox(root: HTMLElement, count: number) {
   };
   const wrap = document.createElement('div');
   wrap.className = 'sbx';
-  const hostFrame = frame('host', 'host');
+  const hostFrame = frame('host', silly ? 'hostsilly' : 'host');
   wrap.append(hostFrame, frame('phone', 'phone'));
   root.replaceChildren(wrap);
 
@@ -93,8 +94,8 @@ export async function mountSandboxFrame(root: HTMLElement, which: string) {
   const shared = (window.parent as SandboxWindow).__jbSandbox;
   if (!shared) { root.textContent = 'Open #/dev-play instead.'; return { async stop() { /* */ }, hosting: () => false }; }
   const backend = shared.backend;
-  if (which === 'host') {
-    return mountHost(root, { backend, kv: memoryKV(), pageUrl: () => 'https://jukebox.example/#/host', loadPool: async () => POOL, player: silent, onEnded: () => undefined });
+  if (which === 'host' || which === 'hostsilly') {
+    return mountHost(root, { silly: which === 'hostsilly', backend, kv: memoryKV(), pageUrl: () => 'https://jukebox.example/#/host', loadPool: async () => POOL, player: silent, onEnded: () => undefined });
   }
   return mountPhone(root, { backend, kv: memoryKV(), initialCode: '' });
 }

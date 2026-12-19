@@ -96,3 +96,33 @@ export function bestRound(reveals: readonly unknown[], playerId: string): BestRo
   });
   return best;
 }
+
+/** One song from a finished game, for the "Songs in this game" list after the final results. */
+export interface PlayedSongInfo {
+  /** Play order, 1 = the first song. */
+  n: number;
+  title: string;
+  artists: string[];
+  year: number;
+  /** A sudden-death tiebreak song (played after the last normal round). */
+  sudden: boolean;
+}
+
+/** Every song that was revealed in a game, in play order (rounds come in round order), tiebreak songs included. */
+export function gameSongList(reveals: readonly unknown[]): PlayedSongInfo[] {
+  const out: PlayedSongInfo[] = [];
+  for (const raw of reveals) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rv = raw as { kind?: unknown; song?: { title?: unknown; artists?: unknown; year?: unknown } };
+    const song = rv.song;
+    if (!song || typeof song !== 'object' || typeof song.title !== 'string' || !song.title) continue;
+    out.push({
+      n: out.length + 1,
+      title: song.title,
+      artists: Array.isArray(song.artists) ? song.artists.map(String) : [],
+      year: Number(song.year),
+      sudden: rv.kind === 'sudden_death',
+    });
+  }
+  return out;
+}

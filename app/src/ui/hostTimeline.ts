@@ -1,5 +1,5 @@
 import {
-  CONFIG, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, suddenDeathBoard, tiebreakRows, type GameSong, type GameStats, type TimelineRevealRow,
+  CONFIG, gameSongList, finalStandings, gameStats, isPaused, normalizeSettings, timeLeftMs, rankBoard, slotRange, statsFor, suddenDeathBoard, tiebreakRows, type GameSong, type PlayedSongInfo, type GameStats, type TimelineRevealRow,
 } from '../logic';
 import { TimelineGame, finalShownOn, gamePhase, suddenDeathContenders, winnerKey, winnerOf, type NextRound, type TimelineReveal } from '../game';
 import type { HostState, PlayerRow, PublicRoomState } from '../net';
@@ -49,6 +49,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   const tutorial = createHostTutorial('timeline', session); // the shared How to play after lobby Start
   const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
   let statsKey = '';
+  let songList: PlayedSongInfo[] | null = null; // the finished game's songs, for \"Songs played\"
   let loading: Promise<void> | null = null;
   let ackOver = false;
 
@@ -347,6 +348,7 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
       cols: ['Placed', 'Artists', 'Cards'],
       rows: order.map((r) => ({ id: r.id, name: r.name, rank: rankOfRow(r), total: String(r.total), a: st(r.id) ? `${st(r.id)!.placed}/${total}` : '', b: `${r.hits}/${total}` })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
+      songs: songList, gameKey: `${deps.code}|${s.room.game_no}`,
     }, ...alerts());
   }
 
@@ -354,9 +356,10 @@ export function createHostTimeline(root: HTMLElement, deps: HostGameDeps): HostG
   function loadStats(s: HostState): GameStats | null {
     const key = `${s.room.game_no}|${roundsPlayed(s)}|${s.round?.id ?? ''}`;
     if (statsKey === key) return stats;
-    statsKey = key; stats = null;
+    statsKey = key; stats = null; songList = null;
     void session.rounds(s.room.game_no).then((rounds) => {
       if (statsKey !== key || stopped) return;
+      songList = gameSongList(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
       stats = gameStats(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
       draw();
     }).catch(() => { if (statsKey === key) statsKey = ''; });

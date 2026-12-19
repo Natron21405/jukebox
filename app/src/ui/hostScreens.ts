@@ -1,4 +1,4 @@
-import { MODE_LABELS, audioOutput, normalizeSettings, ordinal, type GameMode } from '../logic';
+import { MODE_LABELS, audioOutput, normalizeSettings, ordinal, type GameMode, type PlayedSongInfo } from '../logic';
 import type { PlayerRow } from '../net';
 import { h, type Child } from './dom';
 import { bindSpace, countdownWave, hostStage, icon, moreLine, scrollTable, wave, yearDial } from './kit';
@@ -399,6 +399,8 @@ export function overView(o: {
   podium: Array<{ place: number; name: string; score: string }>;
   cols: [string, string, string] | [string, string]; rows: OverRow[]; winnerId: string | null;
   busy: boolean; onLobby: () => void; onAgain: () => void;
+  /** The songs of this game in play order (null while they load); with gameKey, a "Songs played" button swaps them in for the leaderboard. */
+  songs?: PlayedSongInfo[] | null; gameKey?: string;
 }, ...extra: Child[]): HTMLElement {
   const more = moreLine();
   const three = o.cols.length === 3;
@@ -422,6 +424,21 @@ export function overView(o: {
   const shared = !!w && w.decidedBy === DECIDED_BY.tie;
   // Co-winners are all named as the winner, so the 2nd/3rd cards leave out anyone placed 1st.
   const podium = o.podium.filter((p) => p.place !== 1);
+  // "Songs played" swaps the right side between the final leaderboard and the list of songs, and back.
+  const board = () => scrollTable({ label: 'Final leaderboard', head, rows, more, attrs: { 'data-leaderboard': String(rows.length) } });
+  const key = o.gameKey ?? '';
+  const open = () => !!key && songsOpenFor === key;
+  const right = h('div', { class: 'over-right' });
+  const songsBtn = key ? h('button', { class: 'hbtn', 'data-action': 'songs-played' }) as HTMLButtonElement : null;
+  const paint = () => {
+    right.replaceChildren(open() ? songsPlayedTable(o.songs ?? null, more) : board());
+    if (songsBtn) {
+      songsBtn.replaceChildren(open() ? icon('arrowLeft', 26) : icon('note', 26), open() ? 'Leaderboard' : 'Songs played');
+      songsBtn.setAttribute('aria-pressed', String(open()));
+    }
+  };
+  if (songsBtn) songsBtn.onclick = () => { songsOpenFor = open() ? '' : key; paint(); };
+  paint();
   return hostStage({ class: 'over', 'data-stage': 'over' },
     stageTop('GAME OVER', o.topRest, roomTag(o.code)),
     h('div', { class: 'over-body' },
@@ -436,13 +453,30 @@ export function overView(o: {
           w && w.decidedBy && h('div', { class: 'winner-stats', 'data-decided-by': w.decidedBy }, w.decidedBy)),
         podium.length > 0 && h('div', { class: 'podium' }, ...podium.map((p) => h('div', { class: 'podium-card' },
           h('span', { class: 'place' }, ordinal(p.place)), h('span', { class: 'n', title: p.name }, p.name), h('span', { class: 's' }, p.score))))),
-      h('div', { class: 'over-right' },
-        scrollTable({ label: 'Final leaderboard', head, rows, more, attrs: { 'data-leaderboard': String(rows.length) } }))),
+      right),
     h('div', { class: 'stage-foot' }, more,
       h('div', { class: 'right' },
+        songsBtn,
         h('button', { class: 'hbtn', 'data-action': 'back-to-lobby', onclick: o.onLobby }, 'Change settings'),
         again)),
     ...extra);
+}
+
+/** Which finished game has its song list open on the game-over screen (survives redraws, e.g. when the stats arrive). */
+let songsOpenFor = '';
+
+/** The game-over panel listing every song of the game: number, title, artist, year; tiebreak songs are marked. */
+export function songsPlayedTable(songs: PlayedSongInfo[] | null, more: HTMLElement): HTMLElement {
+  const head = tableHead([['#', 40], ['Song', 'flex'], ['Year', 90, true]]);
+  if (!songs) return h('div', { class: 'lb-block', 'data-songs-played': 'loading' }, head, h('p', { class: 'sp-wait' }, 'Loading the songs…'));
+  if (!songs.length) return h('div', { class: 'lb-block', 'data-songs-played': '0' }, head, h('p', { class: 'sp-wait' }, 'No songs were played.'));
+  const rows = songs.map((s) => h('div', { class: `lb-row sp-row${s.sudden ? ' sudden' : ''}`, role: 'row', 'data-song-n': String(s.n) },
+    h('span', { class: 'c-rank' }, String(s.n)),
+    h('span', { class: 'sp-text' },
+      h('span', { class: 'sp-title' }, s.title),
+      h('span', { class: 'sp-artist' }, s.artists.join(', '), s.sudden ? h('span', { class: 'sp-tag' }, 'Sudden death') : null)),
+    h('span', { class: 'c-num sp-year', style: 'width:90px' }, Number.isFinite(s.year) ? String(s.year) : '')));
+  return scrollTable({ label: 'Songs in this game', head, rows, more, attrs: { 'data-songs-played': String(rows.length) } });
 }
 
 /** Error and "no songs left" messages float over the bottom of any host screen. */

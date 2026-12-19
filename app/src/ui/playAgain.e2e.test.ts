@@ -72,8 +72,27 @@ async function playClosestYearGame(play: Play) {
   }
   await until(() => stage(hostRoot) === 'over', `${label} host game over`);
   await until(() => phones.every((p) => { q(p, '[data-action=final]')?.click(); return q(p, '[data-winner]') !== null; }), `${label} winner on phones`); // the last result first, then the final standings
+  await checkSongsList(hostRoot, phones, label, 1);
 }
 
+
+/** Game over: "Songs played" on the host swaps the leaderboard for the game's songs (and back); each phone lists the same songs. */
+async function checkSongsList(hostRoot: HTMLElement, phones: HTMLElement[], label: string, min: number) {
+  const titles = POOL.map((s) => s.title);
+  q(hostRoot, '[data-action=songs-played]')!.click();
+  await until(() => Number(q(hostRoot, '[data-songs-played]')?.getAttribute('data-songs-played')) >= min, `${label} host songs list`);
+  const rows = [...hostRoot.querySelectorAll('.sp-row')];
+  for (const r of rows) expect(titles).toContain(q(r, '.sp-title')!.textContent);
+  expect(rows.map((r) => r.getAttribute('data-song-n'))).toEqual(rows.map((_, i) => String(i + 1)));
+  expect(q(hostRoot, '[data-leaderboard]')).toBeNull();
+  q(hostRoot, '[data-action=songs-played]')!.click();
+  expect(q(hostRoot, '[data-leaderboard]')).not.toBeNull();
+  expect(q(hostRoot, '[data-songs-played]')).toBeNull();
+  for (const p of phones) {
+    await until(() => p.querySelectorAll('[data-songs-card] .ph-gsong').length === rows.length, `${label} phone songs list`);
+    expect(q(p, '[data-songs-card]')!.hidden).toBe(false);
+  }
+}
 
 async function playTimelineGame({ hostRoot, phones, audio, label }: { hostRoot: HTMLElement; phones: HTMLElement[]; audio: ReturnType<typeof fakePlayer>; label: string }) {
   for (let r = 1; r <= 8 && stage(hostRoot) !== 'over'; r++) {
@@ -102,6 +121,7 @@ async function playTimelineGame({ hostRoot, phones, audio, label }: { hostRoot: 
   }
   expect(stage(hostRoot), `${label}: button says "${q(hostRoot, '[data-action=next]')?.textContent}"`).toBe('over');
   await until(() => phones.every((p) => { q(p, '[data-action=final]')?.click(); return q(p, '[data-winner]') !== null; }), `${label} winner on phones`); // the last result first, then the final standings
+  await checkSongsList(hostRoot, phones, label, 1);
 }
 
 

@@ -1,4 +1,4 @@
-import { CONFIG, bestRound, finalStandings, gameStats, normalizeSettings, tiebreakRows, ordinal, statsFor, type BoardMode } from '../logic';
+import { CONFIG, bestRound, finalStandings, gameSongList, gameStats, normalizeSettings, tiebreakRows, ordinal, statsFor, type BoardMode } from '../logic';
 import { suddenDeathContenders, winnerKey, winnerOf } from '../game';
 import type { MyState, PlayerRow, PublicRoomState, RoundRow, StoredSeat } from '../net';
 import { h, type Child } from './dom';
@@ -230,7 +230,9 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
 
   const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
   const best = h('div', { class: 'ph-best-slot' });
+  const songs = songsCard();
   const fill = (rounds: RoundRow[]) => {
+    songs.fill(rounds);
     const reveals = rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal);
     const stats = gameStats(reveals);
     const mine = statsFor(stats, c.my.player.id);
@@ -268,7 +270,7 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
         h('span', { class: 'ph-place-label' }, 'You finished'),
         h('span', { class: 'ph-place-n', 'data-own-rank': String(me?.rank ?? '') }, me ? ordinal(me.rank) : '–'),
         h('span', { class: 'ph-place-line', 'data-final': '' }, line)),
-      tiles, best, board,
+      tiles, best, board, songs.el,
     ],
     foot: [
       footNote('Waiting for the host to start a new game'),
@@ -279,3 +281,29 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
 
 /** Closest Year: a guess this many years off still scores (the "Close" band). */
 export const closeWithin = () => Math.max(...CONFIG.closestYear.pointsTable.filter((r) => r.points > 0).map((r) => r.maxDistance));
+
+/**
+ * "Songs in this game" on the phone's game-over screen: a closed card that opens to every song of the game in play
+ * order (year, title, artist), so players can look one up afterwards. Fill it once the rounds have loaded.
+ */
+export function songsCard(): { el: HTMLElement; fill(rounds: RoundRow[]): void } {
+  const el = h('details', { class: 'ph-card ph-songs', 'data-songs-card': '' },
+    h('summary', { class: 'ph-card-label' }, 'Songs in this game'),
+    h('p', { class: 'ph-songs-wait' }, 'Loading the songs…'));
+  el.hidden = true; // shown once there is at least one song
+  // Opening it brings the list into view (it sits at the bottom of a screen that scrolls).
+  el.addEventListener('toggle', () => { if ((el as HTMLDetailsElement).open) el.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); });
+  return {
+    el,
+    fill(rounds) {
+      const songs = gameSongList(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
+      el.hidden = songs.length === 0;
+      el.querySelector('.ph-songs-wait')?.remove();
+      el.querySelectorAll('.ph-gsong').forEach((n) => n.remove());
+      el.append(...songs.map((s) => h('div', { class: 'ph-gsong', 'data-song-n': String(s.n) },
+        h('span', { class: 'ph-gsong-year' }, Number.isFinite(s.year) ? String(s.year) : ''),
+        h('span', { class: 'ph-gsong-text' }, h('b', {}, s.title), ` · ${s.artists.join(', ')}`,
+          s.sudden ? h('span', { class: 'ph-gsong-tag' }, 'Sudden death') : null))));
+    },
+  };
+}

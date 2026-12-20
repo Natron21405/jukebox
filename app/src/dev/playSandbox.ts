@@ -7,8 +7,8 @@ import { POOL, silent } from './hostPreview';
  * DEV ONLY (npm run dev): a whole game in one page, for playtests. The real host screen and one real phone sit side
  * by side in two frames that share one in-memory fake backend, plus a few bot players who join and answer on their own.
  * Made-up songs only, and the clips are silent.
- *   http://localhost:5173/jukebox/#/dev-play/3   (the number is how many bots; 0-8)
- *   http://localhost:5173/jukebox/#/dev-play/3silly   the same in silly mode (tilt to guess)
+ *   http://localhost:5173/#/dev-play/3   (the number is how many bots; 0-8)
+ *   http://localhost:5173/#/dev-play/3silly   the same in silly mode (tilt to guess)
  * Nothing here is shipped: main.ts only imports it in dev.
  */
 

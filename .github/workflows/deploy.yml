@@ -1,4 +1,4 @@
-# Builds the app (tests first) and publishes it to GitHub Pages at /jukebox/.
+# Builds the app (tests first) and publishes it to GitHub Pages at https://onetrackmindgame.com/.
 # One-time setup: repo Settings > Pages > Source = "GitHub Actions"; add repository VARIABLES
 # VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (publishable key only, never the database URL).
 # Set them with:  node tools/set-pages-vars.mjs

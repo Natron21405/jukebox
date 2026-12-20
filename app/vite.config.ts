@@ -95,10 +95,10 @@ function fakeSongs() {
   }));
 }
 
-// Served from https://<user>.github.io/jukebox/ on GitHub Pages.
-// Relative asset paths are not used; the base must match the repo name.
+// Served from https://onetrackmindgame.com/ (GitHub Pages with a custom domain), so the app lives at the site root.
+// Relative asset paths are not used; the base must match where the site is served.
 export default defineConfig({
-  base: '/jukebox/',
+  base: '/',
   envPrefix: 'VITE_', // only VITE_* variables reach the browser
   build: { target: 'es2020' },
   plugins: [namesJson(), devMatchServer()],

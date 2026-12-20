@@ -125,7 +125,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
     const boxes = Array.from({ length: len }, () => h('div', { class: 'code-box' }));
     const name = h('input', {
       class: 'ph-input name-input', id: 'name', name: 'name', type: 'text', autocomplete: 'off', autocapitalize: 'words', autocorrect: 'off',
-      spellcheck: 'false', maxlength: CONFIG.maxNameLength, placeholder: 'e.g. Sam', value: opts.prefill?.name ?? '', 'aria-describedby': 'name-msg',
+      spellcheck: 'false', maxlength: CONFIG.maxNameLength, placeholder: 'Nickname, e.g. Sam', value: opts.prefill?.name ?? '', 'aria-describedby': 'name-msg',
     });
     const codeHint = h('div', { class: 'ph-field-hint' }, 'It’s on the host’s screen.');
     const codeMsg = h('div', { class: 'ph-msg', id: 'code-msg', 'data-message': 'code' });

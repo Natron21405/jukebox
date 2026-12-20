@@ -5,6 +5,7 @@ import { browserKV, createSupabaseBackend } from './net';
 import { supabase } from './supabase';
 import { mountHome } from './ui/home';
 import { mountHow } from './ui/howPage';
+import { mountLegal } from './ui/legalPage';
 import { mountHost } from './ui/host';
 import { mountPhone } from './ui/phone';
 import { parseRoute } from './ui/route';
@@ -50,6 +51,7 @@ async function mountRoute(): Promise<Page> {
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
   return r.page === 'home' ? mountHome(root, kv, matches)
     : r.page === 'how' ? mountHow(root, r.tab)
+    : r.page === 'legal' ? mountLegal(root, r.doc)
     : r.page === 'turns' ? mountStart(root, { api: matches, kv, go })
     : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, seat: r.seat, pageUrl: () => location.href, go })
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick', silly: r.silly, family: r.family })

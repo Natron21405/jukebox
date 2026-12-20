@@ -145,7 +145,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const over = v.status === 'over';
     const name = h('input', {
       class: 'ph-input', id: 'turn-name', type: 'text', maxlength: CONFIG.maxNameLength, autocomplete: 'nickname',
-      autocapitalize: 'words', enterkeyhint: 'go', placeholder: 'Your name', 'aria-label': 'Your name', value: kv.getItem(NAME_KEY) ?? '',
+      autocapitalize: 'words', enterkeyhint: 'go', placeholder: 'Nickname, e.g. Sam', 'aria-label': 'Your name', value: kv.getItem(NAME_KEY) ?? '',
     });
     const msg = errorLine('', { 'data-message': 'join' });
     msg.hidden = true;

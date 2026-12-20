@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { appleCredit, appleMusicUrl, revealTop } from './hostScreens';
 import { mountHome } from './home';
+import { CONTACT_URL, LEGAL_UPDATED, mountLegal } from './legalPage';
 
 describe('Apple attribution and legal line', () => {
   afterEach(() => document.body.replaceChildren());
@@ -21,13 +22,28 @@ describe('Apple attribution and legal line', () => {
     expect(top.querySelector('.apple-credit')).not.toBeNull();
   });
 
-  it('puts the privacy-rule age note on the home page', () => {
+  it('puts the kids note on the home page', () => {
     const root = document.createElement('div');
     document.body.append(root);
     mountHome(root);
     const legal = root.querySelector('[data-legal]')!.textContent!;
-    expect(legal).toContain('13');
-    expect(legal).toContain('privacy');
+    expect(legal).toContain('Under 13');
+    expect(legal).toContain('parent');
     expect(legal).not.toMatch(/Jackbox|Hitster/);
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('[data-legal] a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['#/terms', '#/privacy']);
+  });
+
+  it('shows the Terms and Privacy pages with a date, a contact link and no other game named', () => {
+    for (const doc of ['terms', 'privacy'] as const) {
+      const root = document.createElement('div');
+      document.body.append(root);
+      mountLegal(root, doc);
+      const text = root.textContent!;
+      expect(text).toContain(LEGAL_UPDATED);
+      expect(root.querySelector(`a[href="${CONTACT_URL}"]`)).not.toBeNull();
+      expect(text).not.toMatch(/Jackbox|Hitster|Jukebox|\[/);
+      root.remove();
+    }
   });
 });

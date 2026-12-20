@@ -9,7 +9,7 @@ import { icon, wave } from './kit';
 import {
   bigButton, footNote, heroMessage, phoneScreen, placeMove, resultRow, songCard, stateRow, topRow, youChip, youSaid,
 } from './phoneKit';
-import { hostReady } from './phoneShared';
+import { hostReady, songsCard } from './phoneShared';
 import {
   suddenContenders, suddenGotScreen, suddenIntroScreen, suddenNext, suddenPlayHint, suddenResultScreen, type SuddenPhoneCtx,
 } from './phoneSpeedSudden';
@@ -400,8 +400,10 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
         : `${pts} · ${winner.name} won the tiebreaker`;
     const tiles = h('section', { class: 'ph-tiles three', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
+    const songs = songsCard();
     if (phone.rounds) {
       void phone.rounds(s.room.game_no).then((rounds) => {
+        songs.fill(rounds);
         const rvs = rounds.filter((r) => r.status === 'revealed' && (r.reveal as AnyBlitzReveal | null)?.mode === 'blitz' && (r.reveal as AnyBlitzReveal).kind !== 'sudden_death')
           .map((r) => r.reveal as BlitzReveal);
         const myRows = rvs.map((rv) => rv.rows.find((x) => x.playerId === seat.playerId)).filter((x): x is BlitzRevealRow => !!x && x.rightMs !== null);
@@ -428,7 +430,7 @@ export function createPhoneBlitz(root: HTMLElement, deps: PhoneGameDeps): PhoneG
           h('span', { class: 'ph-place-label' }, 'You finished'),
           h('span', { class: 'ph-place-n', 'data-own-rank': String(mine?.rank ?? '') }, mine ? ordinal(mine.rank) : '–'),
           h('span', { class: 'ph-place-line', 'data-final': '' }, line)),
-        tiles, board,
+        tiles, board, songs.el,
       ],
       foot: [footNote('Waiting for the host to start a new game'), deps.onLeave ? bigButton('Leave game', { 'data-action': 'leave' }, 'secondary', deps.onLeave) : null],
     });

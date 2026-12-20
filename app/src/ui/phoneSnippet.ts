@@ -10,7 +10,7 @@ import { icon, wave } from './kit';
 import {
   bigButton, footNote, heroMessage, phoneScreen, placeMove, resultRow, songCard, stateRow, topRow, youChip, youSaid,
 } from './phoneKit';
-import { hostReady } from './phoneShared';
+import { hostReady, songsCard } from './phoneShared';
 import { suddenGotScreen, suddenIntroScreen as sharedIntro, suddenNext as sharedNext, suddenPlayHint, suddenResultScreen as sharedResult, type SuddenPhoneCtx } from './phoneSpeedSudden';
 import { createGuessBox, guessRefusalText, type GuessBox } from './guessBox';
 import { bankOf, suggesterFor } from './names';
@@ -519,8 +519,10 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
       : gap > 0 ? `${myScore.toLocaleString('en-US')} points · ${gap.toLocaleString('en-US')} behind ${winner.name}` : `${myScore.toLocaleString('en-US')} points · ${winner.name} won the tiebreaker`;
     const tiles = h('section', { class: 'ph-tiles', 'aria-label': 'Your game' });
     const tile = (n: string, l: string) => h('div', { class: 'ph-tile' }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, l));
+    const songs = songsCard();
     if (phone.rounds) {
       void phone.rounds(s.room.game_no).then((rounds) => {
+        songs.fill(rounds);
         const rvs = rounds.filter((r) => r.status === 'revealed' && (r.reveal as AnyReveal | null)?.mode === 'snippet' && (r.reveal as AnyReveal).kind === 'normal').map((r) => r.reveal as SnippetReveal);
         const myRows = rvs.map((rv) => rv.rows.find((x) => x.playerId === seat.playerId)).filter((x): x is SnippetRevealRow => !!x && x.stage !== null);
         const best = myRows.length ? Math.min(...myRows.map((x) => x.stage!)) : null;
@@ -543,7 +545,7 @@ export function createPhoneSnippet(root: HTMLElement, deps: PhoneGameDeps): Phon
           h('span', { class: 'ph-place-label' }, 'You finished'),
           h('span', { class: 'ph-place-n', 'data-own-rank': String(mine?.rank ?? '') }, mine ? ordinal(mine.rank) : '–'),
           h('span', { class: 'ph-place-line', 'data-final': '' }, line)),
-        tiles, board,
+        tiles, board, songs.el,
       ],
       foot: [footNote('Waiting for the host to start a new game'), deps.onLeave ? bigButton('Leave game', { 'data-action': 'leave' }, 'secondary', deps.onLeave) : null],
     });

@@ -55,3 +55,22 @@ describe('best round', () => {
     expect(bestRound([null, 'junk'], 'a')).toBeNull();
   });
 });
+
+describe('gameSongList', () => {
+  it('lists every revealed song in play order, marks tiebreak songs, skips anything else', async () => {
+    const { gameSongList } = await import('./gameStats');
+    const song = (t: string, y: number) => ({ id: t, title: t, artists: [`Band ${t}`], featuredArtists: [], year: y });
+    const list = gameSongList([
+      { kind: 'normal', song: song('Made Up One', 1971), rows: [] },
+      null,
+      { kind: 'normal', rows: [] },
+      { kind: 'normal', song: song('Made Up Two', 1999), rows: [] },
+      { kind: 'sudden_death', song: song('Made Up Three', 2004), rows: [] },
+    ]);
+    expect(list).toEqual([
+      { n: 1, title: 'Made Up One', artists: ['Band Made Up One'], year: 1971, sudden: false },
+      { n: 2, title: 'Made Up Two', artists: ['Band Made Up Two'], year: 1999, sudden: false },
+      { n: 3, title: 'Made Up Three', artists: ['Band Made Up Three'], year: 2004, sudden: true },
+    ]);
+  });
+});

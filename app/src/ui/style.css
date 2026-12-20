@@ -1473,3 +1473,24 @@ button.tut-gap.wrong .ic { color: var(--miss); }
   .pbtn.guess-submit { min-width: 0; padding: 0 12px; font-size: 17px; }
   .guess-row .ph-input { padding-left: 12px; padding-right: 8px; }
 }
+
+/* Game over: "Songs played" list (swaps in for the final leaderboard). Titles wrap rather than being cut off. */
+.lb-row.sp-row { height: auto; min-height: 72px; padding-top: 8px; padding-bottom: 8px; }
+.sp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-title { font-size: 28px; line-height: 34px; font-weight: 700; overflow-wrap: anywhere; }
+.sp-artist { font-size: 22px; line-height: 28px; color: var(--muted); overflow-wrap: anywhere; }
+.sp-tag { margin-left: 12px; padding: 0 10px; border-radius: var(--r-chip); background: var(--raised); color: var(--text); font-size: 18px; font-weight: 700; white-space: nowrap; }
+.sp-year { align-self: center; }
+.sp-wait { margin: 16px 20px; font-size: 24px; color: var(--muted); }
+
+/* Phone game over: "Songs in this game" (closed until tapped). */
+.ph-songs summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.ph-songs summary::-webkit-details-marker { display: none; }
+.ph-songs summary::after { content: 'Show'; color: var(--muted); font-weight: 500; font-size: 15px; letter-spacing: 0; text-transform: none; }
+.ph-songs[open] summary::after { content: 'Hide'; }
+.ph-songs-wait { margin: 8px 0 0; font-size: 15px; color: var(--muted); }
+.ph-gsong { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; padding: 8px 0; font-size: 17px; line-height: 22px; }
+.ph-gsong + .ph-gsong { border-top: 1px solid var(--line); }
+.ph-gsong-year { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.ph-gsong-text { overflow-wrap: anywhere; }
+.ph-gsong-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--raised); font-size: 12px; font-weight: 700; }

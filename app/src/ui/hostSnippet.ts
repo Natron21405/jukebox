@@ -1,7 +1,7 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings, ordinal,
+  CONFIG, gameSongList, NAME_TARGET_LABELS, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings, ordinal,
   speedPaused, snippetBoard, snippetWindowSeconds, snippetClock, snippetGameStats, snippetLive, tiebreakRows,
-  type GameSong, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal,
+  type GameSong, type PlayedSongInfo, type SnippetReveal, type SnippetRevealRow, type SnippetSuddenReveal,
 } from '../logic';
 import { SnippetGame, finalShownOn, gamePhase, suddenDeathContenders, winnerKey, winnerOf, type AnyReveal, type SnippetNextRound } from '../game';
 import { startServerClock, type HostState, type PublicRoomState, type ServerClock } from '../net';
@@ -60,6 +60,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   let suddenIntro = '';
   let stats: ReturnType<typeof snippetGameStats> | null = null;
   let statsKey = '';
+  let songList: PlayedSongInfo[] | null = null; // the finished game's songs, for \"Songs played\"
   const tutorial = createHostTutorial(mode, session);
   const auto = createAutoNext(Date.now);
   // Live parts of the listening screen, repainted many times a second.
@@ -482,15 +483,17 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
       cols: ['Named', 'Total'],
       rows: order.map((r) => ({ id: r.id, name: r.name, rank: r.rank, total: r.total.toLocaleString('en-US'), a: '', b: named(r.id) === null ? '' : `${named(r.id)}/${total}` })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
+      songs: songList, gameKey: `${deps.code}|${s.room.game_no}`,
     }, ...alerts());
   }
 
   function loadStats(s: HostState) {
     const key = `${s.room.game_no}|${songsPlayed(s)}|${s.round?.id ?? ''}`;
     if (statsKey === key) return stats;
-    statsKey = key; stats = null;
+    statsKey = key; stats = null; songList = null;
     void session.rounds(s.room.game_no).then((rounds) => {
       if (statsKey !== key || stopped) return;
+      songList = gameSongList(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
       stats = snippetGameStats(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
       draw();
     }).catch(() => { if (statsKey === key) statsKey = ''; });

@@ -34,6 +34,24 @@ const answer = (p: HTMLElement, text: string) => {
   const i = q<HTMLInputElement>(p, '[data-role=guess]')!; i.value = text; fire(i, 'input'); fire(q(p, '.guess-row')!, 'submit');
 };
 
+/** Game over: "Songs played" on the host swaps the leaderboard for the game's songs (and back); each phone lists the same songs. */
+async function checkSongsList(hostRoot: HTMLElement, phones: HTMLElement[], label: string, min: number) {
+  const titles = POOL.map((s) => s.title);
+  q(hostRoot, '[data-action=songs-played]')!.click();
+  await until(() => Number(q(hostRoot, '[data-songs-played]')?.getAttribute('data-songs-played')) >= min, `${label} host songs list`);
+  const rows = [...hostRoot.querySelectorAll('.sp-row')];
+  for (const r of rows) expect(titles).toContain(q(r, '.sp-title')!.textContent);
+  expect(rows.map((r) => r.getAttribute('data-song-n'))).toEqual(rows.map((_, i) => String(i + 1)));
+  expect(q(hostRoot, '[data-leaderboard]')).toBeNull();
+  q(hostRoot, '[data-action=songs-played]')!.click();
+  expect(q(hostRoot, '[data-leaderboard]')).not.toBeNull();
+  expect(q(hostRoot, '[data-songs-played]')).toBeNull();
+  for (const p of phones) {
+    await until(() => p.querySelectorAll('[data-songs-card] .ph-gsong').length === rows.length, `${label} phone songs list`);
+    expect(q(p, '[data-songs-card]')!.hidden).toBe(false);
+  }
+}
+
 describe('Blitz and Snippet: Play again and Change settings after the final results', () => {
   const savedBlitz = { ...CONFIG.blitz };
   const savedSnippet = { ...CONFIG.snippet };
@@ -109,6 +127,7 @@ describe('Blitz and Snippet: Play again and Change settings after the final resu
     await until(() => phones.every((p) => { q(p, '[data-action=final]')?.click(); return q(p, '[data-winner]') !== null; }), `${label} winner on phones`);
     // Blitz: the over table's extra column is the total answer time, never "artists".
     if (mode === 'blitz') expect(q(hostRoot, '[data-stage=over] .lb-head')!.textContent).not.toMatch(/artist/i);
+    await checkSongsList(hostRoot, phones, label, 5);
   }
 
   function expectFresh(host: HTMLElement, phones: HTMLElement[]) {

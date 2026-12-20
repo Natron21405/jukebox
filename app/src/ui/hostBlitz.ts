@@ -1,6 +1,6 @@
 import {
-  CONFIG, NAME_TARGET_LABELS, blitzBoard, blitzClock, blitzGameStats, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings,
-  ordinal, speedPaused, tiebreakRows, type BlitzReveal, type BlitzSuddenReveal, type GameSong,
+  CONFIG, gameSongList, NAME_TARGET_LABELS, blitzBoard, blitzClock, blitzGameStats, blitzLive, finalStandings, formatSeconds, liveSeg, nameTarget, normalizeSettings,
+  ordinal, speedPaused, tiebreakRows, type BlitzReveal, type BlitzSuddenReveal, type GameSong, type PlayedSongInfo,
 } from '../logic';
 import { BlitzGame, finalShownOn, gamePhase, standing, suddenDeathContenders, winnerKey, winnerOf, type AnyBlitzReveal, type BlitzNextRound } from '../game';
 import { startServerClock, type HostState, type PlayerRow, type PublicRoomState, type ServerClock } from '../net';
@@ -58,6 +58,7 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
   let suddenIntro = '';
   let stats: ReturnType<typeof blitzGameStats> | null = null;
   let statsKey = '';
+  let songList: PlayedSongInfo[] | null = null; // the finished game's songs, for \"Songs played\"
   const tutorial = createHostTutorial(mode, session);
   const auto = createAutoNext(Date.now);
   // Live parts of the listening screen, repainted many times a second.
@@ -425,15 +426,17 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
       cols: ['Fastest', 'Average', 'Total'],
       rows: order.map((r) => ({ id: r.id, name: r.name, rank: r.rank, total: r.total.toLocaleString('en-US'), a: st ? fastOf(r.id) : '', b: st ? avgOf(r.id) : '' })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
+      songs: songList, gameKey: `${deps.code}|${s.room.game_no}`,
     }, ...alerts());
   }
 
   function loadStats(s: HostState) {
     const key = `${s.room.game_no}|${songsPlayed(s)}|${s.round?.id ?? ''}`;
     if (statsKey === key) return stats;
-    statsKey = key; stats = null;
+    statsKey = key; stats = null; songList = null;
     void session.rounds(s.room.game_no).then((rounds) => {
       if (statsKey !== key || stopped) return;
+      songList = gameSongList(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
       stats = blitzGameStats(rounds.filter((r) => r.status === 'revealed').map((r) => r.reveal));
       draw();
     }).catch(() => { if (statsKey === key) statsKey = ''; });

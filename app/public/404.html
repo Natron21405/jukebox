@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>One Track Mind</title>
+    <script>
+      // Old links from before the custom domain had /jukebox/ in the path (e.g. a saved Duel link). Send them to the
+      // same page at the site root, keeping the #/... part. Anything else unknown goes to the home page.
+      var p = location.pathname.replace(/^\/jukebox(\/|$)/, '/');
+      location.replace((p === location.pathname ? '/' : p) + location.search + location.hash);
+    </script>
+  </head>
+  <body></body>
+</html>

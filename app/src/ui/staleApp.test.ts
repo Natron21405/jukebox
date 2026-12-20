@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { scriptOf, watchForNewVersion } from './staleApp';
 
-const page = (js: string) => `<script type="module" crossorigin src="/jukebox/assets/${js}"></script>`;
+const page = (js: string) => `<script type="module" crossorigin src="/game/assets/${js}"></script>`;
 
 describe('stale tab check', () => {
   it('finds the script name', () => {

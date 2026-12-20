@@ -1,4 +1,4 @@
-/* Jukebox "Soft Signal v2" (design/HANDOFF.md). Tokens from design/tokens.css. */
+/* One Track Mind "Soft Signal v2" (design/HANDOFF.md). Tokens from design/tokens.css. */
 :root {
   /* ---- colour ---- */
   --bg:          #19161C;  /* page ground (plum-graphite) */
@@ -1379,6 +1379,10 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 /* Home: a smaller mark and title leave room for Host again. */
 .home-stage { gap: 26px; }
 .home-stage .home-title { font-size: 76px; line-height: 80px; }
+/* Home on a phone: "One Track Mind" stays on one line where it fits (wraps evenly on the narrowest phones). */
+@media (max-width: 760px), (max-height: 520px) and (max-width: 1000px) {
+  .home-wrap .home-stage .home-title { font-size: clamp(34px, 11vw, 56px); line-height: 1.1; text-align: center; text-wrap: balance; }
+}
 
 /* Snippet reveal: one guess per row, "+N more" opens that player's whole list in place (the row grows). */
 .bz-more {

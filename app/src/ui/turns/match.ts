@@ -494,7 +494,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     b.addEventListener('click', () => {
       if (!token) return;
       const url = seatUrl(deps.pageUrl(), code, token);
-      void share({ text: 'My seat in our Jukebox game. Keep this link to yourself: whoever opens it plays as me.', url }).then((how) => {
+      void share({ text: 'My seat in our One Track Mind game. Keep this link to yourself: whoever opens it plays as me.', url }).then((how) => {
         if (stopped) return;
         if (how === 'copied' || how === 'shared') b.textContent = 'Rejoin link ready · open it on your other phone';
         else if (how === 'failed') { b.replaceWith(h('div', { class: 'tb-code show', 'data-rejoin-line': '' }, h('span', {}, 'Your rejoin link (keep it to yourself)'),

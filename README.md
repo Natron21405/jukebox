@@ -1,4 +1,4 @@
-# Jukebox: phased build kit
+# One Track Mind: phased build kit
 
 This kit builds the game by running about 30 small Claude Code sessions in a row. Each session starts fresh (so it never nears your 130k context limit), does one job, marks itself done, and the driver starts the next. Progress is saved in files, so you can stop and resume any time.
 
@@ -27,7 +27,7 @@ Song details are never printed by the tools or the agents. The files in `data/wo
 
 ---
 
-# Jukebox: how to run things
+# One Track Mind: how to run things
 
 Repo layout: `app/` (web app, Vite + TypeScript), `supabase/migrations/` (SQL), `tools/` (scripts), `phases/` (phase prompts), `data/work/` (song pipeline, git-ignored), `.build/` (build notes and state).
 
@@ -36,7 +36,7 @@ Repo layout: `app/` (web app, Vite + TypeScript), `supabase/migrations/` (SQL), 
 | Install app deps | `cd app && npm install` |
 | Install tool deps (smoke tests) | `npm install` (repo root) |
 | Copy Supabase URL + publishable key into `app/.env` | `node tools/sync-app-env.mjs` |
-| Dev server (phones on the same Wi-Fi can use the printed network URL) | `cd app && npm run dev` (open `/jukebox/`) |
+| Dev server (phones on the same Wi-Fi can use the printed network URL) | `cd app && npm run dev` (open `/`) |
 | App tests | `cd app && npm test` |
 | Production build | `cd app && npm run build` (output in `app/dist`) |
 | Set the two GitHub repository variables from `.env` (once) | `node tools/set-pages-vars.mjs` |
@@ -71,14 +71,14 @@ Reading: connections, joins and the monthly allowance have a lot of headroom. Th
 
 ## Live site and updating
 
-Live: https://natron21405.github.io/jukebox/ (host screen: `#/host`). Every push to `main` runs `.github/workflows/deploy.yml`: install, run the tests, build with the two `VITE_*` variables, publish `app/dist` to GitHub Pages (Settings > Pages > Source = GitHub Actions). To update the game: change code, run `cd app && npm test`, commit, `git push`, and watch with `gh run watch`. The first playtest checklist, taking the site down, rerunning the song pipeline and the Supabase pausing note are in `.build/PLAYTEST.md`. Database changes go in a new file in `supabase/migrations/` and are applied with `node tools/apply-migrations.mjs`.
+Live: https://onetrackmindgame.com/ (host screen: `#/host`). Every push to `main` runs `.github/workflows/deploy.yml`: install, run the tests, build with the two `VITE_*` variables, publish `app/dist` to GitHub Pages (Settings > Pages > Source = GitHub Actions). To update the game: change code, run `cd app && npm test`, commit, `git push`, and watch with `gh run watch`. The first playtest checklist, taking the site down, rerunning the song pipeline and the Supabase pausing note are in `.build/PLAYTEST.md`. Database changes go in a new file in `supabase/migrations/` and are applied with `node tools/apply-migrations.mjs`.
 
 # Decisions
 
 Each architecture decision and the reason for it. Add to this list as phases make more.
 
 - **Frontend stack: Vite + TypeScript, no UI framework (yet).** Builds to plain static files, loads fast on phones, tiny toolchain. A framework can be added later if the screens need it; the game logic stays framework-free.
-- **Hosting: GitHub Pages from a public repo named `jukebox`, base path `/jukebox/`.** Free Pages needs a public repo; Nathan accepts the song file being publicly readable. Deployed by a GitHub Actions workflow (`.github/workflows/deploy.yml`, finished in phase 13).
+- **Hosting: GitHub Pages from a public repo named `jukebox`, base path `/jukebox/`; since 2026-12-20 served at the custom domain onetrackmindgame.com with base `/`.** Free Pages needs a public repo; Nathan accepts the song file being publicly readable. Deployed by a GitHub Actions workflow (`.github/workflows/deploy.yml`, finished in phase 13).
 - **Backend: Supabase (Postgres + Realtime), no custom server.** Chosen by Nathan. Browser gets only the publishable key; Row Level Security is applied to every table (phase 08+).
 - **Build-time config:** `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `app/.env` (git-ignored) locally, and as GitHub repository variables in CI (the publishable key ships to every browser anyway, so a secret would add nothing).
 - **Tests: Vitest** for pure game logic, because it shares Vite's config and needs no extra setup.

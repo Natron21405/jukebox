@@ -6,7 +6,7 @@ import type { ClipPlayer } from '../ui/hostGame';
 /**
  * DEV ONLY (npm run dev): the real host screens running on the in-memory fake backend with made-up songs and bot
  * players, so every host screen can be checked at 2, 10 or 20 players without a database or real songs.
- * Open  http://localhost:5173/jukebox/#/dev-host/20  (the number is how many bots join; 1-20).
+ * Open  http://localhost:5173/#/dev-host/20  (the number is how many bots join; 1-20).
  * A small panel (bottom-left) makes the bots answer. Nothing here is shipped: main.ts only imports it in dev.
  */
 

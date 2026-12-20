@@ -28,7 +28,7 @@ async function game(mode: GameMode, silly: boolean) {
   const hostRoot = root();
   const apps: Array<{ stop(): Promise<void> }> = [];
   apps.push(await mountHost(hostRoot, {
-    tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5, silly,
+    tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', loadPool: async () => POOL, player, rng: () => 0.5, silly,
   }));
   hostFromSetup(hostRoot, { mode });
   await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');

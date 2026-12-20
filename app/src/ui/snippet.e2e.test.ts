@@ -60,7 +60,7 @@ describe('Snippet end to end (host + 3 phones, fake network, fake audio)', () =>
     const player: ClipPlayer = { play: async (u) => { played.push(u); }, stop: () => undefined, onError: () => undefined };
     const hostRoot = root();
     const host: HostApp = await mountHost(hostRoot, {
-      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
+      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', loadPool: async () => POOL, player, rng: () => 0.5,
     });
     apps.push(host);
     hostFromSetup(hostRoot);

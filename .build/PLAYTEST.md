@@ -1,7 +1,7 @@
 # Playtest checklist: first real session
 
-Site: https://natron21405.github.io/jukebox/
-Host screen (laptop or TV browser): https://natron21405.github.io/jukebox/#/host
+Site: https://onetrackmindgame.com/
+Host screen (laptop or TV browser): https://onetrackmindgame.com/#/host
 Phones: scan the QR on the host screen, or open the site and type the room code.
 
 ## Day before

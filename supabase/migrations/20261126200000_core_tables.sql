@@ -1,4 +1,4 @@
--- Jukebox core schema.
+-- One Track Mind core schema.
 -- Model: the browser only ever holds the publishable (anon) key and there is no sign-in, so row ownership cannot
 -- be expressed in RLS. Instead:
 --   * Public tables (rooms, players, rounds, round_locks) are readable by everyone and writable by no one directly.

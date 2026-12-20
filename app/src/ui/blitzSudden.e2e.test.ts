@@ -62,7 +62,7 @@ describe('Blitz sudden death end to end (host + 3 phones, fake network, fake aud
     const player: ClipPlayer = { play: async () => undefined, stop: () => undefined, onError: () => undefined };
     const hostRoot = root();
     const host: HostApp = await mountHost(hostRoot, {
-      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
+      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', loadPool: async () => POOL, player, rng: () => 0.5,
     });
     apps.push(host);
     hostFromSetup(hostRoot, { mode: 'blitz', blitzSongs: 5, blitzSeconds: 20, nameTarget: 'title' });

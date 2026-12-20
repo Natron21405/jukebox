@@ -41,7 +41,7 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
     const audio = fakePlayer();
     const hostRoot = root();
     const host: HostApp = await mountHost(hostRoot, { tutorial: false,
-      backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
+      backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/',
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5,
     });
     apps.push(host);

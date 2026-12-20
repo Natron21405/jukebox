@@ -7,7 +7,7 @@ import { mountHost, type HostApp } from './host';
 import { mountPhone, type PhoneApp } from './phone';
 import { chooseGame, hostFromSetup, type SetupChoice } from './testHost';
 
-const PAGE = 'https://example.test/jukebox/';
+const PAGE = 'https://example.test/game/';
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.querySelector<T>(sel);
 
@@ -77,7 +77,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
   it('creates a room and shows the code, the join address and a QR code', async () => {
     const { root } = await startHost();
     expect(roomCode(root)).toMatch(/^[A-Z]{4}$/);
-    expect(root.textContent).toContain('example.test/jukebox');
+    expect(root.textContent).toContain('example.test/game');
     expect(q(root, '.qr svg')).not.toBeNull();
     expect((q(root, '[data-action=start]') as HTMLButtonElement).disabled).toBe(true);
   });

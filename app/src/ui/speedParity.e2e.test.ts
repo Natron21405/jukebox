@@ -75,7 +75,7 @@ describe('Blitz and Snippet: the same care as Closest Year around a song', () =>
     const player: ClipPlayer = { play: async () => undefined, stop: () => undefined, onError: () => undefined };
     const hostRoot = root();
     apps.push(await mountHost(hostRoot, {
-      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
+      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', loadPool: async () => POOL, player, rng: () => 0.5,
     }));
     hostFromSetup(hostRoot, mode === 'blitz' ? { mode, blitzSongs: 5, blitzSeconds: 30, nameTarget: 'title' } : { mode, snippetSongs: 5, nameTarget: 'title' });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');

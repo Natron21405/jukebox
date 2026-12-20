@@ -1,4 +1,4 @@
--- Jukebox RPC layer. Every write the browser can make goes through one of these functions.
+-- One Track Mind RPC layer. Every write the browser can make goes through one of these functions.
 -- They are SECURITY DEFINER (they bypass RLS) and check a secret token themselves:
 --   host_*                      need the room's host token
 --   join_room/seat_ping/

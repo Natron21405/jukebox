@@ -112,7 +112,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   };
 
   // ------------------------------------------------------------------ join form
-  const brandTop = () => h('div', { class: 'ph-logo' }, logoMark(84), h('div', { class: 'ph-logo-name' }, 'Jukebox'), h('div', { class: 'ph-logo-tag' }, 'Music guessing games for everyone in the room.'));
+  const brandTop = () => h('div', { class: 'ph-logo' }, logoMark(84), h('div', { class: 'ph-logo-name' }, 'One Track Mind'), h('div', { class: 'ph-logo-tag' }, 'Music guessing games for everyone in the room.'));
 
   /** Built once per visit, so typing is never interrupted by a re-render. */
   function renderJoin(opts: { codeError?: string; nameError?: string; prefill?: { code?: string; name?: string } } = {}) {

@@ -49,7 +49,7 @@ describe('Change answer and Pause, end to end (host + 2 phones, fake network and
     const hostRoot = root();
     let ended = 0;
     apps.push(await mountHost(hostRoot, { tutorial: false,
-      backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
+      backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/',
       loadPool: async () => POOL, player: audio.p, rng: () => 0.5, onEnded: () => { ended++; },
     }));
     hostFromSetup(hostRoot, { mode });

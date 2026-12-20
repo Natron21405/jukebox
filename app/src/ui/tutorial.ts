@@ -289,7 +289,7 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
   return [
     {
       title: 'Use a screen everyone can see', art: hostScreenArt,
-      text: ['Open Jukebox on a TV, laptop or tablet that everyone can see. Players use their phones.', 'Not in the same room? Set Sound to Phones and share your screen on a video call.'],
+      text: ['Open One Track Mind on a TV, laptop or tablet that everyone can see. Players use their phones.', 'Not in the same room? Set Sound to Phones and share your screen on a video call.'],
     },
     {
       title: 'Pick a game', art: () => h('div', { class: 'tut-modes', 'data-tut-modes': '' },

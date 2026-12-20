@@ -7,7 +7,7 @@ import { POOL, silent } from './hostPreview';
 /**
  * DEV ONLY (npm run dev): the real phone screens on the in-memory fake backend, with the host running hidden in the same
  * page and bot players, so every phone screen can be checked without a database or real songs (made-up songs only).
- * Open  http://localhost:5173/jukebox/#/dev-phone/12  (the number is how many bots join; 0-19). It joins as "Priya" at once;
+ * Open  http://localhost:5173/#/dev-phone/12  (the number is how many bots join; 0-19). It joins as "Priya" at once;
  * end the address with /join (…/dev-phone/12/join) to stay on the Join screen.
  * The panel on the right drives the hidden host and the bots. Nothing here is shipped: main.ts only imports it in dev.
  */

@@ -1,5 +1,5 @@
 {
-  "name": "jukebox-tools",
+  "name": "one-track-mind-tools",
   "private": true,
   "type": "module",
   "description": "Root package: only for the tools/ scripts (smoke tests, migrations). The web app has its own package.json in app/.",

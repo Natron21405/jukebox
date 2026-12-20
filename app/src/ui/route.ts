@@ -3,7 +3,7 @@ import { cleanMatchCode } from '../logic/match/engine';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
 export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
-  | { page: 'turns' } | { page: 'match'; code: string; seat?: string };
+  | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' };
 
 function safeDecode(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
@@ -22,6 +22,7 @@ function safeDecode(s: string): string {
  *   #/turns        start a turn-based game (Duel or Group) played by message
  *   #/m/K7QF29XB   a turn-based match (the link players send each other)
  *   #/m/K7QF29XB/seat/TOKEN  a player's own rejoin link: takes their seat back on another phone or browser
+ *   #/terms, #/privacy  the Terms of use and the Privacy policy (small links on the home page)
  *   anything else  the home page
  */
 export function parseRoute(hash: string): Route {
@@ -34,6 +35,7 @@ export function parseRoute(hash: string): Route {
   }
   if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
   if (parts[0] === 'turns') return { page: 'turns' };
+  if (parts[0] === 'terms' || parts[0] === 'privacy') return { page: 'legal', doc: parts[0] };
   if (parts[0] === 'm' && parts[1]) {
     const code = cleanMatchCode(safeDecode(parts[1]));
     const seat = parts[2] === 'seat' && parts[3] ? safeDecode(parts[3]) : '';
@@ -64,3 +66,5 @@ export const HOST_AGAIN_HASH = '#/host/again';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';
 export const TURNS_HASH = '#/turns';
+export const TERMS_HASH = '#/terms';
+export const PRIVACY_HASH = '#/privacy';

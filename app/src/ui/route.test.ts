@@ -19,6 +19,8 @@ describe('routes', () => {
     expect(parseRoute('#/how/timeline')).toEqual({ page: 'how', tab: 'timeline' });
     expect(parseRoute('#/how/host')).toEqual({ page: 'how', tab: 'host' });
     expect(parseRoute('#/turns')).toEqual({ page: 'turns' });
+    expect(parseRoute('#/terms')).toEqual({ page: 'legal', doc: 'terms' });
+    expect(parseRoute('#/privacy')).toEqual({ page: 'legal', doc: 'privacy' });
     expect(parseRoute('#/m/k7qf-39xb')).toEqual({ page: 'match', code: 'K7QF39XB' });
     expect(parseRoute('#/m')).toEqual({ page: 'home' });
     const token = '0b6f1c9e-2d4a-4c1b-9f3e-7a8b9c0d1e2f';

@@ -1,0 +1,7 @@
+/* Terms and Privacy pages (#/terms, #/privacy) and their two links on the home page's age line. */
+.legal-page p, .legal-page li { font-size: 18px; line-height: 1.5; margin: 0; }
+.legal-page .legal-date { color: var(--muted); font-size: 15px; margin-top: -12px; }
+.legal-page .legal-list { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 12px; }
+.legal-page p a, .legal-page li a { color: inherit; text-decoration: underline; }
+.legal-page .legal-other { margin-top: 12px; }
+.home-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

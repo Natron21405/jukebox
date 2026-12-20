@@ -1,6 +1,6 @@
 {
-  "name": "Jukebox",
-  "short_name": "Jukebox",
+  "name": "One Track Mind",
+  "short_name": "OneTrackMind",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#19161C",

@@ -63,8 +63,8 @@ export function youChip(name: string, stat: string, attrs: Record<string, string
     stat && h('span', { class: 'pc-stat', ...attrs }, `· ${stat}`));
 }
 
-/** Small "Jukebox" mark (lobby, host ended). */
-export const brandMark = () => h('div', { class: 'ph-brand' }, logoMark(28), h('span', {}, 'Jukebox'));
+/** Small "One Track Mind" mark (lobby, host ended). */
+export const brandMark = () => h('div', { class: 'ph-brand' }, logoMark(28), h('span', {}, 'One Track Mind'));
 
 /**
  * The 40px top row: chip (or brand) on the left, a spaced caps label on the right ("ROUND 9 / 15"). The pink label is

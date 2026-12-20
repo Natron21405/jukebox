@@ -30,7 +30,7 @@ function phone(): Phone {
 async function open(p: Phone, f: FakeMatchServer, code: string) {
   await p.stop?.();
   const page = await mountMatch(p.root, {
-    api: f.api, kv: p.kv, code, pageUrl: () => 'https://example.invalid/jukebox/', go: () => undefined,
+    api: f.api, kv: p.kv, code, pageUrl: () => 'https://example.invalid/game/', go: () => undefined,
     sound: silentTurnSound(), share: async () => 'shared',
   });
   p.stop = () => page.stop();

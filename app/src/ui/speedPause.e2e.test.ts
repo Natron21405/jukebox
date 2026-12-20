@@ -69,7 +69,7 @@ describe('Pause and End game in Blitz and Snippet (host + 2 phones, fake network
     const hostRoot = root();
     let ended = 0;
     apps.push(await mountHost(hostRoot, {
-      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/',
+      tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/',
       loadPool: async () => POOL, player, rng: () => 0.5, onEnded: () => { ended++; },
     }));
     hostFromSetup(hostRoot, mode === 'blitz' ? { mode, blitzSongs: 5, blitzSeconds: 20, nameTarget: 'title', audio } : { mode, snippetSongs: 5, nameTarget: 'title', audio });

@@ -27,7 +27,7 @@ export function mountHow(root: HTMLElement, tab: HowTab): { stop(): Promise<void
   const steps = guideSteps(id, guideContext(null));
   show(root, h('main', { class: 'how-page', 'data-page': 'how', 'data-guide': id },
     h('header', { class: 'how-top' },
-      h('a', { class: 'how-brand', href: HOME_HASH, 'data-action': 'home' }, wave('small'), 'Jukebox'),
+      h('a', { class: 'how-brand', href: HOME_HASH, 'data-action': 'home' }, wave('small'), 'One Track Mind'),
       h('a', { class: 'hbtn quiet how-home', href: HOME_HASH }, icon('home', 22), 'Home')),
     h('h1', { class: 'how-title' }, id === 'host' ? 'How to host' : `How to play ${GUIDE_NAME[id]}`),
     h('nav', { class: 'how-tabs', 'aria-label': 'Guides' }, ...TABS.map(([t, , label]) => h('a', {

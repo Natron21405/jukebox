@@ -30,7 +30,7 @@ function phone(): Phone {
 async function open(p: Phone, f: FakeMatchServer, code: string) {
   await p.stop?.();
   const page = await mountMatch(p.root, {
-    api: f.api, kv: p.kv, code, pageUrl: () => 'https://example.invalid/jukebox/', go: (h) => { p.hash = h; },
+    api: f.api, kv: p.kv, code, pageUrl: () => 'https://example.invalid/game/', go: (h) => { p.hash = h; },
     sound: silentTurnSound(), share: async (d) => { p.shared.push(`${d.text} ${d.url}`); return 'shared'; },
   });
   p.stop = () => page.stop();
@@ -77,7 +77,7 @@ describe('Duel through the phone screens', () => {
     // Nathan waits: Send shares a line with no song in it.
     q<HTMLButtonElement>(nathan.root, '[data-action=send]')!.click();
     await until(() => nathan.shared.length, 'the share');
-    expect(nathan.shared[0]).toMatch(/challenge you to a Jukebox Closest Year duel/);
+    expect(nathan.shared[0]).toMatch(/challenge you to a One Track Mind Closest Year duel/);
     expect(nathan.shared[0]).toContain(`#/m/${code}`);
     expect(nathan.shared[0]).not.toMatch(/Paper Lantern|Fake Band/);
 
@@ -162,13 +162,13 @@ describe('Duel through the phone screens', () => {
     const replaced: string[] = [];
     const seat = url.split('/seat/')[1];
     const page = await mountMatch(other.root, {
-      api: f.api, kv: other.kv, code, seat, replaceUrl: (u) => replaced.push(u), pageUrl: () => 'https://example.invalid/jukebox/',
+      api: f.api, kv: other.kv, code, seat, replaceUrl: (u) => replaced.push(u), pageUrl: () => 'https://example.invalid/game/',
       go: (h) => { other.hash = h; }, sound: silentTurnSound(), share: async () => 'shared',
     });
     await until(() => q(other.root, '[data-turns=wait]') || q(other.root, '[data-turns=turn]'), 'Nathan’s seat');
     expect(q(other.root, '[data-turns=claim]')).toBeNull();
     expect(matchStore(other.kv).get(code)?.name).toBe('Nathan');
-    expect(replaced).toEqual([`https://example.invalid/jukebox/#/m/${code}`]);
+    expect(replaced).toEqual([`https://example.invalid/game/#/m/${code}`]);
     await page.stop();
   });
   it('a song that will not play can be skipped; Give up asks first; a finished game can be hidden', async () => {
@@ -184,7 +184,7 @@ describe('Duel through the phone screens', () => {
     const played: string[] = [];
     const sound = { ...silentTurnSound(), async play(url: string) { if (url === dead) throw new Error('gone'); played.push(url); return Date.now(); } };
     const page = await mountMatch(nathan.root, {
-      api: f.api, kv: nathan.kv, code, pageUrl: () => 'https://example.invalid/jukebox/', go: (h) => { nathan.hash = h; },
+      api: f.api, kv: nathan.kv, code, pageUrl: () => 'https://example.invalid/game/', go: (h) => { nathan.hash = h; },
       sound, share: async () => 'shared',
     });
     (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=play-set]'), 'Play')).click();

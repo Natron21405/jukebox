@@ -133,7 +133,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   // Shown while the room is being made, and again only if that fails (so there is always a way to retry or leave).
   function renderStarting(message = '', retry = false) {
     show(root, hostStage({ class: 'starting', 'data-page': 'host' },
-      h('div', { class: 'stage-top' }, h('span', {}, h('span', { class: 'tag' }, 'JUKEBOX'), ' · Host a game'), homeLink()),
+      h('div', { class: 'stage-top' }, h('span', {}, h('span', { class: 'tag' }, 'ONE TRACK MIND'), ' · Host a game'), homeLink()),
       h('section', { class: 'stage-center' },
         wave('hero', message ? 'idle' : ''),
         message
@@ -289,8 +289,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     return hostStage({ class: 'lobby', 'data-page': 'host', 'data-stage': 'lobby' },
       h('div', { class: 'stage-top' },
         h('div', { class: 'lobby-game' },
-          // Silly mode's only sign on the big screen: a tiny dot on the K of JUKEBOX that only the host knows about.
-          h('span', { class: 'tag' }, 'JUKEBOX', sillyOf(s.room.settings) ? h('span', { class: 'silly-dot', 'data-silly': '', 'aria-hidden': 'true' }) : null), h('span', {}, '·'),
+          // Silly mode's only sign on the big screen: a tiny dot after the D of ONE TRACK MIND that only the host knows about.
+          h('span', { class: 'tag' }, 'ONE TRACK MIND', sillyOf(s.room.settings) ? h('span', { class: 'silly-dot', 'data-silly': '', 'aria-hidden': 'true' }) : null), h('span', {}, '·'),
           h('span', { class: 'mode', 'data-mode-name': mode }, MODE_LABELS[mode]),
           lobbyFacts(mode, s.room.settings)),
         h('div', { class: 'lobby-tools' },

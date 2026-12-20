@@ -33,7 +33,7 @@ async function game(mode: GameMode, family: boolean) {
   const hostRoot = root();
   const apps: Array<{ stop(): Promise<void> }> = [];
   apps.push(await mountHost(hostRoot, {
-    tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', player, rng: () => 0.5, family,
+    tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', player, rng: () => 0.5, family,
     loadPool: async () => MAIN, loadFamilyPool: async () => FAMILY,
   }));
   hostFromSetup(hostRoot, { mode });

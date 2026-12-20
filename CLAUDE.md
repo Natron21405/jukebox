@@ -1,4 +1,4 @@
-# Jukebox (party music game): standing rules for every session
+# One Track Mind (party music game): standing rules for every session
 
 A Jackbox-style web game (host screen plus phones) where about 10 friends play a music-timeline guessing game simultaneously. The full plan is in `PLAN.md`; `plan/` has the same content split by section. This repo is built by an automated sequence of small phases, each in a fresh session.
 

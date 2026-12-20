@@ -103,7 +103,7 @@ describe('How to play content', () => {
     expect(steps[0].title).toBe('Name the artist');
     expect(text).toContain('After 9 songs');
     expect(text).toContain('from your phone');
-    expect(text).not.toContain('Open Jukebox on a TV'); // the hosting guide
+    expect(text).not.toContain('Open One Track Mind on a TV'); // the hosting guide
     expect(guideSteps('blitz', guideContext(null))[0].title).toBe('Name the song');
   });
 });
@@ -114,7 +114,7 @@ describe('the shared How to play after lobby Start (host + phones on the fake ba
     const backend = createFakeBackend(clock);
     const now = () => clock;
     const hostRoot = document.createElement('div'); document.body.append(hostRoot);
-    const host = await mountHost(hostRoot, { backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, now });
+    const host = await mountHost(hostRoot, { backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', loadPool: async () => POOL, now });
     hostFromSetup(hostRoot, mode === 'timeline' ? { mode: 'timeline' } : {});
     await tick();
     const code = hostRoot.querySelector('[data-room-code]')!.getAttribute('data-room-code')!;

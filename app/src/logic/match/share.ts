@@ -63,7 +63,7 @@ export function phaseOf(v: MatchView): MatchPhase {
 export function sendText(v: MatchView): string {
   const me = v.me;
   const game = MODE_LABELS[v.game];
-  const label = v.kind === 'duel' ? `our Jukebox ${game} duel` : `our Jukebox ${game} game`;
+  const label = v.kind === 'duel' ? `our One Track Mind ${game} duel` : `our One Track Mind ${game} game`;
   if (!me) return `Join ${label}.`;
   if (v.status === 'over') {
     const s = v.series ? ` Series: ${v.series.rows.map((r) => `${r.name} ${r.wins}`).join(', ')}.` : '';
@@ -73,7 +73,7 @@ export function sendText(v: MatchView): string {
   const done = setsDone(v, meP);
   const others = v.players.filter((p) => !p.me && p.outAt === null);
   if (v.kind === 'duel') {
-    if (others.length === 0) return `I challenge you to a Jukebox ${game} duel. I've played set ${Math.max(1, done)} of ${v.settings.sets}. Your turn.`;
+    if (others.length === 0) return `I challenge you to a One Track Mind ${game} duel. I've played set ${Math.max(1, done)} of ${v.settings.sets}. Your turn.`;
     if (done === 0) return `Your turn in ${label}.`;
     return `${scoreLine(v)} after set ${done}. Your turn in ${label}.`;
   }

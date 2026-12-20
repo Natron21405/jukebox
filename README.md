@@ -1,4 +1,4 @@
-# Jukebox: phased build kit
+# One Track Mind: phased build kit
 
 This kit builds the game by running about 30 small Claude Code sessions in a row. Each session starts fresh (so it never nears your 130k context limit), does one job, marks itself done, and the driver starts the next. Progress is saved in files, so you can stop and resume any time.
 
@@ -27,7 +27,7 @@ Song details are never printed by the tools or the agents. The files in `data/wo
 
 ---
 
-# Jukebox: how to run things
+# One Track Mind: how to run things
 
 Repo layout: `app/` (web app, Vite + TypeScript), `supabase/migrations/` (SQL), `tools/` (scripts), `phases/` (phase prompts), `data/work/` (song pipeline, git-ignored), `.build/` (build notes and state).
 

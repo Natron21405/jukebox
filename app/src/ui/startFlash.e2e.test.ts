@@ -75,7 +75,7 @@ describe('Start game: the screens go straight to the game, with no flashing betw
     void loadSuggesters(async () => ({ titles: POOL.map((s) => s.title), artists: POOL.map((s) => s.artists[0]) })); // Blitz, Snippet
     const hostRoot = document.createElement('div'); document.body.append(hostRoot);
     apps.push(await mountHost(hostRoot, { tutorial: false,
-      backend, kv: memoryKV(), pageUrl: () => 'https://example.test/jukebox/', loadPool: async () => POOL, player, rng: () => 0.5,
+      backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', loadPool: async () => POOL, player, rng: () => 0.5,
     }));
     hostFromSetup(hostRoot, { mode });
     await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');

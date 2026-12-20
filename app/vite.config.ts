@@ -19,7 +19,7 @@ function namesJson(): Plugin {
   const build = (file: string) => JSON.stringify(buildNameIndex(read(file)));
   const BANKS: Record<string, string> = { 'names.json': 'songs.json', 'family-names.json': 'family-songs.json' };
   return {
-    name: 'jukebox-names-json',
+    name: 'names-json',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const name = req.url?.split('?')[0].split('/').pop() ?? '';
@@ -36,7 +36,7 @@ function namesJson(): Plugin {
 }
 
 /**
- * Dev only: the turn-based server (the same code the Edge Function runs) in memory, at /jukebox/__devmatch, over the
+ * Dev only: the turn-based server (the same code the Edge Function runs) in memory, at <base>/__devmatch, over the
  * real songs.json. Open the app with ?devmatch to use it. POST {"action":"__advance","ms":...} moves its clock, so
  * deadlines can be tried without waiting a day. Never part of a build.
  */
@@ -44,7 +44,7 @@ function devMatchServer(): Plugin {
   let server: ReturnType<typeof fakeMatchServer> | null = null;
   let offset = 0;
   return {
-    name: 'jukebox-dev-match',
+    name: 'dev-match',
     apply: 'serve',
     configureServer(dev) {
       dev.middlewares.use((req, res, next) => {

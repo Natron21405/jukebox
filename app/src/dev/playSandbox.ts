@@ -95,7 +95,7 @@ export async function mountSandboxFrame(root: HTMLElement, which: string) {
   if (!shared) { root.textContent = 'Open #/dev-play instead.'; return { async stop() { /* */ }, hosting: () => false }; }
   const backend = shared.backend;
   if (which === 'host' || which === 'hostsilly') {
-    return mountHost(root, { silly: which === 'hostsilly', backend, kv: memoryKV(), pageUrl: () => 'https://jukebox.example/#/host', loadPool: async () => POOL, player: silent, onEnded: () => undefined });
+    return mountHost(root, { silly: which === 'hostsilly', backend, kv: memoryKV(), pageUrl: () => 'https://game.example/#/host', loadPool: async () => POOL, player: silent, onEnded: () => undefined });
   }
   return mountPhone(root, { backend, kv: memoryKV(), initialCode: '' });
 }

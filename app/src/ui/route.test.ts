@@ -26,7 +26,7 @@ describe('routes', () => {
     expect(parseRoute('#/m/K7QF39XB/seat/short')).toEqual({ page: 'match', code: 'K7QF39XB' }); // a broken token is dropped
   });
   it('builds the join link on the same site and path, dropping any old query or hash', () => {
-    expect(joinUrl('https://example.github.io/jukebox/?x=1#/host', 'ABCD')).toBe('https://example.github.io/jukebox/#/join/ABCD');
-    expect(joinAddressText('https://example.github.io/jukebox/#/host')).toBe('example.github.io/jukebox');
+    expect(joinUrl('https://example.github.io/game/?x=1#/host', 'ABCD')).toBe('https://example.github.io/game/#/join/ABCD');
+    expect(joinAddressText('https://example.github.io/game/#/host')).toBe('example.github.io/game');
   });
 });

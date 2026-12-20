@@ -8,7 +8,7 @@ import { HOST_SCREENS } from './modeScreens';
 import { mountPhone } from './phone';
 import { chooseGame, hostFromSetup } from './testHost';
 
-const PAGE = 'https://example.test/jukebox/';
+const PAGE = 'https://example.test/game/';
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.querySelector<T>(sel);
 const POOL = Array.from({ length: 6 }, (_, i) => ({

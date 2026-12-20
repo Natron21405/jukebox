@@ -24,7 +24,7 @@ function terms(): HTMLElement[] {
     h('p', {}, 'By playing One Track Mind you agree to these terms.'),
     h('ol', { class: 'legal-list' },
       item('Free and as is', 'The game is free, with no ads, and is provided as is, with no warranty. It may change or stop at any time.'),
-      item('Age', 'You must be 13 or older to play.'),
+      item('Kids', 'Players under 13 must play with a parent or guardian, who agrees to these terms for them.'),
       item('Be decent', 'Don\'t use offensive, hateful or impersonating names. The host, or we, may remove any player.'),
       item('Music', 'Song clips are 30-second previews streamed from Apple and belong to their rights holders. The game doesn\'t sell or distribute music. Clips may be removed at a rights holder\'s request.'),
       item('No affiliation', 'One Track Mind is an independent game. It is not affiliated with or endorsed by Apple or any other game or company. All trademarks belong to their owners.'),
@@ -42,7 +42,7 @@ function privacy(): HTMLElement[] {
     para('Who can see it', 'Nicknames and scores show on the host screen and on the phones of everyone in the same game. Anyone with the link to a message game can see its players\' nicknames and scores.'),
     para('Who handles it', 'Game data is stored by Supabase, our database host. The site is hosted on GitHub Pages. Song previews stream straight from Apple. Our contact form is a Google Form, so anything you send through it is handled by Google. Each of these services sees your IP address and browser details when your device connects, under their own privacy policies.'),
     para('How long we keep it', 'Rooms, nicknames and answers are deleted automatically about 3 days after the game. Message games are deleted 14 days after their last turn, except a Duel still waiting on a turn, which is kept up to a year so it can be finished. Our providers keep their own server logs on their own schedules.'),
-    para('Children', 'The game is for players 13 and older. If you believe a child under 13 has used it, tell us through the contact form and we\'ll delete the data.'),
+    para('Children', 'Kids under 13 can play with a parent or guardian. Players should use a first name or nickname, never a full name. We don\'t knowingly collect personal information from children. If you think a child\'s personal information (such as a full name) ended up in a game, tell us through the contact form and we\'ll delete it.'),
     para('Your rights', 'You can ask to see or delete your data through the contact form. Since games delete themselves, there\'s often nothing left to remove. If you\'re in the EU or UK, our legal basis is legitimate interest in running the game you asked to play.'),
     para('Changes', 'We\'ll update the date above when this policy changes.'),
   ];

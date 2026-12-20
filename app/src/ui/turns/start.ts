@@ -41,7 +41,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
 
   const name = h('input', {
     class: 'ph-input', id: 'turn-name', type: 'text', maxlength: CONFIG.maxNameLength, autocomplete: 'nickname',
-    autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'Your name', 'aria-label': 'Your name', value: kv.getItem(NAME_KEY) ?? '',
+    autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'Nickname, e.g. Sam', 'aria-label': 'Your name', value: kv.getItem(NAME_KEY) ?? '',
   });
   const msg = errorLine('', { 'data-message': 'start' });
   msg.hidden = true;

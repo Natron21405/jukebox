@@ -22,13 +22,13 @@ describe('Apple attribution and legal line', () => {
     expect(top.querySelector('.apple-credit')).not.toBeNull();
   });
 
-  it('puts the privacy-rule age note on the home page', () => {
+  it('puts the kids note on the home page', () => {
     const root = document.createElement('div');
     document.body.append(root);
     mountHome(root);
     const legal = root.querySelector('[data-legal]')!.textContent!;
-    expect(legal).toContain('13');
-    expect(legal).toContain('privacy');
+    expect(legal).toContain('Under 13');
+    expect(legal).toContain('parent');
     expect(legal).not.toMatch(/Jackbox|Hitster/);
     const links = [...root.querySelectorAll<HTMLAnchorElement>('[data-legal] a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['#/terms', '#/privacy']);

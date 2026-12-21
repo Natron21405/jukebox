@@ -115,6 +115,22 @@ describe('Daily server: playing', () => {
     expect(await f.api.answer(p.token, '2027-01-04', 'blitz', 1, { text: 'x' }, 1)).toEqual({ ok: false, reason: 'day-over' });
   });
 
+  it('the next song only starts when the player asks for it, however long they stay on a result', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    for (const half of ['blitz', 'closest_year'] as const) {
+      const s = ok(await f.api.start(p.token, half));
+      f.advance(2000);
+      ok(await f.api.answer(p.token, s.date, half, 0, half === 'blitz' ? { text: 'nope' } : { year: 1990, artist: '' }, 1500));
+      if (half === 'blitz') ok(await f.api.answer(p.token, s.date, half, 0, { text: 'still nope' }, 1900));
+      f.advance(30 * 60_000); // half an hour on the result screen
+      const t = ok(await f.api.today(p.token)).today;
+      expect(t.me?.[half].played).toBe(1); // nothing was closed while waiting
+      const next = ok(await f.api.start(p.token, half));
+      expect(next.song).toMatchObject({ index: 1, elapsedMs: 0 });
+    }
+  });
+
   it('a clip retry restarts the clock once per half', async () => {
     const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
     const p = ok(await f.api.hello());

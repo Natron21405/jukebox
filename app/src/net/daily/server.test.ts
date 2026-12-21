@@ -69,8 +69,10 @@ describe('Daily server: playing', () => {
     const b = await playBlitz(f.api, p.token, f.advance, [true, true, false, true, true]);
     expect(b.half.done).toBe(true);
     t = ok(await f.api.today(p.token)).today;
-    // 4 right at 2.5 s each = 938 points each.
-    expect(t.me?.summary).toMatchObject({ blitz: 4 * 938, closestYear: 3571, total: 4 * 938 + 3571, blitzMs: 4 * 2500 });
+    // 4 right at 2.5 s each (958 points each with 30 s songs).
+    const each = Math.round(1000 - 500 * (2500 / (CONFIG.daily.blitzSeconds * 1000)));
+    expect(each).toBe(958);
+    expect(t.me?.summary).toMatchObject({ blitz: 4 * each, closestYear: 3571, total: 4 * each + 3571, blitzMs: 4 * 2500 });
     expect(await f.api.start(p.token, 'blitz')).toEqual({ ok: false, reason: 'done' });
   });
 
@@ -80,9 +82,9 @@ describe('Daily server: playing', () => {
     const s = ok(await f.api.start(p.token, 'blitz'));
     f.advance(15_000); // looked it up
     const a = ok(await f.api.answer(p.token, s.date, 'blitz', 0, { text: 'Paper Lantern 0' }, 200));
-    expect(a.outcome.points).toBe(Math.round(1000 - 500 * ((15_000 - CONFIG.daily.loadGraceMs) / 20_000)));
+    expect(a.outcome.points).toBe(Math.round(1000 - 500 * ((15_000 - CONFIG.daily.loadGraceMs) / (CONFIG.daily.blitzSeconds * 1000))));
     const s2 = ok(await f.api.start(p.token, 'blitz'));
-    f.advance(20_000 + CONFIG.daily.loadGraceMs + 1000);
+    f.advance(CONFIG.daily.blitzSeconds * 1000 + CONFIG.daily.loadGraceMs + 1000);
     const late = ok(await f.api.answer(p.token, s2.date, 'blitz', 1, { text: 'Paper Lantern 1' }, 1000));
     expect(late.outcome).toMatchObject({ final: true, points: 0, late: true });
   });

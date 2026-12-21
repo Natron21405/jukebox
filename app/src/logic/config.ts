@@ -274,7 +274,7 @@ export const CONFIG = {
     /** Songs in each half (a day file must have exactly this many). */
     songsPerHalf: 5,
     /** Blitz Daily: seconds each song plays, and players name the title. */
-    blitzSeconds: 20,
+    blitzSeconds: 30,
     /** Closest Year Daily: seconds to answer each song. */
     roundSeconds: 40,
     /**

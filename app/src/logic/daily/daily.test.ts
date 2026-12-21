@@ -50,7 +50,7 @@ describe('Daily server timing', () => {
     startHalf(h, 'blitz', SONGS, T0);
     const right = answerHalf(h, 'blitz', SONGS, 0, { text: 'paper lantern 0' }, 100, T0 + 10_000);
     // Credited at 5 s (10 s on the server minus the 5 s grace), not the 0.1 s the phone claimed.
-    expect(right.ok && right.outcome.points).toBe(Math.round(1000 - 500 * (5000 / 20000)));
+    expect(right.ok && right.outcome.points).toBe(Math.round(1000 - 500 * (5000 / (CONFIG.daily.blitzSeconds * 1000))));
     startHalf(h, 'blitz', SONGS, T0 + 11_000);
     const w1 = answerHalf(h, 'blitz', SONGS, 1, { text: 'Something Else' }, 2000, T0 + 13_000);
     expect(w1.ok && w1.outcome.final).toBe(false);

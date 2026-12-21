@@ -140,11 +140,11 @@ describe('League boards', () => {
     expect(b.todayBlitz.map((r) => [r.name, r.rank, r.score])).toEqual([['C', 1, 4500], ['A', 2, 4000], ['B', 2, 4000]]);
     expect(b.todayClosestYear.map((r) => r.rank)).toEqual([1, 1, 1]);
     expect(b.week[0]).toMatchObject({ name: 'A', total: 9000, days: [null, 2000, 7000] });
-    expect(b.allTime).toEqual([]); // nobody has 5 days yet
-    expect(b.allTimeSoon.map((r) => r.name).sort()).toEqual(['A', 'B', 'C']);
+    // All time shows everyone from their first Daily; D has not played, so is not on it.
+    expect(b.allTime.map((r) => [r.name, r.rank, r.average, r.best, r.days])).toEqual([['C', 1, 7500, 7500, 1], ['B', 2, 7000, 7000, 1], ['A', 3, 4500, 7000, 2]]);
   });
 
-  it('All time is the average day score, once a player has 5 days', () => {
+  it('All time is the average day score', () => {
     const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05'];
     const rows = days.map((d, i) => row('a', d, 1000 * i, 0));
     const b = leagueBoards({ members: [{ playerId: 'a', name: 'A' }], stats: new Map([['a', statsOf(rows)]]), rows: [], today: '2027-01-05' });
@@ -168,8 +168,8 @@ describe('League boards', () => {
     expect(b.weekClosestYear.map((r) => [r.name, r.total, r.days[4]])).toEqual([['B', 20000, 4000], ['A', 8000, null]]);
     expect(b.allTime.map((r) => [r.name, r.average, r.best])).toEqual([['A', 4600, 5000], ['B', 4000, 4000]]);
     expect(b.allTimeBlitz.map((r) => r.name)).toEqual(['A']);
-    // A has only 4 Closest Year days: not on that board yet.
-    expect(b.allTimeClosestYear.map((r) => [r.name, r.average, r.days])).toEqual([['B', 4000, 5]]);
+    // Closest Year: A's average is over the 4 days A played it.
+    expect(b.allTimeClosestYear.map((r) => [r.name, r.average, r.days])).toEqual([['B', 4000, 5], ['A', 2000, 4]]);
     expect(stats.get('a')!.halves).toEqual({ blitz: { days: 5, total: 15000 }, closestYear: { days: 4, total: 8000 } });
   });
 });

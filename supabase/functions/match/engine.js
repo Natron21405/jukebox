@@ -287,8 +287,6 @@ var CONFIG = {
     maxLeagueMembers: 100,
     /** A league with no plays and no joins for this many days is deleted. */
     leagueIdleDays: 60,
-    /** All time board: average day score, shown once a player has played this many days. */
-    allTimeMinDays: 5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */

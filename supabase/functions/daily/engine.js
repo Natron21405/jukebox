@@ -287,8 +287,6 @@ var CONFIG = {
     maxLeagueMembers: 100,
     /** A league with no plays and no joins for this many days is deleted. */
     leagueIdleDays: 60,
-    /** All time board: average day score, shown once a player has played this many days. */
-    allTimeMinDays: 5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */
@@ -1043,18 +1041,12 @@ function leagueBoards(a) {
     const days = weekDays.map((d) => scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
     return { playerId: m.playerId, name: m.name, total: days.reduce((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
   }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
-  const min = CONFIG.daily.allTimeMinDays;
   const allTimeBoard = (k) => rank(members.flatMap((m) => {
     const s = st(m.playerId);
     const n = k === "day" ? s.days : s.halves[k].days;
-    if (n < min) return [];
+    if (n < 1) return [];
     return [{ playerId: m.playerId, name: m.name, average: averagesOf(s)[k], best: s.best[k]?.score ?? 0, days: n, bestStreak: s.bestStreak }];
   }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name)), (x, y) => x.average === y.average);
-  const soon = (k) => members.flatMap((m) => {
-    const s = st(m.playerId);
-    const n = k === "day" ? s.days : s.halves[k].days;
-    return n > 0 && n < min ? [{ playerId: m.playerId, name: m.name, days: n }] : [];
-  });
   return {
     date: today,
     weekStart: start,
@@ -1067,10 +1059,7 @@ function leagueBoards(a) {
     weekClosestYear: weekBoard("closestYear"),
     allTime: allTimeBoard("day"),
     allTimeBlitz: allTimeBoard("blitz"),
-    allTimeClosestYear: allTimeBoard("closestYear"),
-    allTimeSoon: soon("day"),
-    allTimeBlitzSoon: soon("blitz"),
-    allTimeClosestYearSoon: soon("closestYear")
+    allTimeClosestYear: allTimeBoard("closestYear")
   };
 }
 

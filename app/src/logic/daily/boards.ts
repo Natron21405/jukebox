@@ -119,14 +119,14 @@ export interface Boards {
   week: WeekRow[];
   weekBlitz: WeekRow[];
   weekClosestYear: WeekRow[];
-  /** All time, ranked by average (over the days played; each Daily's over the days that Daily was played), with best. */
+  /**
+   * All time, everyone from their first Daily (Nathan, 2026-12-21: no minimum), ranked by average, with best.
+   * Overall: a day counts once either Daily is finished, a Daily not played that day counting 0. Blitz and Closest Year:
+   * averaged over the days that Daily was played.
+   */
   allTime: AllTimeRow[];
   allTimeBlitz: AllTimeRow[];
   allTimeClosestYear: AllTimeRow[];
-  /** Members with fewer than CONFIG.daily.allTimeMinDays days, not yet on All time. */
-  allTimeSoon: Array<{ playerId: string; name: string; days: number }>;
-  allTimeBlitzSoon: Array<{ playerId: string; name: string; days: number }>;
-  allTimeClosestYearSoon: Array<{ playerId: string; name: string; days: number }>;
 }
 
 /** Ranks from a sorted list: rows that compare equal share a place (1, 2, 2, 4). */
@@ -181,19 +181,12 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
     return { playerId: m.playerId, name: m.name, total: days.reduce<number>((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
   }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
 
-  const min = CONFIG.daily.allTimeMinDays;
   const allTimeBoard = (k: Pick3) => rank(members.flatMap((m) => {
     const s = st(m.playerId);
     const n = k === 'day' ? s.days : s.halves[k].days;
-    if (n < min) return [];
+    if (n < 1) return [];
     return [{ playerId: m.playerId, name: m.name, average: averagesOf(s)[k], best: s.best[k]?.score ?? 0, days: n, bestStreak: s.bestStreak }];
   }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name)), (x, y) => x.average === y.average);
-
-  const soon = (k: Pick3) => members.flatMap((m) => {
-    const s = st(m.playerId);
-    const n = k === 'day' ? s.days : s.halves[k].days;
-    return n > 0 && n < min ? [{ playerId: m.playerId, name: m.name, days: n }] : [];
-  });
 
   return {
     date: today,
@@ -208,8 +201,5 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
     allTime: allTimeBoard('day'),
     allTimeBlitz: allTimeBoard('blitz'),
     allTimeClosestYear: allTimeBoard('closestYear'),
-    allTimeSoon: soon('day'),
-    allTimeBlitzSoon: soon('blitz'),
-    allTimeClosestYearSoon: soon('closestYear'),
   };
 }

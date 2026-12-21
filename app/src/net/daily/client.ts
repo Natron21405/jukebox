@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DayRow, PlayerStats } from '../../logic/daily/boards';
+import { noStats, type DayRow, type PlayerStats } from '../../logic/daily/boards';
 import type { AnswerOutcome, DailyStartedSong, DaySummary, Half, HalfView } from '../../logic/daily/play';
 import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import type { KV } from '../storage';
-import type { DailyRequest, DailyResponse, LeagueBoardView, LeagueSummary, TodayView } from './protocol';
+import type { DailyRequest, DailyResponse, LeagueBoardView, LeagueSummary, ProfileView, TodayView } from './protocol';
 import { handleDaily, type DailyStore, type DayRecord, type LeagueRow, type LinkRow, type MemberRow, type ResultRow } from './server';
 
 /**
@@ -25,6 +25,8 @@ export interface DailyApi {
   answer(token: string, date: string, half: Half, index: number, input: unknown, elapsedMs: number | null): Promise<Res<{ outcome: AnswerOutcome; half: HalfView; summary: DaySummary }>>;
   /** The clip would not load: start the song again (once per half, before any try). */
   retry(token: string, date: string, half: Half, index: number): Promise<Res<{ date: string; song: DailyStartedSong }>>;
+  /** Your profile: days played, average, streaks, and your best day, best Blitz and best Closest Year with their songs. */
+  profile(token: string): Promise<Res<{ profile: ProfileView }>>;
   myLeagues(token: string): Promise<Res<{ leagues: LeagueSummary[] }>>;
   createLeague(token: string, name: string, playerName: string): Promise<Res<{ code: string }>>;
   peekLeague(code: string): Promise<Res<{ name: string; members: number }>>;
@@ -51,6 +53,7 @@ export function dailyApi(send: DailyTransport): DailyApi {
     start: (token, half) => call({ action: 'start', token, half }),
     answer: (token, date, half, index, input, elapsedMs) => call({ action: 'answer', token, date, half, index, input, elapsedMs }),
     retry: (token, date, half, index) => call({ action: 'retry', token, date, half, index }),
+    profile: (token) => call({ action: 'profile', token }),
     myLeagues: (token) => call({ action: 'my-leagues', token }),
     createLeague: (token, name, playerName) => call({ action: 'league-create', token, name, playerName }),
     peekLeague: (code) => call({ action: 'league-peek', code }),
@@ -98,7 +101,6 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
   const leagues = new Map<string, LeagueRow>();
   let members: Array<MemberRow & { key: string }> = [];
   const links = new Map<string, LinkRow & { usedAt: number | null }>();
-  const noStats = (): PlayerStats => ({ days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null });
   const rowOf = (r: ResultRow): DayRow => ({
     playerId: r.playerId, day: r.day, blitz: r.summary.blitz, closestYear: r.summary.closestYear, total: r.summary.total, yearsOff: r.summary.yearsOff, blitzMs: r.summary.blitzMs,
   });

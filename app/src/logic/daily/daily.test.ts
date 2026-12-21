@@ -116,6 +116,7 @@ describe('League boards', () => {
   it('streaks count days in a row and still stand the day after', () => {
     const s = statsOf([row('a', '2027-01-01', 100, null), row('a', '2027-01-02', null, 50), row('a', '2027-01-04', 1, 1), row('a', '2027-01-05', 1, 1)]);
     expect(s).toMatchObject({ days: 4, total: 154, streak: 2, bestStreak: 2, lastDay: '2027-01-05' });
+    expect(s.best).toEqual({ day: { score: 100, date: '2027-01-01' }, blitz: { score: 100, date: '2027-01-01' }, closestYear: { score: 50, date: '2027-01-02' } });
     expect(currentStreak(s, '2027-01-06')).toBe(2);
     expect(currentStreak(s, '2027-01-07')).toBe(0);
   });
@@ -130,6 +131,9 @@ describe('League boards', () => {
     const b = leagueBoards({ members, stats, rows, today });
     expect(b.today.map((r) => [r.name, r.rank])).toEqual([['C', 1], ['A', 2], ['B', 2]]);
     expect(b.notYet.map((r) => r.name)).toEqual(['D']);
+    // Each Daily on its own: Blitz by score (A and B level, same time: shared), Closest Year all level.
+    expect(b.todayBlitz.map((r) => [r.name, r.rank, r.score])).toEqual([['C', 1, 4500], ['A', 2, 4000], ['B', 2, 4000]]);
+    expect(b.todayClosestYear.map((r) => r.rank)).toEqual([1, 1, 1]);
     expect(b.week[0]).toMatchObject({ name: 'A', total: 9000, days: [null, 2000, 7000] });
     expect(b.allTime).toEqual([]); // nobody has 5 days yet
     expect(b.allTimeSoon.map((r) => r.name).sort()).toEqual(['A', 'B', 'C']);
@@ -139,6 +143,6 @@ describe('League boards', () => {
     const days = ['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05'];
     const rows = days.map((d, i) => row('a', d, 1000 * i, 0));
     const b = leagueBoards({ members: [{ playerId: 'a', name: 'A' }], stats: new Map([['a', statsOf(rows)]]), rows: [], today: '2027-01-05' });
-    expect(b.allTime).toEqual([{ playerId: 'a', name: 'A', rank: 1, average: 2000, days: 5, bestStreak: 5 }]);
+    expect(b.allTime).toEqual([{ playerId: 'a', name: 'A', rank: 1, average: 2000, best: 4000, days: 5, bestStreak: 5 }]);
   });
 });

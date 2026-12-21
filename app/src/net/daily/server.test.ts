@@ -163,6 +163,8 @@ describe('Daily server: leagues', () => {
     expect(b2.today.map((r) => [r.name, r.streak])).toEqual([['Nat', 2]]);
     expect(b2.notYet.map((r) => r.name)).toEqual(['Sam']);
     expect(b2.week.map((r) => [r.name, r.days.map((d) => d !== null)])).toEqual([['Nat', [true, true]], ['Sam', [true, false]]]);
+    expect(b2.todayBlitz.map((r) => r.name)).toEqual(['Nat']);
+    expect(b2.todayClosestYear).toEqual([]);
     expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat' }]);
   });
 
@@ -199,6 +201,29 @@ describe('Daily server: leagues', () => {
     f.advance(61 * DAY);
     ok(await f.api.createLeague(p.token, 'New', 'Me'));
     expect(await f.api.peekLeague(code)).toEqual({ ok: false, reason: 'no-league' });
+  });
+});
+
+describe('Daily server: profile', () => {
+  it('shows days, average, streaks and the best day, best Blitz and best Closest Year with their songs', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const empty = ok(await f.api.profile(p.token)).profile;
+    expect(empty).toMatchObject({ days: 0, average: 0, streak: 0, best: { day: null, blitz: null, closestYear: null } });
+    // Day 1: Closest Year only, perfect years. Day 2: Blitz only, all right.
+    await playCy(f.api, p.token, f.advance, true);
+    f.advance(DAY);
+    await playBlitz(f.api, p.token, f.advance, [true, true, true, true, true]);
+    const pr = ok(await f.api.profile(p.token)).profile;
+    expect(pr).toMatchObject({ days: 2, streak: 2, bestStreak: 2 });
+    expect(pr.best.blitz).toMatchObject({ date: '2027-01-05', number: 2, score: 5 * 958 });
+    expect(pr.best.blitz?.half.songs.map((s) => s.song.title)).toEqual([10, 11, 12, 13, 14].map((n) => `Paper Lantern ${n}`));
+    expect(pr.best.closestYear).toMatchObject({ date: '2027-01-04', number: 1, score: 3571 });
+    expect(pr.best.closestYear?.half.songs).toHaveLength(5);
+    expect(pr.best.day).toMatchObject({ date: '2027-01-05', score: 5 * 958 });
+    expect(pr.best.day?.blitz.songs).toHaveLength(5);
+    expect(pr.best.day?.closestYear.started).toBe(false);
+    expect(pr.average).toBe(Math.round((3571 + 5 * 958) / 2));
   });
 });
 

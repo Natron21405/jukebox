@@ -1,7 +1,7 @@
 import { CONFIG } from '../../logic/config';
 import {
   addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, retrySong, startHalf,
-  statsOf, summarize, tickHalf, weekStart,
+  currentStreak, statsOf, summarize, tickHalf, weekStart,
   type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
 } from '../../logic/daily';
 import { cleanName } from '../../logic/match/engine';
@@ -9,7 +9,7 @@ import type { MatchSong } from '../../logic/match/types';
 import { nameKey } from '../../logic/names';
 import { randomIndex, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
-import type { DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
+import type { BestDayView, BestHalfView, DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
 
 /**
  * The Daily server: one entry point, `handleDaily`, that the Supabase Edge Function (supabase/functions/daily) and the
@@ -283,6 +283,42 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
         const s = startHalf(h, half, songs[half], now);
         return s.ok ? { ok: true, date: req.date, song: s.song } : fail(s.reason);
       });
+    }
+
+    case 'profile': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const st = player.stats;
+      const B = st.best;
+      // Each best's day, loaded once; a song shows only once you have answered it (halfView).
+      const loaded = new Map<string, Promise<{ songs: DaySongs; play: DayPlay } | null>>();
+      const load = (date: string) => {
+        if (!loaded.has(date)) {
+          loaded.set(date, (async () => {
+            const [songs, row] = await Promise.all([daySongs(d, date), d.store.result(player.id, date)]);
+            return songs && row ? { songs, play: row.play } : null;
+          })());
+        }
+        return loaded.get(date)!;
+      };
+      const half = async (h: Half, b: { score: number; date: string } | null): Promise<BestHalfView | null> => {
+        const x = b ? await load(b.date) : null;
+        return b && x ? { date: b.date, number: x.songs.number, score: b.score, half: halfView(h, x.play[h], x.songs[h]) } : null;
+      };
+      const dayBest = async (): Promise<BestDayView | null> => {
+        const x = B.day ? await load(B.day.date) : null;
+        return B.day && x
+          ? { date: B.day.date, number: x.songs.number, score: B.day.score, blitz: halfView('blitz', x.play.blitz, x.songs.blitz), closestYear: halfView('closest_year', x.play.closest_year, x.songs.closest_year) }
+          : null;
+      };
+      const [day, blitz, closestYear] = await Promise.all([dayBest(), half('blitz', B.blitz), half('closest_year', B.closestYear)]);
+      return {
+        ok: true,
+        profile: {
+          playerId: player.id, days: st.days, average: st.days ? Math.round(st.total / st.days) : 0,
+          streak: currentStreak(st, dailyDate(d.now())), bestStreak: st.bestStreak, best: { day, blitz, closestYear },
+        },
+      };
     }
 
     case 'my-leagues': {

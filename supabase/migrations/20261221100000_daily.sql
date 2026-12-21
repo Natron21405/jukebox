@@ -26,8 +26,11 @@ create table if not exists public.daily_players (
   total         bigint not null default 0,
   streak        int  not null default 0,
   best_streak   int  not null default 0,
-  last_day      date
+  last_day      date,
+  -- Best single days: {"day": {"score", "date"} | null, "blitz": ..., "closestYear": ...} (profile, All time board).
+  best          jsonb not null default '{"day": null, "blitz": null, "closestYear": null}'
 );
+alter table public.daily_players add column if not exists best jsonb not null default '{"day": null, "blitz": null, "closestYear": null}';
 
 create table if not exists public.daily_player_tokens (
   token_hash    text primary key check (char_length(token_hash) = 64),

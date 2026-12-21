@@ -12,6 +12,7 @@ export type DailyRequest =
   | { action: 'start'; token: string; half: Half }
   | { action: 'answer'; token: string; date: string; half: Half; index: number; input: unknown; elapsedMs: number | null }
   | { action: 'retry'; token: string; date: string; half: Half; index: number }
+  | { action: 'profile'; token: string }
   | { action: 'my-leagues'; token: string }
   | { action: 'league-create'; token: string; name: string; playerName: string }
   | { action: 'league-peek'; code: string }
@@ -33,6 +34,22 @@ export interface TodayView {
   me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
 }
 
+/** A best day: its date, Daily number, day total, and both Dailies with your answers. */
+export interface BestDayView { date: string; number: number; score: number; blitz: HalfView; closestYear: HalfView }
+/** A best single Daily: its date, Daily number, score, and its songs with your answers. */
+export interface BestHalfView { date: string; number: number; score: number; half: HalfView }
+
+export interface ProfileView {
+  playerId: string;
+  /** Days with at least one Daily finished, and the average day score over them (0 with no days). */
+  days: number;
+  average: number;
+  /** Days in a row still standing today (0 once a day is missed), and the longest ever. */
+  streak: number;
+  bestStreak: number;
+  best: { day: BestDayView | null; blitz: BestHalfView | null; closestYear: BestHalfView | null };
+}
+
 export interface LeagueSummary { code: string; name: string; members: number; starter: boolean; myName: string }
 
 export interface LeagueBoardView {
@@ -52,6 +69,7 @@ export type DailyResponse =
   | { ok: true; today: TodayView }
   | { ok: true; date: string; song: DailyStartedSong }
   | { ok: true; outcome: AnswerOutcome; half: HalfView; summary: DaySummary }
+  | { ok: true; profile: ProfileView }
   | { ok: true; leagues: LeagueSummary[] }
   | { ok: true; code: string }
   | { ok: true; name: string; members: number }

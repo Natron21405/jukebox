@@ -23,7 +23,10 @@ type Row = Record<string, any>;
 const must = <T>(r: { data: T; error: unknown }): T => { if (r.error) throw r.error; return r.data; };
 const isDup = (e: unknown) => !!e && typeof e === 'object' && (e as { code?: string }).code === '23505';
 
-const statsOf = (r: Row) => ({ days: r.days, total: Number(r.total), streak: r.streak, bestStreak: r.best_streak, lastDay: r.last_day });
+const statsOf = (r: Row) => ({
+  days: r.days, total: Number(r.total), streak: r.streak, bestStreak: r.best_streak, lastDay: r.last_day,
+  best: r.best ?? { day: null, blitz: null, closestYear: null },
+});
 const dayRowOf = (r: Row) => ({
   playerId: r.player_id, day: r.day, blitz: r.blitz, closestYear: r.closest_year, total: r.total, yearsOff: r.years_off, blitzMs: r.blitz_ms,
 });
@@ -61,8 +64,9 @@ const store = {
   async addToken(hash: string, playerId: string, now: number) {
     must(await db.from('daily_player_tokens').insert({ token_hash: hash, player_id: playerId, created_at: iso(now) }));
   },
-  async setStats(playerId: string, s: { days: number; total: number; streak: number; bestStreak: number; lastDay: string | null }) {
-    must(await db.from('daily_players').update({ days: s.days, total: s.total, streak: s.streak, best_streak: s.bestStreak, last_day: s.lastDay }).eq('id', playerId));
+  // deno-lint-ignore no-explicit-any
+  async setStats(playerId: string, s: { days: number; total: number; streak: number; bestStreak: number; lastDay: string | null; best: any }) {
+    must(await db.from('daily_players').update({ days: s.days, total: s.total, streak: s.streak, best_streak: s.bestStreak, last_day: s.lastDay, best: s.best }).eq('id', playerId));
   },
   async stats(ids: readonly string[]) {
     const rows = ids.length ? (must(await db.from('daily_players').select('*').in('id', [...ids])) as Row[]) : [];

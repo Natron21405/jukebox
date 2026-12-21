@@ -27,6 +27,28 @@ export interface PlayerStats {
   streak: number;
   bestStreak: number;
   lastDay: string | null;
+  /** Best single days: the day total, the Blitz Daily alone, the Closest Year Daily alone (null until played). */
+  best: PlayerBests;
+}
+
+/** One best score and the day it was set (the first day, if equalled later). */
+export interface BestOf { score: number; date: string }
+export interface PlayerBests { day: BestOf | null; blitz: BestOf | null; closestYear: BestOf | null }
+
+export const noBests = (): PlayerBests => ({ day: null, blitz: null, closestYear: null });
+export const noStats = (): PlayerStats => ({ days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null, best: noBests() });
+
+function bestsOf(rows: readonly DayRow[]): PlayerBests {
+  const out = noBests();
+  const keep = (cur: BestOf | null, score: number | null, date: string): BestOf | null =>
+    score === null ? cur : !cur || score > cur.score || (score === cur.score && date < cur.date) ? { score, date } : cur;
+  for (const r of rows) {
+    if (!counted(r)) continue;
+    out.day = keep(out.day, r.total, r.day);
+    out.blitz = keep(out.blitz, r.blitz, r.day);
+    out.closestYear = keep(out.closestYear, r.closestYear, r.day);
+  }
+  return out;
 }
 
 export const counted = (r: Pick<DayRow, 'blitz' | 'closestYear'>) => r.blitz !== null || r.closestYear !== null;
@@ -39,7 +61,7 @@ export function statsOf(rows: readonly DayRow[]): PlayerStats {
     streak = i > 0 && daysBetween(days[i - 1], days[i]) === 1 ? streak + 1 : 1;
     best = Math.max(best, streak);
   }
-  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null };
+  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null, best: bestsOf(rows) };
 }
 
 /** The streak to show today: it still stands if the last day played was today or yesterday. */
@@ -50,12 +72,19 @@ export interface Member { playerId: string; name: string }
 
 export interface TodayRow { playerId: string; name: string; rank: number; total: number; blitz: number | null; closestYear: number | null; streak: number }
 export interface WeekRow { playerId: string; name: string; rank: number; total: number; days: Array<number | null>; streak: number }
-export interface AllTimeRow { playerId: string; name: string; rank: number; average: number; days: number; bestStreak: number }
+/** Ranked by average day score; `best` is the player's highest day total. */
+export interface AllTimeRow { playerId: string; name: string; rank: number; average: number; best: number; days: number; bestStreak: number }
+/** One Daily alone today: Blitz ranked by its score then less time on right answers; Closest Year by its score then fewer years off. */
+export interface HalfRow { playerId: string; name: string; rank: number; score: number }
 
 export interface Boards {
   date: string;
   weekStart: string;
+  /** Today, overall: both Dailies added up (a Daily not played yet counts 0). */
   today: TodayRow[];
+  /** Today, each Daily on its own: only members who finished that one. */
+  todayBlitz: HalfRow[];
+  todayClosestYear: HalfRow[];
   /** Members who have not finished either half today. */
   notYet: Array<{ playerId: string; name: string; streak: number }>;
   week: WeekRow[];
@@ -84,8 +113,8 @@ export function compareDays(a: Pick<DayRow, 'total' | 'yearsOff' | 'blitzMs'>, b
 export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap<string, PlayerStats>; rows: readonly DayRow[]; today: string }): Boards {
   const { members, stats, rows, today } = a;
   const start = weekStart(today);
-  const noStats: PlayerStats = { days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null };
-  const st = (id: string) => stats.get(id) ?? noStats;
+  const none = noStats();
+  const st = (id: string) => stats.get(id) ?? none;
   const byPlayerDay = new Map(rows.filter(counted).map((r) => [`${r.playerId}|${r.day}`, r]));
 
   const todayRows = members.flatMap((m) => {
@@ -95,6 +124,14 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
   const todayRanked = rank(todayRows, (x, y) => compareDays(x.r, y.r) === 0).map(({ m, r, rank: place }) => ({
     playerId: m.playerId, name: m.name, rank: place, total: r.total, blitz: r.blitz, closestYear: r.closestYear, streak: currentStreak(st(m.playerId), today),
   }));
+  const halfBoard = (score: (r: DayRow) => number | null, tie: (r: DayRow) => number | null): HalfRow[] => {
+    const list = members.flatMap((m) => {
+      const r = byPlayerDay.get(`${m.playerId}|${today}`);
+      const v = r ? score(r) : null;
+      return r && v !== null ? [{ m, v, t: inf(tie(r)) }] : [];
+    }).sort((x, y) => y.v - x.v || x.t - y.t || x.m.name.localeCompare(y.m.name));
+    return rank(list, (x, y) => x.v === y.v && x.t === y.t).map((x) => ({ playerId: x.m.playerId, name: x.m.name, rank: x.rank, score: x.v }));
+  };
   const playedToday = new Set(todayRanked.map((r) => r.playerId));
 
   const weekDays = Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
@@ -106,13 +143,15 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
   const min = CONFIG.daily.allTimeMinDays;
   const allTime = members.filter((m) => st(m.playerId).days >= min).map((m) => {
     const s = st(m.playerId);
-    return { playerId: m.playerId, name: m.name, average: Math.round(s.total / s.days), days: s.days, bestStreak: s.bestStreak };
+    return { playerId: m.playerId, name: m.name, average: Math.round(s.total / s.days), best: s.best.day?.score ?? 0, days: s.days, bestStreak: s.bestStreak };
   }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name));
 
   return {
     date: today,
     weekStart: start,
     today: todayRanked,
+    todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs),
+    todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff),
     notYet: members.filter((m) => !playedToday.has(m.playerId)).map((m) => ({ playerId: m.playerId, name: m.name, streak: currentStreak(st(m.playerId), today) })),
     week: rank(week, (x, y) => x.total === y.total),
     allTime: rank(allTime, (x, y) => x.average === y.average),

@@ -424,7 +424,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   // ------------------------------------------------------------------ reconnecting
   function coverHead() {
     const me = state?.players.find((p) => p.id === seat!.playerId);
-    const stat = !me ? '' : state!.room.mode === 'timeline' ? `${me.timeline.length}/${normalizeSettings(state!.room.settings).targetCards} cards` : `${me.score} pts`;
+    const stat = !me ? '' : state!.room.mode === 'timeline' ? `${me.timeline.length}/${normalizeSettings(state!.room.settings).targetCards} cards` : `${me.score.toLocaleString('en-US')} pts`;
     return [topRow(youChip(seat!.name, stat), `ROOM ${seat!.code}`)];
   }
   function paintCover() {

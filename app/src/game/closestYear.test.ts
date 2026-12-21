@@ -17,8 +17,8 @@ const POOL: GameSong[] = Array.from({ length: 60 }, (_, n) => ({
 }));
 const byId = new Map(POOL.map((s) => [s.id, s]));
 
-// Hand-written points for a year miss of 0..6 (the CONFIG table: 5 / 3 / 2 / 1, then 0), kept apart from the scorer.
-const HAND_POINTS = [5, 3, 2, 2, 1, 1, 0];
+// Hand-written points for a year miss of 0..6 (from the CONFIG table), kept apart from the scorer.
+const HAND_POINTS = [750, 600, 450, 350, 250, 150, 100];
 const P4_OFFSETS = [0, 1, 2, 4, 5, 6];
 
 interface Rig {
@@ -118,8 +118,8 @@ describe('Closest Year over the fake net', () => {
       const rv = reveal!;
 
       // Per-player points for this round, worked out by hand.
-      const artistBonus = [2, 0, 0, n % 2 === 1 ? 2 : 0];
-      const yearPts = [5, 3, 2, HAND_POINTS[off]];
+      const artistBonus = [250, 0, 0, n % 2 === 1 ? 250 : 0];
+      const yearPts = [750, 600, 350, HAND_POINTS[off]];
       expect(rv.rows.map((x) => x.total)).toEqual(yearPts.map((p, i) => p + artistBonus[i]));
       expect(rv.song.id).toBe(song.id);
       expect(rv.roundsPlayed).toBe(n);
@@ -128,19 +128,19 @@ describe('Closest Year over the fake net', () => {
       expect((await r.phones[0].state())!.round!.reveal).not.toBeNull();
       expect(phoneView((await r.phones[1].state())!).mine?.total).toBe(rv.rows[1].total);
 
-      // Round 2: the matcher rejects Bo's guess; the host accepts it (+2 for Bo, one more artist hit).
+      // Round 2: the matcher rejects Bo's guess; the host accepts it (+250 for Bo, one more artist hit).
       if (n === 2) {
         const before = await scoresOf(r);
         const fixed = await r.game.setArtistOverride(r.ids[1], true);
-        expect(fixed!.rows[1]).toMatchObject({ autoMatched: false, override: true, artistHit: true, total: 5 });
-        expect((await scoresOf(r)).Bo).toBe(before.Bo + 2);
+        expect(fixed!.rows[1]).toMatchObject({ autoMatched: false, override: true, artistHit: true, total: 850 });
+        expect((await scoresOf(r)).Bo).toBe(before.Bo + 250);
       }
       if (n < 15) expect(rv.outcome.status).toBe('continue');
     }
 
-    // Final tallies. Ana 15*(5+2); Bo 15*3 + 2 override; Cy 15*2; Di: two cycles of 12 + (5+3+2), plus 2 on the 8 odd rounds.
+    // Final tallies. Ana 15*(750+250); Bo 15*600 + 250 override; Cy 15*350; Di: two cycles of 2300 + (750+600+450), plus 250 on the 8 odd rounds.
     const final = await scoresOf(r);
-    expect(final).toEqual({ Ana: 105, Bo: 47, Cy: 30, Di: 34 + 16 });
+    expect(final).toEqual({ Ana: 15000, Bo: 9250, Cy: 5250, Di: 6400 + 2000 });
     const s = await r.host.state();
     expect(s.players.map((p) => p.artist_hits)).toEqual([15, 1, 0, 8]);
     expect(s.room.status).toBe('over');
@@ -195,7 +195,7 @@ describe('Closest Year over the fake net', () => {
     await r.game.begin();
     const seen: string[] = [];
 
-    // 15 rounds: Ana and Bo always exact (5 each), Cy and Di always far off (0).
+    // 15 rounds: Ana and Bo always exact (750 each), Cy and Di always far off (0).
     for (let n = 1; n <= 15; n++) {
       const next = await r.game.nextRound();
       if (next.status !== 'started') throw new Error('expected a round');
@@ -204,10 +204,10 @@ describe('Closest Year over the fake net', () => {
       const guesses = [y, y, y + 9, y - 9];
       for (let i = 0; i < 4; i++) await sendAnswer(r.phones[i], next.roundId, { year: guesses[i], artist: '', lock: true });
       const rv = await r.game.checkAutoEnd();
-      expect(rv!.rows.map((x) => x.total)).toEqual([5, 5, 0, 0]);
+      expect(rv!.rows.map((x) => x.total)).toEqual([750, 750, 0, 0]);
     }
     let s = await r.host.state();
-    expect(s.players.map((p) => p.score)).toEqual([75, 75, 0, 0]);
+    expect(s.players.map((p) => p.score)).toEqual([11250, 11250, 0, 0]);
     expect(s.room.status).toBe('playing');
     expect(suddenDeathContenders(s.room.settings).sort()).toEqual([r.ids[0], r.ids[1]].sort());
     expect(winnerOf(s.room.settings)).toBeNull();
@@ -235,7 +235,7 @@ describe('Closest Year over the fake net', () => {
       expect(rv!.rows.every((x) => x.total === 0)).toBe(true);
     }
     s = await r.host.state();
-    expect(s.players.map((p) => p.score)).toEqual([75, 75, 0, 0]); // sudden death does not score
+    expect(s.players.map((p) => p.score)).toEqual([11250, 11250, 0, 0]); // sudden death does not score
     expect(s.room.status).toBe('over');
     expect(winnerOf(s.room.settings)).toEqual({ winnerId: r.ids[0], decidedBy: 'suddenDeath', coWinners: [] });
     expect(new Set(seen).size).toBe(17);

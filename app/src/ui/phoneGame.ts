@@ -300,9 +300,9 @@ export function createPhoneGame(root: HTMLElement, deps: PhoneGameDeps): PhoneGa
     const got = new Map((reveal?.rows ?? []).map((r) => [r.playerId, { total: r.total }]));
     return h('section', { class: 'ph-standings', 'aria-label': 'Standings' },
       h('div', { class: 'ph-st-left' }, h('span', { class: 'ph-st-label' }, 'This round'),
-        h('span', { class: 'ph-st-gain', 'data-points': String(gained) }, `+${gained}`)),
+        h('span', { class: 'ph-st-gain', 'data-points': String(gained) }, `+${gained.toLocaleString('en-US')}`)),
       h('div', { class: 'ph-st-right' }, h('span', { class: 'ph-st-label' }, 'Total · place'),
-        h('span', { class: 'ph-st-total' }, `${state.player.score}${rank ? ` · ${ordinal(rank)} ` : ''}`,
+        h('span', { class: 'ph-st-total' }, `${state.player.score.toLocaleString('en-US')}${rank ? ` · ${ordinal(rank)} ` : ''}`,
           rank ? h('span', { class: 'of', 'data-own-rank': String(rank) }, `of ${list.length}`) : null),
         // After the first round everyone started level, so "up / down N places" says nothing yet.
         (reveal?.roundsPlayed ?? 0) > 1 ? placeMove(placeChange('closestYear', board, got, state.player.id)) : null));

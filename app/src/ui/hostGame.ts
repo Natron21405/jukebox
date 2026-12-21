@@ -277,7 +277,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
       return suddenDeathView({
       auto: auto.view(`sudden:${s.round?.id ?? ''}`, normalizeSettings(s.room.settings).autoAdvance, 'Tiebreaker'),
         mode, code: deps.code, busy, onNext: () => void next(),
-        contenders: tied.map((p) => ({ name: p.name, stat: `${p.score} pts` })),
+        contenders: tied.map((p) => ({ name: p.name, stat: `${p.score.toLocaleString('en-US')} pts` })),
         rule: `One more song. Only ${nameList(tied.map((p) => p.name))} answer, and the closest year wins.\nSame guess? Another song. Still level after ${CONFIG.suddenDeathMaxSongs} songs: it’s a tie.`,
       }, ...alerts());
     }
@@ -352,9 +352,9 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
         artist: artistCell(r, sudden),
         round: !sudden && pts >= maxRound
           ? h('span', { class: 'c-num c-round perfect', 'data-points': String(pts), 'data-perfect': 'true' },
-            h('span', { class: 'pts' }, h('i', { class: 'spark', 'aria-hidden': 'true' }), `+${pts}`), h('span', { class: 'perfect-tag' }, 'Perfect'))
-          : h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts}` : '0'),
-        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), String(b.total)),
+            h('span', { class: 'pts' }, h('i', { class: 'spark', 'aria-hidden': 'true' }), `+${pts.toLocaleString('en-US')}`), h('span', { class: 'perfect-tag' }, 'Perfect'))
+          : h('span', { class: `c-num c-round${pts > 0 ? '' : ' zero'}`, 'data-points': String(pts) }, sudden ? '—' : pts > 0 ? `+${pts.toLocaleString('en-US')}` : '0'),
+        total: h('span', { class: 'c-num c-total' }, tier === 'a' && h('span', { class: 'pc-label' }, 'Total '), b.total.toLocaleString('en-US')),
       };
     });
     const o = rv.outcome;
@@ -382,18 +382,18 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
     const total = stats?.rounds ?? roundsPlayed(s);
     const win = order[0] && w ? order[0] : null;
     const ws = win ? st(win.id) : null;
-    const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
+    const pts = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'pt' : 'pts'}`;
     return overView({
       mode, code: deps.code, topRest: `${MODE_NAME[mode]} · ${total} rounds`,
       winner: win ? {
-        name: w!.decidedBy === 'tie' ? nameList(order.filter((r) => r.rank === 1).map((r) => r.name)) : win.name, score: `${win.total} ${win.total === 1 ? 'point' : 'points'}`,
+        name: w!.decidedBy === 'tie' ? nameList(order.filter((r) => r.rank === 1).map((r) => r.name)) : win.name, score: `${win.total.toLocaleString('en-US')} ${win.total === 1 ? 'point' : 'points'}`,
         stats: ws ? `${ws.artists} of ${total} artists` : '',
         decidedBy: DECIDED_BY[w!.decidedBy] ?? '',
       } : null,
       podium: order.slice(1, 3).map((r) => ({ place: rankOfRow(r), name: r.name, score: pts(r.total) })),
       // No exact-years column: it read like a tiebreak, and there is none. Equal points share a place; a tie for first plays sudden death.
       cols: ['Artists', 'Total'],
-      rows: order.map((r) => ({ id: r.id, name: r.name, rank: rankOfRow(r), total: String(r.total), a: '', b: st(r.id) ? `${st(r.id)!.artists}/${total}` : '' })),
+      rows: order.map((r) => ({ id: r.id, name: r.name, rank: rankOfRow(r), total: r.total.toLocaleString('en-US'), a: '', b: st(r.id) ? `${st(r.id)!.artists}/${total}` : '' })),
       winnerId: win?.id ?? null, busy, onLobby: () => deps.onLobby(), onAgain: () => void again(),
       songs: songList, gameKey: `${deps.code}|${s.room.game_no}`,
     }, ...alerts());

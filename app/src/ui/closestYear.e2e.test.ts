@@ -133,13 +133,13 @@ describe('one Closest Year round, end to end (host + 3 phones, fake network and 
     const before = Number(row().getAttribute('data-total'));
     const roundBefore = Number(row().getAttribute('data-round'));
     q(row(), '[data-override=true]')!.click();
-    await until(() => Number(row().getAttribute('data-round')) === roundBefore + 2, 'override counted (+2)');
-    await until(() => Number(row().getAttribute('data-total')) >= before + 2, 'total follows the override');
+    await until(() => Number(row().getAttribute('data-round')) === roundBefore + 250, 'override counted (+250)');
+    await until(() => Number(row().getAttribute('data-total')) >= before + 250, 'total follows the override');
     expect(q(row(), '[data-mark=artist]')!.getAttribute('data-ok')).toBe('true');
     expect(q(row(), '[data-override=true]')).toBeNull();
     expect(q(row(), '[data-override=auto]')!.textContent, 'Undo hands it back to the matcher').toBe('Undo your call');
     await wait(30);
-    await until(() => q(phones[2], '[data-points]')?.getAttribute('data-points') === String(before + 2), 'phone sees the override');
+    await until(() => q(phones[2], '[data-points]')?.getAttribute('data-points') === String(before + 250), 'phone sees the override');
 
     // Next song starts a fresh round and a different clip.
     q(hostRoot, '[data-action=next]')!.click();

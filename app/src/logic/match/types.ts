@@ -29,6 +29,11 @@ export interface MatchSettings {
   decades: number[];
   genres: Genre[];
   popularity: Popularity;
+  /**
+   * Closest Year's points scale, set when the match is made (createMatch). 2 = up to 1,000 a song. Missing = a match
+   * from before 2026-12-21, which finishes on the old 5/3/2/1 + 2 so its scores stay comparable.
+   */
+  cyScale?: 2;
 }
 
 /** A song inside a match (server only until a player has answered it). */

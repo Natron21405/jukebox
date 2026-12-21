@@ -33,14 +33,32 @@ export const CONFIG = {
     guessYearMax: 2100,
     /** Checked in order: first row whose maxDistance >= distance wins. Beyond the last row: 0 points. */
     pointsTable: [
-      { maxDistance: 0, points: 5 },
-      { maxDistance: 1, points: 3 },
-      { maxDistance: 3, points: 2 },
-      { maxDistance: 5, points: 1 },
+      { maxDistance: 0, points: 750 },
+      { maxDistance: 1, points: 600 },
+      { maxDistance: 2, points: 450 },
+      { maxDistance: 3, points: 350 },
+      { maxDistance: 4, points: 250 },
+      { maxDistance: 5, points: 150 },
+      { maxDistance: 6, points: 100 },
+      { maxDistance: 7, points: 50 },
     ] as ReadonlyArray<{ maxDistance: number; points: number }>,
+    /**
+     * The first scoring (before 2026-12-21). Only for Duels and Groups started on it: they finish on the points they
+     * began with (MatchSettings.cyScale is missing on them).
+     */
+    legacy: {
+      pointsTable: [
+        { maxDistance: 0, points: 5 },
+        { maxDistance: 1, points: 3 },
+        { maxDistance: 3, points: 2 },
+        { maxDistance: 5, points: 1 },
+      ] as ReadonlyArray<{ maxDistance: number; points: number }>,
+      artistBonus: 2,
+    },
   },
 
-  artistBonus: 2,
+  /** Closest Year: points for the right artist. With the exact year, a perfect song is 1,000, as in Blitz and Snippet. */
+  artistBonus: 250,
 
   /** Typed guesses (Blitz and Snippet): suggestions under the answer box, and how guesses are limited. */
   guessing: {

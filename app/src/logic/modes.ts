@@ -34,9 +34,6 @@ export interface ModeInfo {
 export type LengthKey = 'rounds' | 'targetCards' | 'blitzSongs' | 'snippetSongs';
 export type TimerKey = 'roundSeconds' | 'blitzSeconds';
 
-const cyPoints = CONFIG.closestYear.pointsTable.map((r) => r.points);
-const listOr = (xs: readonly (string | number)[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
-
 export const MODES: readonly ModeInfo[] = [
   {
     id: 'blitz',
@@ -72,7 +69,7 @@ export const MODES: readonly ModeInfo[] = [
     namesTarget: false,
     timer: { key: 'roundSeconds', label: 'Time to answer', fact: 's to answer', note: 'For each song.' },
     speed: false,
-    rulesLine: `${listOr(cyPoints)} points by how close the year is. The artist counts too.`,
+    rulesLine: `Up to ${CONFIG.closestYear.pointsTable[0].points} points by how close the year is, +${CONFIG.artistBonus} for the artist.`,
   },
   {
     id: 'timeline',

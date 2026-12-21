@@ -54,14 +54,18 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
   }
   function paintStart() {
     if (busy) return;
-    startBtn.disabled = !name.value.trim();
-    startBtn.textContent = name.value.trim() ? 'Start and play set 1' : 'Type your name to start';
+    // No name yet: no Start button at all. A greyed-out "Type your name to start" bar pinned to the bottom read as a box
+    // to type in (Nathan, Dec 21); the "Scroll down" pill already leads down to the name box, and Start appears once typed.
+    const ready = !!name.value.trim();
+    startBtn.hidden = !ready;
+    startBtn.disabled = !ready;
+    startBtn.textContent = 'Start and play set 1';
   }
 
   async function start() {
     if (busy || !name.value.trim()) return;
     busy = true;
-    startBtn.disabled = true; startBtn.textContent = 'Picking the songs…';
+    startBtn.hidden = false; startBtn.disabled = true; startBtn.textContent = 'Picking the songs…';
     msg.hidden = true;
     try { kv.setItem(NAME_KEY, name.value.trim()); } catch { /* not remembered */ }
     save();

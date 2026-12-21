@@ -923,6 +923,8 @@ function summarize(p) {
     total: (blitz ?? 0) + (closestYear ?? 0),
     yearsOff: c ? num(isObj(c.data) ? c.data.off : 0) : null,
     blitzMs: b ? num(isObj(b.data) ? b.data.timeMs : 0) : null,
+    named: b ? b.songs.filter((s) => s?.final && bzResultOf(s.r).rightMs !== null).length : null,
+    exact: c ? c.songs.filter((s) => s?.final && isObj(s.r) && s.r.distance === 0).length : null,
     flagged: fast >= CONFIG.daily.flagFastCount
   };
 }
@@ -1008,13 +1010,22 @@ function leagueBoards(a) {
     closestYear: r.closestYear,
     streak: currentStreak(st(m.playerId), today)
   }));
-  const halfBoard = (score, tie) => {
+  const halfBoard = (score, tie, blitz) => {
     const list = members.flatMap((m) => {
       const r = byPlayerDay.get(`${m.playerId}|${today}`);
       const v = r ? score(r) : null;
-      return r && v !== null ? [{ m, v, t: inf(tie(r)) }] : [];
+      return r && v !== null ? [{ m, r, v, t: inf(tie(r)), blitz }] : [];
     }).sort((x, y) => y.v - x.v || x.t - y.t || x.m.name.localeCompare(y.m.name));
-    return rank(list, (x, y) => x.v === y.v && x.t === y.t).map((x) => ({ playerId: x.m.playerId, name: x.m.name, rank: x.rank, score: x.v }));
+    return rank(list, (x, y) => x.v === y.v && x.t === y.t).map((x) => ({
+      playerId: x.m.playerId,
+      name: x.m.name,
+      rank: x.rank,
+      score: x.v,
+      named: x.blitz ? x.r.named : null,
+      timeMs: x.blitz ? x.r.blitzMs : null,
+      exact: x.blitz ? null : x.r.exact,
+      yearsOff: x.blitz ? null : x.r.yearsOff
+    }));
   };
   const playedToday = new Set(todayRanked.map((r) => r.playerId));
   const weekDays = Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
@@ -1030,12 +1041,17 @@ function leagueBoards(a) {
     if (n < min) return [];
     return [{ playerId: m.playerId, name: m.name, average: averagesOf(s)[k], best: s.best[k]?.score ?? 0, days: n, bestStreak: s.bestStreak }];
   }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name)), (x, y) => x.average === y.average);
+  const soon = (k) => members.flatMap((m) => {
+    const s = st(m.playerId);
+    const n = k === "day" ? s.days : s.halves[k].days;
+    return n > 0 && n < min ? [{ playerId: m.playerId, name: m.name, days: n }] : [];
+  });
   return {
     date: today,
     weekStart: start,
     today: todayRanked,
-    todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs),
-    todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff),
+    todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs, true),
+    todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff, false),
     notYet: members.filter((m) => !playedToday.has(m.playerId)).map((m) => ({ playerId: m.playerId, name: m.name, streak: currentStreak(st(m.playerId), today) })),
     week: weekBoard("day"),
     weekBlitz: weekBoard("blitz"),
@@ -1043,10 +1059,9 @@ function leagueBoards(a) {
     allTime: allTimeBoard("day"),
     allTimeBlitz: allTimeBoard("blitz"),
     allTimeClosestYear: allTimeBoard("closestYear"),
-    allTimeSoon: members.filter((m) => {
-      const d = st(m.playerId).days;
-      return d > 0 && d < min;
-    }).map((m) => ({ playerId: m.playerId, name: m.name, days: st(m.playerId).days }))
+    allTimeSoon: soon("day"),
+    allTimeBlitzSoon: soon("blitz"),
+    allTimeClosestYearSoon: soon("closestYear")
   };
 }
 
@@ -1156,6 +1171,20 @@ var answerable = (date, now) => {
   const today = dailyDate(now);
   return isDate(date) && (date === today || date === addDays(today, -1));
 };
+async function placesOn(d, playerId, date, leagues) {
+  const out = [];
+  for (const l of leagues) {
+    const members = await d.store.members(l.code);
+    const rows = (await d.store.days(members.map((m) => m.playerId), date)).filter((r) => r.day === date && (r.blitz !== null || r.closestYear !== null));
+    const mine = rows.find((r) => r.playerId === playerId);
+    if (!mine) continue;
+    const rank2 = 1 + rows.filter((r) => compareDays(r, mine) < 0).length;
+    const top = rank2 > 1 ? [...rows].sort(compareDays)[0] : null;
+    const leader = top ? { name: members.find((m) => m.playerId === top.playerId)?.name ?? "", total: top.total } : null;
+    out.push({ code: l.code, name: l.name, rank: rank2, of: rows.length, leader });
+  }
+  return out;
+}
 async function newToken(d, playerId) {
   const token = d.token();
   await d.store.addToken(await hashToken(token), playerId, d.now());
@@ -1295,26 +1324,49 @@ async function handleDaily(d, req) {
       if (!player) return fail("no-player");
       const today = dailyDate(d.now());
       const date = req.date === void 0 ? addDays(today, -1) : req.date;
-      if (!isDate(date) || date >= today) return fail("bad-date");
+      if (!isDate(date) || date > today) return fail("bad-date");
       const [songs, row] = await Promise.all([daySongs(d, date), d.store.result(player.id, date)]);
       const base = todayView(songs, date, row ? row.play : null);
-      const view = { ...base, leagues: [] };
-      if (row && (row.summary.blitz !== null || row.summary.closestYear !== null)) {
-        for (const l of await d.store.leaguesOf(player.id)) {
-          const ids = (await d.store.members(l.league.code)).map((m) => m.playerId);
-          const rows = (await d.store.days(ids, date)).filter((r) => r.day === date && (r.blitz !== null || r.closestYear !== null));
-          const mine = rows.find((r) => r.playerId === player.id);
-          if (!mine) continue;
-          view.leagues.push({ code: l.league.code, name: l.league.name, rank: 1 + rows.filter((r) => compareDays(r, mine) < 0).length, of: rows.length });
-        }
-      }
+      const played = !!row && (row.summary.blitz !== null || row.summary.closestYear !== null);
+      const leagues = played ? (await d.store.leaguesOf(player.id)).map((l) => l.league) : [];
+      const view = { ...base, leagues: await placesOn(d, player.id, date, leagues) };
       return { ok: true, day: view };
     }
     case "my-leagues": {
       const player = await playerOf(d, req.token);
       if (!player) return fail("no-player");
-      const leagues = (await d.store.leaguesOf(player.id)).map((l) => ({ code: l.league.code, name: l.league.name, members: l.members, starter: l.league.starterId === player.id, myName: l.myName }));
+      const mine = await d.store.leaguesOf(player.id);
+      const places = await placesOn(d, player.id, dailyDate(d.now()), mine.map((l) => l.league));
+      const leagues = mine.map((l) => {
+        const p = places.find((x) => x.code === l.league.code);
+        return { code: l.league.code, name: l.league.name, members: l.members, starter: l.league.starterId === player.id, myName: l.myName, today: p ? { rank: p.rank, of: p.of } : null };
+      });
       return { ok: true, leagues };
+    }
+    case "league-rename": {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail("no-player");
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail("no-league");
+      if (league.starterId !== player.id) return fail("not-starter");
+      const name = cleanName(textOf(req.name));
+      if (!name) return fail("empty-league-name");
+      if (name.length > D.leagueNameMax) return fail("league-name-too-long");
+      await d.store.renameLeague(league.code, name);
+      return { ok: true };
+    }
+    case "rename-me": {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail("no-player");
+      const name = cleanName(textOf(req.name));
+      const problem = checkPlayerName(name);
+      if (problem) return fail(problem);
+      const renamed = [], taken = [];
+      for (const l of await d.store.leaguesOf(player.id)) {
+        const r = await d.store.renameMember(l.league.code, player.id, name, nameKey(name));
+        (r === "ok" ? renamed : taken).push(l.league.code);
+      }
+      return { ok: true, renamed, taken };
     }
     case "league-create": {
       const player = await playerOf(d, req.token);

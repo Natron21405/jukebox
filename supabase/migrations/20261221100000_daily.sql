@@ -51,11 +51,15 @@ create table if not exists public.daily_results (
   total         int  not null default 0,
   years_off     int,
   blitz_ms      int,
+  blitz_named   int,
+  cy_exact      int,
   flagged       boolean not null default false,
   version       int  not null default 1,
   updated_at    timestamptz not null default now(),
   primary key (player_id, day)
 );
+alter table public.daily_results add column if not exists blitz_named int;
+alter table public.daily_results add column if not exists cy_exact int;
 create index if not exists daily_results_day_idx on public.daily_results (day);
 create index if not exists daily_results_flagged_idx on public.daily_results (day) where flagged;
 

@@ -111,7 +111,7 @@ describe('Daily scores', () => {
 
 describe('League boards', () => {
   const row = (playerId: string, day: string, blitz: number | null, closestYear: number | null, yearsOff: number | null = 10, blitzMs: number | null = 9000): DayRow =>
-    ({ playerId, day, blitz, closestYear, total: (blitz ?? 0) + (closestYear ?? 0), yearsOff, blitzMs });
+    ({ playerId, day, blitz, closestYear, total: (blitz ?? 0) + (closestYear ?? 0), yearsOff, blitzMs, named: blitz === null ? null : 4, exact: closestYear === null ? null : 2 });
 
   it('streaks count days in a row and still stand the day after', () => {
     const s = statsOf([row('a', '2027-01-01', 100, null), row('a', '2027-01-02', null, 50), row('a', '2027-01-04', 1, 1), row('a', '2027-01-05', 1, 1)]);

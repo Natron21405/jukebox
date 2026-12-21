@@ -166,7 +166,9 @@ describe('Daily server: leagues', () => {
     expect(b2.week.map((r) => [r.name, r.days.map((d) => d !== null)])).toEqual([['Nat', [true, true]], ['Sam', [true, false]]]);
     expect(b2.todayBlitz.map((r) => r.name)).toEqual(['Nat']);
     expect(b2.todayClosestYear).toEqual([]);
-    expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat' }]);
+    expect(b2.todayBlitz[0]).toMatchObject({ named: 5, timeMs: 5 * 2500, exact: null });
+    expect(board.boards.todayClosestYear[0]).toMatchObject({ name: 'Nat', exact: 5, yearsOff: 0, named: null });
+    expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat', today: { rank: 1, of: 1 } }]);
   });
 
   it('the starter can remove a player; a starter who leaves hands the league on', async () => {
@@ -183,6 +185,23 @@ describe('Daily server: leagues', () => {
     expect(ok(await f.api.myLeagues(b.token)).leagues[0]).toMatchObject({ starter: true, members: 1 });
     ok(await f.api.leaveLeague(b.token, code));
     expect(await f.api.peekLeague(code)).toEqual({ ok: false, reason: 'no-league' });
+  });
+
+  it('the starter renames the league; a player changes their name in every league where it is free', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b] = [ok(await f.api.hello()), ok(await f.api.hello())];
+    const one = ok(await f.api.createLeague(a.token, 'One', 'Ann')).code;
+    const two = ok(await f.api.createLeague(a.token, 'Two', 'Ann')).code;
+    ok(await f.api.joinLeague(b.token, one, 'Ben'));
+    ok(await f.api.joinLeague(b.token, two, 'Sam'));
+    expect(await f.api.renameLeague(b.token, one, 'Mine')).toEqual({ ok: false, reason: 'not-starter' });
+    ok(await f.api.renameLeague(a.token, one, '  Miller   Family '));
+    expect(ok(await f.api.peekLeague(one)).name).toBe('Miller Family');
+    // Ann is taken in both; Sam only in Two.
+    expect(ok(await f.api.renameMe(b.token, 'ann'))).toMatchObject({ renamed: [], taken: [one, two] });
+    expect(ok(await f.api.renameMe(b.token, 'Sam'))).toMatchObject({ renamed: [one, two], taken: [] });
+    expect(ok(await f.api.myLeagues(b.token)).leagues.map((l) => l.myName)).toEqual(['Sam', 'Sam']);
+    expect(await f.api.renameMe(b.token, 'x'.repeat(21))).toEqual({ ok: false, reason: 'too-long' });
   });
 
   it('a player can be in at most 20 leagues', async () => {
@@ -238,10 +257,15 @@ describe('Daily server: yesterday', () => {
     ok(await f.api.joinLeague(b.token, code, 'Ben'));
     await playCy(f.api, a.token, f.advance, false);
     await playCy(f.api, b.token, f.advance, true);
-    expect(await f.api.pastDay(a.token, '2027-01-04')).toEqual({ ok: false, reason: 'bad-date' });
+    // Today works too (results screen), tomorrow does not.
+    expect(ok(await f.api.pastDay(a.token, '2027-01-04')).day.leagues).toEqual([{ code, name: 'Fam', rank: 2, of: 2, leader: { name: 'Ben', total: 3571 } }]);
+    expect(await f.api.pastDay(a.token, '2027-01-05')).toEqual({ ok: false, reason: 'bad-date' });
+    expect(ok(await f.api.myLeagues(a.token)).leagues[0].today).toEqual({ rank: 2, of: 2 });
     f.advance(DAY);
+    expect(ok(await f.api.myLeagues(a.token)).leagues[0].today).toBeNull();
     const y = ok(await f.api.pastDay(a.token)).day;
     expect(y).toMatchObject({ date: '2027-01-04', number: 1, leagues: [{ code, name: 'Fam', rank: 2, of: 2 }] });
+    expect(y.me?.summary).toMatchObject({ exact: 0, named: null });
     expect(y.me?.closest_year.songs.map((s) => s.points)).toEqual([2, 2, 2, 2, 2]);
     expect(y.me?.summary.closestYear).toBe(1429);
     // Someone who did not play yesterday gets the day without their play.

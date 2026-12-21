@@ -15,6 +15,8 @@ export type DailyRequest =
   | { action: 'profile'; token: string }
   | { action: 'past-day'; token: string; date?: string }
   | { action: 'my-leagues'; token: string }
+  | { action: 'league-rename'; token: string; code: string; name: string }
+  | { action: 'rename-me'; token: string; name: string }
   | { action: 'league-create'; token: string; name: string; playerName: string }
   | { action: 'league-peek'; code: string }
   | { action: 'league-join'; token: string; code: string; playerName: string }
@@ -56,7 +58,7 @@ export interface ProfileView {
 }
 
 /**
- * A past Daily (default: yesterday) as one player played it: both Dailies with every song answered, the day's scores,
+ * A Daily (default: yesterday; today works too, for the results screen) as one player played it so far: both Dailies with every song answered, the day's scores,
  * and the player's place that day in each of their leagues (among members who played that day). `number` is null when
  * there was no Daily that day; `me` is null when the player did not play it.
  */
@@ -64,10 +66,20 @@ export interface PastDayView {
   date: string;
   number: number | null;
   me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
-  leagues: Array<{ code: string; name: string; rank: number; of: number }>;
+  leagues: LeaguePlace[];
 }
 
-export interface LeagueSummary { code: string; name: string; members: number; starter: boolean; myName: string }
+/**
+ * Your place in one league on one day, among the members who played that day (overall: both Dailies added up).
+ * `leader` is whoever is first when that is not you ("Mom 7,410 is ahead").
+ */
+export interface LeaguePlace { code: string; name: string; rank: number; of: number; leader: { name: string; total: number } | null }
+
+export interface LeagueSummary {
+  code: string; name: string; members: number; starter: boolean; myName: string;
+  /** Your place in it today so far (null until you finish a Daily today). */
+  today: { rank: number; of: number } | null;
+}
 
 export interface LeagueBoardView {
   code: string;
@@ -92,6 +104,7 @@ export type DailyResponse =
   | { ok: true; code: string }
   | { ok: true; name: string; members: number }
   | { ok: true; kind: 'joined' | 'already' }
+  | { ok: true; renamed: string[]; taken: string[] }
   | { ok: true; board: LeagueBoardView }
   | { ok: true; code: string; expiresAt: number }
   | { ok: true };

@@ -30,6 +30,10 @@ export interface DailyApi {
   /** A past Daily as you played it (default yesterday): songs, scores, your place in each league that day. */
   pastDay(token: string, date?: string): Promise<Res<{ day: PastDayView }>>;
   myLeagues(token: string): Promise<Res<{ leagues: LeagueSummary[] }>>;
+  /** The starter renames a league. */
+  renameLeague(token: string, code: string, name: string): Promise<Res<object>>;
+  /** Change your name in every league you are in; `taken` lists leagues where someone already has it (kept as before there). */
+  renameMe(token: string, name: string): Promise<Res<{ renamed: string[]; taken: string[] }>>;
   createLeague(token: string, name: string, playerName: string): Promise<Res<{ code: string }>>;
   peekLeague(code: string): Promise<Res<{ name: string; members: number }>>;
   joinLeague(token: string, code: string, playerName: string): Promise<Res<{ kind: 'joined' | 'already' }>>;
@@ -58,6 +62,8 @@ export function dailyApi(send: DailyTransport): DailyApi {
     pastDay: (token, date) => call({ action: 'past-day', token, ...(date ? { date } : {}) }),
     profile: (token) => call({ action: 'profile', token }),
     myLeagues: (token) => call({ action: 'my-leagues', token }),
+    renameLeague: (token, code, name) => call({ action: 'league-rename', token, code, name }),
+    renameMe: (token, name) => call({ action: 'rename-me', token, name }),
     createLeague: (token, name, playerName) => call({ action: 'league-create', token, name, playerName }),
     peekLeague: (code) => call({ action: 'league-peek', code }),
     joinLeague: (token, code, playerName) => call({ action: 'league-join', token, code, playerName }),
@@ -106,6 +112,7 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
   const links = new Map<string, LinkRow & { usedAt: number | null }>();
   const rowOf = (r: ResultRow): DayRow => ({
     playerId: r.playerId, day: r.day, blitz: r.summary.blitz, closestYear: r.summary.closestYear, total: r.summary.total, yearsOff: r.summary.yearsOff, blitzMs: r.summary.blitzMs,
+    named: r.summary.named, exact: r.summary.exact,
   });
   return {
     putDay: (d) => { days.set(d.date, clone(d)); },
@@ -139,6 +146,12 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
     async insertMember(row, key) {
       if (members.some((m) => m.leagueCode === row.leagueCode && m.key === key && m.playerId !== row.playerId)) return 'taken';
       members.push({ ...clone(row), key });
+      return 'ok';
+    },
+    async renameLeague(code, name) { const l = leagues.get(code); if (l) l.name = name; },
+    async renameMember(code, playerId, name, key) {
+      if (members.some((m) => m.leagueCode === code && m.key === key && m.playerId !== playerId)) return 'taken';
+      for (const m of members) if (m.leagueCode === code && m.playerId === playerId) { m.name = name; m.key = key; }
       return 'ok';
     },
     async deleteMember(code, playerId) { members = members.filter((m) => !(m.leagueCode === code && m.playerId === playerId)); },

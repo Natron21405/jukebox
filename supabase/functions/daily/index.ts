@@ -30,6 +30,7 @@ const statsOf = (r: Row) => ({
 });
 const dayRowOf = (r: Row) => ({
   playerId: r.player_id, day: r.day, blitz: r.blitz, closestYear: r.closest_year, total: r.total, yearsOff: r.years_off, blitzMs: r.blitz_ms,
+  named: r.blitz_named, exact: r.cy_exact,
 });
 const leagueOf = (r: Row) => ({ code: r.code, name: r.name, starterId: r.starter_id, createdAt: ms(r.created_at), lastActiveAt: ms(r.last_active_at) });
 
@@ -78,14 +79,14 @@ const store = {
     if (!r) return null;
     return {
       playerId: r.player_id, day: r.day, play: r.play, version: r.version,
-      summary: { blitz: r.blitz, closestYear: r.closest_year, total: r.total, yearsOff: r.years_off, blitzMs: r.blitz_ms, flagged: r.flagged },
+      summary: { blitz: r.blitz, closestYear: r.closest_year, total: r.total, yearsOff: r.years_off, blitzMs: r.blitz_ms, named: r.blitz_named, exact: r.cy_exact, flagged: r.flagged },
     };
   },
   // deno-lint-ignore no-explicit-any
   async saveResult(row: any, version: number | null, now: number) {
     const s = row.summary;
     const fields = {
-      play: row.play, blitz: s.blitz, closest_year: s.closestYear, total: s.total, years_off: s.yearsOff, blitz_ms: s.blitzMs, flagged: s.flagged,
+      play: row.play, blitz: s.blitz, closest_year: s.closestYear, total: s.total, years_off: s.yearsOff, blitz_ms: s.blitzMs, blitz_named: s.named, cy_exact: s.exact, flagged: s.flagged,
       updated_at: iso(now),
     };
     if (version === null) {
@@ -101,7 +102,7 @@ const store = {
   async days(ids: readonly string[], since: string | null) {
     if (!ids.length) return [];
     const rows = await all((from, to) => {
-      let q = db.from('daily_results').select('player_id, day, blitz, closest_year, total, years_off, blitz_ms').in('player_id', [...ids]);
+      let q = db.from('daily_results').select('player_id, day, blitz, closest_year, total, years_off, blitz_ms, blitz_named, cy_exact').in('player_id', [...ids]);
       if (since) q = q.gte('day', since);
       return q.order('day').order('player_id').range(from, to);
     });
@@ -145,6 +146,15 @@ const store = {
     const { error } = await db.from('daily_league_members').insert({
       league_code: m.leagueCode, player_id: m.playerId, name: m.name, name_key: nameKey, joined_at: iso(m.joinedAt),
     });
+    if (isDup(error)) return 'taken';
+    if (error) throw error;
+    return 'ok';
+  },
+  async renameLeague(code: string, name: string) {
+    must(await db.from('daily_leagues').update({ name }).eq('code', code));
+  },
+  async renameMember(code: string, playerId: string, name: string, nameKey: string) {
+    const { error } = await db.from('daily_league_members').update({ name, name_key: nameKey }).eq('league_code', code).eq('player_id', playerId);
     if (isDup(error)) return 'taken';
     if (error) throw error;
     return 'ok';

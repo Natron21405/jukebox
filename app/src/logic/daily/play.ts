@@ -221,6 +221,9 @@ export interface DaySummary {
   yearsOff: number | null;
   /** Blitz total time on right answers (tie-break 2, less is better); null until that half is done. */
   blitzMs: number | null;
+  /** Blitz titles named (0 to 5) and Closest Year exact years (0 to 5); null until that half is done. */
+  named: number | null;
+  exact: number | null;
   /** Spot check: many near-instant Blitz answers. Shown to Nathan, never removed automatically. */
   flagged: boolean;
 }
@@ -237,6 +240,8 @@ export function summarize(p: DayPlay): DaySummary {
     blitz, closestYear, total: (blitz ?? 0) + (closestYear ?? 0),
     yearsOff: c ? num(isObj(c.data) ? (c.data as unknown as CyData).off : 0) : null,
     blitzMs: b ? num(isObj(b.data) ? (b.data as unknown as BzData).timeMs : 0) : null,
+    named: b ? b.songs.filter((s) => s?.final && bzResultOf(s.r).rightMs !== null).length : null,
+    exact: c ? c.songs.filter((s) => s?.final && isObj(s.r) && (s.r as { distance?: unknown }).distance === 0).length : null,
     flagged: fast >= CONFIG.daily.flagFastCount,
   };
 }

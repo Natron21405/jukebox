@@ -15,6 +15,9 @@ export interface DayRow {
   total: number;
   yearsOff: number | null;
   blitzMs: number | null;
+  /** Blitz titles named and Closest Year exact years (null until that half is done). */
+  named: number | null;
+  exact: number | null;
 }
 
 /** Kept on the player row, recomputed from all their days whenever a half finishes. */
@@ -96,7 +99,11 @@ export interface WeekRow { playerId: string; name: string; rank: number; total: 
 /** Ranked by average day score; `best` is the player's highest day total. */
 export interface AllTimeRow { playerId: string; name: string; rank: number; average: number; best: number; days: number; bestStreak: number }
 /** One Daily alone today: Blitz ranked by its score then less time on right answers; Closest Year by its score then fewer years off. */
-export interface HalfRow { playerId: string; name: string; rank: number; score: number }
+export interface HalfRow {
+  playerId: string; name: string; rank: number; score: number;
+  /** Blitz: titles named and total time on them ("5 of 5 · 11.2 s"). Closest Year: exact years and total years off. */
+  named: number | null; timeMs: number | null; exact: number | null; yearsOff: number | null;
+}
 
 export interface Boards {
   date: string;
@@ -118,6 +125,8 @@ export interface Boards {
   allTimeClosestYear: AllTimeRow[];
   /** Members with fewer than CONFIG.daily.allTimeMinDays days, not yet on All time. */
   allTimeSoon: Array<{ playerId: string; name: string; days: number }>;
+  allTimeBlitzSoon: Array<{ playerId: string; name: string; days: number }>;
+  allTimeClosestYearSoon: Array<{ playerId: string; name: string; days: number }>;
 }
 
 /** Ranks from a sorted list: rows that compare equal share a place (1, 2, 2, 4). */
@@ -151,13 +160,16 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
   const todayRanked = rank(todayRows, (x, y) => compareDays(x.r, y.r) === 0).map(({ m, r, rank: place }) => ({
     playerId: m.playerId, name: m.name, rank: place, total: r.total, blitz: r.blitz, closestYear: r.closestYear, streak: currentStreak(st(m.playerId), today),
   }));
-  const halfBoard = (score: (r: DayRow) => number | null, tie: (r: DayRow) => number | null): HalfRow[] => {
+  const halfBoard = (score: (r: DayRow) => number | null, tie: (r: DayRow) => number | null, blitz: boolean): HalfRow[] => {
     const list = members.flatMap((m) => {
       const r = byPlayerDay.get(`${m.playerId}|${today}`);
       const v = r ? score(r) : null;
-      return r && v !== null ? [{ m, v, t: inf(tie(r)) }] : [];
+      return r && v !== null ? [{ m, r, v, t: inf(tie(r)), blitz }] : [];
     }).sort((x, y) => y.v - x.v || x.t - y.t || x.m.name.localeCompare(y.m.name));
-    return rank(list, (x, y) => x.v === y.v && x.t === y.t).map((x) => ({ playerId: x.m.playerId, name: x.m.name, rank: x.rank, score: x.v }));
+    return rank(list, (x, y) => x.v === y.v && x.t === y.t).map((x) => ({
+      playerId: x.m.playerId, name: x.m.name, rank: x.rank, score: x.v,
+      named: x.blitz ? x.r.named : null, timeMs: x.blitz ? x.r.blitzMs : null, exact: x.blitz ? null : x.r.exact, yearsOff: x.blitz ? null : x.r.yearsOff,
+    }));
   };
   const playedToday = new Set(todayRanked.map((r) => r.playerId));
 
@@ -177,12 +189,18 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
     return [{ playerId: m.playerId, name: m.name, average: averagesOf(s)[k], best: s.best[k]?.score ?? 0, days: n, bestStreak: s.bestStreak }];
   }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name)), (x, y) => x.average === y.average);
 
+  const soon = (k: Pick3) => members.flatMap((m) => {
+    const s = st(m.playerId);
+    const n = k === 'day' ? s.days : s.halves[k].days;
+    return n > 0 && n < min ? [{ playerId: m.playerId, name: m.name, days: n }] : [];
+  });
+
   return {
     date: today,
     weekStart: start,
     today: todayRanked,
-    todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs),
-    todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff),
+    todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs, true),
+    todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff, false),
     notYet: members.filter((m) => !playedToday.has(m.playerId)).map((m) => ({ playerId: m.playerId, name: m.name, streak: currentStreak(st(m.playerId), today) })),
     week: weekBoard('day'),
     weekBlitz: weekBoard('blitz'),
@@ -190,6 +208,8 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
     allTime: allTimeBoard('day'),
     allTimeBlitz: allTimeBoard('blitz'),
     allTimeClosestYear: allTimeBoard('closestYear'),
-    allTimeSoon: members.filter((m) => { const d = st(m.playerId).days; return d > 0 && d < min; }).map((m) => ({ playerId: m.playerId, name: m.name, days: st(m.playerId).days })),
+    allTimeSoon: soon('day'),
+    allTimeBlitzSoon: soon('blitz'),
+    allTimeClosestYearSoon: soon('closestYear'),
   };
 }

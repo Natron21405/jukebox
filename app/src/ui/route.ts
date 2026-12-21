@@ -1,8 +1,7 @@
 import { cleanRoomCode } from '../logic';
 import { cleanMatchCode } from '../logic/match/engine';
 
-export type HowTab = 'blitz' | 'snippet' | 'closest-year' | 'timeline' | 'host';
-const HOW_TABS: readonly HowTab[] = ['blitz', 'snippet', 'closest-year', 'timeline', 'host'];
+export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
 export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
   | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' };
 
@@ -66,6 +65,8 @@ export const HOST_HASH = '#/host';
 export const HOST_AGAIN_HASH = '#/host/again';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';
+/** The How to play tabs that can be opened by address; a bare #/how opens the first. */
+const HOW_TABS: readonly HowTab[] = ['blitz', 'snippet', 'closest-year', 'timeline', 'host'];
 export const TURNS_HASH = '#/turns';
 export const TERMS_HASH = '#/terms';
 export const PRIVACY_HASH = '#/privacy';

@@ -35,7 +35,7 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
   it('Choose a game: four cards with name, blurb and tags; arrows move the choice and Space carries on', async () => {
     const root = await open();
     const cards = [...root.querySelectorAll('.game-card')];
-    expect(cards.map((c) => q(c, '.game-name')!.textContent)).toEqual(['Closest Year', 'Timeline', 'Blitz', 'Snippet']);
+    expect(cards.map((c) => q(c, '.game-name')!.textContent)).toEqual(['Blitz', 'Snippet', 'Closest Year', 'Timeline']);
     for (const c of cards) {
       expect(q(c, 'svg')).not.toBeNull();
       expect(q(c, '.game-blurb')!.textContent!.length).toBeGreaterThan(20);
@@ -43,18 +43,20 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
     }
     expect(q(root, '[data-action=use-game]')!.textContent).toBe('Next');
     expect(root.textContent).toContain('Pick a game to carry on.'); // nothing preselected
-    key('ArrowDown'); // the first arrow lands on Closest Year
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
-    expect(root.textContent).toContain('You can change this later from the lobby.');
-    key('ArrowDown'); // to Blitz, under Closest Year
+    key('ArrowDown'); // the first arrow lands on Blitz
     expect(q(root, '[data-mode=blitz]')!.getAttribute('aria-checked')).toBe('true');
+    expect(root.textContent).toContain('You can change this later from the lobby.');
+    key('ArrowDown'); // to Closest Year, under Blitz
+    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('true');
     key('ArrowRight');
+    expect(view(root).getAttribute('data-game')).toBe('timeline');
+    key('ArrowUp');
     expect(view(root).getAttribute('data-game')).toBe('snippet');
     key(' ');
     expect(view(root).getAttribute('data-view')).toBe('main');
     expect(view(root).getAttribute('data-game')).toBe('snippet');
-    expect(pickByArrow('closest_year', 'ArrowLeft')).toBeNull();
-    expect(pickByArrow('timeline', 'ArrowDown')).toBe('snippet');
+    expect(pickByArrow('blitz', 'ArrowLeft')).toBeNull();
+    expect(pickByArrow('snippet', 'ArrowDown')).toBe('timeline');
   });
 
   it('Blitz: Players name the (song title by default) above Sound, Songs 15, its rules line; More options has Time per song', async () => {

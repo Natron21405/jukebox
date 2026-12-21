@@ -59,8 +59,11 @@ describe('Duel through the phone screens', () => {
     const nathan = phone();
     const sam = phone();
 
-    // Nathan: start page (defaults: Duel, Closest Year, 3 sets of 5).
+    // Nathan: start page (defaults: Duel, Blitz, 3 sets of 5), then picks Closest Year.
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    expect([...nathan.root.querySelectorAll('[data-game]')].map((b) => b.getAttribute('data-game'))).toEqual(['blitz', 'snippet', 'closest_year', 'timeline']);
+    expect(q(nathan.root, '[data-game=blitz]')!.getAttribute('aria-pressed')).toBe('true');
+    q(nathan.root, '[data-game=closest_year]')!.click();
     expect(q(nathan.root, '[data-kind=duel]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(nathan.root, '[data-summary]')!.textContent).toContain('15 songs');
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
@@ -142,6 +145,7 @@ describe('Duel through the phone screens', () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const nathan = phone();
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    q(nathan.root, '[data-game=closest_year]')!.click();
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();
@@ -175,6 +179,7 @@ describe('Duel through the phone screens', () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const nathan = phone();
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    q(nathan.root, '[data-game=closest_year]')!.click();
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();

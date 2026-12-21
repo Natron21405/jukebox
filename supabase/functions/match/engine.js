@@ -1325,30 +1325,6 @@ var cyPoints = CONFIG.closestYear.pointsTable.map((r) => r.points);
 var listOr = (xs) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
 var MODES = [
   {
-    id: "closest_year",
-    name: "Closest Year",
-    blurb: "Hear a song, set its year and name the artist. Closer guesses score more.",
-    facts: ["Year + artist", "Rounds"],
-    icon: "gauge",
-    length: { key: "rounds", label: "Rounds", unit: "rounds", fact: "rounds" },
-    namesTarget: false,
-    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
-    speed: false,
-    rulesLine: `${listOr(cyPoints)} points by how close the year is. The artist counts too.`
-  },
-  {
-    id: "timeline",
-    name: "Timeline",
-    blurb: "Place each song in your own timeline, older to newer. First to fill it wins.",
-    facts: ["Song order", "Cards to win"],
-    icon: "timeline",
-    length: { key: "targetCards", label: "Cards to win", unit: "cards", fact: "cards to win" },
-    namesTarget: false,
-    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
-    speed: false,
-    rulesLine: `Everyone starts with ${CONFIG.timeline.startingCards} cards. Place a song right to keep it.`
-  },
-  {
     id: "blitz",
     name: "Blitz",
     blurb: "Type the song title or the artist before anyone else. Faster answers score more.",
@@ -1371,9 +1347,32 @@ var MODES = [
     timer: null,
     speed: true,
     rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(" \u2192 ")} s \xB7 ${CONFIG.snippet.windowSeconds + (CONFIG.snippet.extraWindowSeconds[0] ?? 0)} s to answer the first clip, ${CONFIG.snippet.windowSeconds} s the rest \xB7 players can pass`
+  },
+  {
+    id: "closest_year",
+    name: "Closest Year",
+    blurb: "Hear a song, set its year and name the artist. Closer guesses score more.",
+    facts: ["Year + artist", "Rounds"],
+    icon: "gauge",
+    length: { key: "rounds", label: "Rounds", unit: "rounds", fact: "rounds" },
+    namesTarget: false,
+    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
+    speed: false,
+    rulesLine: `${listOr(cyPoints)} points by how close the year is. The artist counts too.`
+  },
+  {
+    id: "timeline",
+    name: "Timeline",
+    blurb: "Place each song in your own timeline, older to newer. First to fill it wins.",
+    facts: ["Song order", "Cards to win"],
+    icon: "timeline",
+    length: { key: "targetCards", label: "Cards to win", unit: "cards", fact: "cards to win" },
+    namesTarget: false,
+    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
+    speed: false,
+    rulesLine: `Everyone starts with ${CONFIG.timeline.startingCards} cards. Place a song right to keep it.`
   }
 ];
-var DEFAULT_MODE = MODES[0].id;
 var MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.id, m.name]));
 var BY_ID = new Map(MODES.map((m) => [m.id, m]));
 

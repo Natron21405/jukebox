@@ -193,7 +193,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, 'a[data-action=home]')!.getAttribute('href')).toBe('#/');
     // Choose a game: four cards in the registry's order, none chosen yet (Nathan: the host must pick one).
     expect(q(root, '[data-view=pick]')).not.toBeNull();
-    expect([...root.querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'))).toEqual(['closest_year', 'timeline', 'blitz', 'snippet']);
+    expect([...root.querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'))).toEqual(['blitz', 'snippet', 'closest_year', 'timeline']);
     expect(root.querySelectorAll('.game-card[aria-checked=true]').length).toBe(0);
     expect(q<HTMLButtonElement>(root, '[data-action=use-game]')!.disabled).toBe(true);
     expect(q(root, '[data-action=pick-back]')).toBeNull(); // nothing to go back to
@@ -334,8 +334,8 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const root = newRoot();
     track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('false'); // nothing preselected; shown first
-    expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');
+    expect(q(root, '[data-mode=blitz]')!.getAttribute('aria-checked')).toBe('false'); // nothing preselected; shown first
+    expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('blitz');
     q(root, '[data-mode=timeline]')!.click();
     q(root, '[data-action=use-game]')!.click();
     await tick();

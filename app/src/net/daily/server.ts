@@ -9,7 +9,7 @@ import type { MatchSong } from '../../logic/match/types';
 import { nameKey } from '../../logic/names';
 import { randomIndex, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
-import type { LeaguePlace, PastDayView, BestDayView, BestHalfView, DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
+import type { ScoreToBeat, LeaguePlace, PastDayView, BestDayView, BestHalfView, DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
 
 /**
  * The Daily server: one entry point, `handleDaily`, that the Supabase Edge Function (supabase/functions/daily) and the
@@ -168,11 +168,13 @@ async function withPlay(
   return fail('busy');
 }
 
-function todayView(songs: DaySongs | null, date: string, p: DayPlay | null): TodayView {
-  if (!songs) return { date, number: null, me: null };
-  if (!p) return { date, number: songs.number, me: null };
+const NO_BEAT: TodayView['toBeat'] = { blitz: null, closestYear: null };
+
+function todayView(songs: DaySongs | null, date: string, p: DayPlay | null, toBeat = NO_BEAT): TodayView {
+  if (!songs) return { date, number: null, me: null, toBeat };
+  if (!p) return { date, number: songs.number, me: null, toBeat };
   return {
-    date, number: songs.number,
+    date, number: songs.number, toBeat,
     me: { blitz: halfView('blitz', p.blitz, songs.blitz), closest_year: halfView('closest_year', p.closest_year, songs.closest_year), summary: summarize(p) },
   };
 }
@@ -197,6 +199,25 @@ async function placesOn(d: DailyDeps, playerId: string, date: string, leagues: R
     out.push({ code: l.code, name: l.name, rank, of: rows.length, leader });
   }
   return out;
+}
+
+/** Today's best Blitz and Closest Year scores among everyone in a player's leagues, the player left out. */
+async function scoresToBeat(d: DailyDeps, playerId: string, date: string): Promise<TodayView['toBeat']> {
+  const names = new Map<string, string>();
+  for (const l of await d.store.leaguesOf(playerId)) {
+    for (const m of await d.store.members(l.league.code)) if (m.playerId !== playerId && !names.has(m.playerId)) names.set(m.playerId, m.name);
+  }
+  if (!names.size) return NO_BEAT;
+  const rows = (await d.store.days([...names.keys()], date)).filter((r) => r.day === date);
+  const top = (pick: (r: DayRow) => number | null): ScoreToBeat | null => {
+    let best: ScoreToBeat | null = null;
+    for (const r of rows) {
+      const v = pick(r);
+      if (v !== null && (!best || v > best.score)) best = { name: names.get(r.playerId) ?? '', score: v };
+    }
+    return best;
+  };
+  return { blitz: top((r) => r.blitz), closestYear: top((r) => r.closestYear) };
 }
 
 async function newToken(d: DailyDeps, playerId: string): Promise<string> {
@@ -249,10 +270,10 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const songs = await daySongs(d, date);
       const player = await playerOf(d, req.token);
       if (!songs || !player) return { ok: true, today: todayView(songs, date, null) };
-      const row = await d.store.result(player.id, date);
+      const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
       const p = row?.play ?? emptyPlay();
       tickPlay(p, songs, now); // shown up to date; the next play call saves it
-      return { ok: true, today: todayView(songs, date, p) };
+      return { ok: true, today: todayView(songs, date, p, toBeat) };
     }
 
     case 'start': {

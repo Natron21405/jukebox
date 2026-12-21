@@ -171,6 +171,10 @@ describe('Daily server: leagues', () => {
     await playCy(f.api, sam.token, f.advance, false);
     const board = ok(await f.api.board(sam.token, code)).board;
     expect(board).toMatchObject({ name: 'Miller Family', starter: false, me: sam.playerId });
+    // Score to beat: the best of everyone else in your leagues, per game; nothing where nobody else has played.
+    expect(ok(await f.api.today(sam.token)).today.toBeat).toEqual({ blitz: null, closestYear: { name: 'Nat', score: 3750 } });
+    expect(ok(await f.api.today(nat.token)).today.toBeat).toEqual({ blitz: null, closestYear: { name: 'Sam', score: 2250 } });
+    expect(ok(await f.api.today(leo.token)).today.toBeat).toEqual({ blitz: null, closestYear: null });
     // Before joining, Leo sees today's full board from the link.
     const peek = ok(await f.api.peekLeague(code));
     expect(peek.today.map((r) => [r.name, r.total])).toEqual([['Nat', 3750], ['Sam', 2250]]);

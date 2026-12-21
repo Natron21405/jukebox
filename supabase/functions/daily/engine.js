@@ -1167,12 +1167,14 @@ async function withPlay(d, playerId, songs, act) {
   }
   return fail("busy");
 }
-function todayView(songs, date, p) {
-  if (!songs) return { date, number: null, me: null };
-  if (!p) return { date, number: songs.number, me: null };
+var NO_BEAT = { blitz: null, closestYear: null };
+function todayView(songs, date, p, toBeat = NO_BEAT) {
+  if (!songs) return { date, number: null, me: null, toBeat };
+  if (!p) return { date, number: songs.number, me: null, toBeat };
   return {
     date,
     number: songs.number,
+    toBeat,
     me: { blitz: halfView("blitz", p.blitz, songs.blitz), closest_year: halfView("closest_year", p.closest_year, songs.closest_year), summary: summarize(p) }
   };
 }
@@ -1193,6 +1195,23 @@ async function placesOn(d, playerId, date, leagues) {
     out.push({ code: l.code, name: l.name, rank: rank2, of: rows.length, leader });
   }
   return out;
+}
+async function scoresToBeat(d, playerId, date) {
+  const names = /* @__PURE__ */ new Map();
+  for (const l of await d.store.leaguesOf(playerId)) {
+    for (const m of await d.store.members(l.league.code)) if (m.playerId !== playerId && !names.has(m.playerId)) names.set(m.playerId, m.name);
+  }
+  if (!names.size) return NO_BEAT;
+  const rows = (await d.store.days([...names.keys()], date)).filter((r) => r.day === date);
+  const top = (pick) => {
+    let best = null;
+    for (const r of rows) {
+      const v = pick(r);
+      if (v !== null && (!best || v > best.score)) best = { name: names.get(r.playerId) ?? "", score: v };
+    }
+    return best;
+  };
+  return { blitz: top((r) => r.blitz), closestYear: top((r) => r.closestYear) };
 }
 async function newToken(d, playerId) {
   const token = d.token();
@@ -1239,10 +1258,10 @@ async function handleDaily(d, req) {
       const songs = await daySongs(d, date);
       const player = await playerOf(d, req.token);
       if (!songs || !player) return { ok: true, today: todayView(songs, date, null) };
-      const row = await d.store.result(player.id, date);
+      const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
       const p = row?.play ?? emptyPlay();
       tickPlay(p, songs, now);
-      return { ok: true, today: todayView(songs, date, p) };
+      return { ok: true, today: todayView(songs, date, p, toBeat) };
     }
     case "start": {
       if (!isHalf(req.half)) return fail("bad-request");

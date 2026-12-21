@@ -35,7 +35,14 @@ export interface TodayView {
   number: number | null;
   /** This player's halves, or null without a (known) token. */
   me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
+  /**
+   * The score to beat while playing: today's highest score for each game among everyone in all of this player's
+   * leagues, not counting the player. Null for a game nobody else has finished today (and without a token).
+   */
+  toBeat: { blitz: ScoreToBeat | null; closestYear: ScoreToBeat | null };
 }
+
+export interface ScoreToBeat { name: string; score: number }
 
 /** A best day: its date, Daily number, day total, and both Dailies with your answers. */
 export interface BestDayView { date: string; number: number; score: number; blitz: HalfView; closestYear: HalfView }

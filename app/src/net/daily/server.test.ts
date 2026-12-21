@@ -155,6 +155,7 @@ describe('Daily server: leagues', () => {
     await playCy(f.api, sam.token, f.advance, false);
     const board = ok(await f.api.board(sam.token, code)).board;
     expect(board).toMatchObject({ name: 'Miller Family', starter: false, me: sam.playerId });
+    expect(ok(await f.api.board(nat.token, code)).board.starter).toBe(true); // only the starter gets the settings gear
     expect(board.boards.today.map((r) => [r.name, r.rank, r.closestYear, r.streak])).toEqual([['Nat', 1, 3571, 1], ['Sam', 2, 1429, 1]]);
     // Next day: Nat plays again, Sam does not.
     f.advance(DAY);
@@ -224,6 +225,28 @@ describe('Daily server: profile', () => {
     expect(pr.best.day?.blitz.songs).toHaveLength(5);
     expect(pr.best.day?.closestYear.started).toBe(false);
     expect(pr.average).toBe(Math.round((3571 + 5 * 958) / 2));
+    expect(pr.averages).toEqual({ day: Math.round((3571 + 5 * 958) / 2), blitz: 5 * 958, closestYear: 3571 });
+    expect(pr.played).toEqual({ blitz: 1, closestYear: 1 });
+  });
+});
+
+describe('Daily server: yesterday', () => {
+  it("gives yesterday's songs, scores and league places, never today's", async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b] = [ok(await f.api.hello()), ok(await f.api.hello())];
+    const { code } = ok(await f.api.createLeague(a.token, 'Fam', 'Ann'));
+    ok(await f.api.joinLeague(b.token, code, 'Ben'));
+    await playCy(f.api, a.token, f.advance, false);
+    await playCy(f.api, b.token, f.advance, true);
+    expect(await f.api.pastDay(a.token, '2027-01-04')).toEqual({ ok: false, reason: 'bad-date' });
+    f.advance(DAY);
+    const y = ok(await f.api.pastDay(a.token)).day;
+    expect(y).toMatchObject({ date: '2027-01-04', number: 1, leagues: [{ code, name: 'Fam', rank: 2, of: 2 }] });
+    expect(y.me?.closest_year.songs.map((s) => s.points)).toEqual([2, 2, 2, 2, 2]);
+    expect(y.me?.summary.closestYear).toBe(1429);
+    // Someone who did not play yesterday gets the day without their play.
+    const c = ok(await f.api.hello());
+    expect(ok(await f.api.pastDay(c.token)).day).toMatchObject({ number: 1, me: null, leagues: [] });
   });
 });
 

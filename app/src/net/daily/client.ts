@@ -5,7 +5,7 @@ import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import type { KV } from '../storage';
-import type { DailyRequest, DailyResponse, LeagueBoardView, LeagueSummary, ProfileView, TodayView } from './protocol';
+import type { DailyRequest, DailyResponse, LeagueBoardView, LeagueSummary, PastDayView, ProfileView, TodayView } from './protocol';
 import { handleDaily, type DailyStore, type DayRecord, type LeagueRow, type LinkRow, type MemberRow, type ResultRow } from './server';
 
 /**
@@ -27,6 +27,8 @@ export interface DailyApi {
   retry(token: string, date: string, half: Half, index: number): Promise<Res<{ date: string; song: DailyStartedSong }>>;
   /** Your profile: days played, average, streaks, and your best day, best Blitz and best Closest Year with their songs. */
   profile(token: string): Promise<Res<{ profile: ProfileView }>>;
+  /** A past Daily as you played it (default yesterday): songs, scores, your place in each league that day. */
+  pastDay(token: string, date?: string): Promise<Res<{ day: PastDayView }>>;
   myLeagues(token: string): Promise<Res<{ leagues: LeagueSummary[] }>>;
   createLeague(token: string, name: string, playerName: string): Promise<Res<{ code: string }>>;
   peekLeague(code: string): Promise<Res<{ name: string; members: number }>>;
@@ -53,6 +55,7 @@ export function dailyApi(send: DailyTransport): DailyApi {
     start: (token, half) => call({ action: 'start', token, half }),
     answer: (token, date, half, index, input, elapsedMs) => call({ action: 'answer', token, date, half, index, input, elapsedMs }),
     retry: (token, date, half, index) => call({ action: 'retry', token, date, half, index }),
+    pastDay: (token, date) => call({ action: 'past-day', token, ...(date ? { date } : {}) }),
     profile: (token) => call({ action: 'profile', token }),
     myLeagues: (token) => call({ action: 'my-leagues', token }),
     createLeague: (token, name, playerName) => call({ action: 'league-create', token, name, playerName }),

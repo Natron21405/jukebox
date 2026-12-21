@@ -13,6 +13,7 @@ export type DailyRequest =
   | { action: 'answer'; token: string; date: string; half: Half; index: number; input: unknown; elapsedMs: number | null }
   | { action: 'retry'; token: string; date: string; half: Half; index: number }
   | { action: 'profile'; token: string }
+  | { action: 'past-day'; token: string; date?: string }
   | { action: 'my-leagues'; token: string }
   | { action: 'league-create'; token: string; name: string; playerName: string }
   | { action: 'league-peek'; code: string }
@@ -44,10 +45,26 @@ export interface ProfileView {
   /** Days with at least one Daily finished, and the average day score over them (0 with no days). */
   days: number;
   average: number;
+  /** Averages: day total over all days played; each Daily over the days that Daily was played. 0 with none. */
+  averages: { day: number; blitz: number; closestYear: number };
+  /** Days each Daily was played. */
+  played: { blitz: number; closestYear: number };
   /** Days in a row still standing today (0 once a day is missed), and the longest ever. */
   streak: number;
   bestStreak: number;
   best: { day: BestDayView | null; blitz: BestHalfView | null; closestYear: BestHalfView | null };
+}
+
+/**
+ * A past Daily (default: yesterday) as one player played it: both Dailies with every song answered, the day's scores,
+ * and the player's place that day in each of their leagues (among members who played that day). `number` is null when
+ * there was no Daily that day; `me` is null when the player did not play it.
+ */
+export interface PastDayView {
+  date: string;
+  number: number | null;
+  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
+  leagues: Array<{ code: string; name: string; rank: number; of: number }>;
 }
 
 export interface LeagueSummary { code: string; name: string; members: number; starter: boolean; myName: string }
@@ -70,6 +87,7 @@ export type DailyResponse =
   | { ok: true; date: string; song: DailyStartedSong }
   | { ok: true; outcome: AnswerOutcome; half: HalfView; summary: DaySummary }
   | { ok: true; profile: ProfileView }
+  | { ok: true; day: PastDayView }
   | { ok: true; leagues: LeagueSummary[] }
   | { ok: true; code: string }
   | { ok: true; name: string; members: number }

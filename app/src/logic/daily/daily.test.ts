@@ -144,5 +144,27 @@ describe('League boards', () => {
     const rows = days.map((d, i) => row('a', d, 1000 * i, 0));
     const b = leagueBoards({ members: [{ playerId: 'a', name: 'A' }], stats: new Map([['a', statsOf(rows)]]), rows: [], today: '2027-01-05' });
     expect(b.allTime).toEqual([{ playerId: 'a', name: 'A', rank: 1, average: 2000, best: 4000, days: 5, bestStreak: 5 }]);
+    expect(b.allTimeBlitz).toEqual([{ playerId: 'a', name: 'A', rank: 1, average: 2000, best: 4000, days: 5, bestStreak: 5 }]);
+    expect(b.allTimeClosestYear.map((r) => [r.average, r.best])).toEqual([[0, 0]]);
+  });
+
+  it('each Daily has its own week and All time boards, averaged over the days it was played', () => {
+    const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'];
+    // A plays Blitz every day (3000) and Closest Year on 4 days (2000); B plays Closest Year every day (4000) only.
+    const rows = [
+      ...days.map((d) => row('a', d, 3000, d === '2027-01-08' ? null : 2000)),
+      ...days.map((d) => row('b', d, null, 4000)),
+    ];
+    const stats = new Map(['a', 'b'].map((id) => [id, statsOf(rows.filter((r) => r.playerId === id))]));
+    const members = [{ playerId: 'a', name: 'A' }, { playerId: 'b', name: 'B' }];
+    const b = leagueBoards({ members, stats, rows, today: '2027-01-08' });
+    expect(b.week.map((r) => [r.name, r.total])).toEqual([['A', 23000], ['B', 20000]]);
+    expect(b.weekBlitz.map((r) => [r.name, r.total, r.days])).toEqual([['A', 15000, [3000, 3000, 3000, 3000, 3000]]]);
+    expect(b.weekClosestYear.map((r) => [r.name, r.total, r.days[4]])).toEqual([['B', 20000, 4000], ['A', 8000, null]]);
+    expect(b.allTime.map((r) => [r.name, r.average, r.best])).toEqual([['A', 4600, 5000], ['B', 4000, 4000]]);
+    expect(b.allTimeBlitz.map((r) => r.name)).toEqual(['A']);
+    // A has only 4 Closest Year days: not on that board yet.
+    expect(b.allTimeClosestYear.map((r) => [r.name, r.average, r.days])).toEqual([['B', 4000, 5]]);
+    expect(stats.get('a')!.halves).toEqual({ blitz: { days: 5, total: 15000 }, closestYear: { days: 4, total: 8000 } });
   });
 });

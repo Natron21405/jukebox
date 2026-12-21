@@ -1,7 +1,7 @@
 import { CONFIG } from '../../logic/config';
 import {
   addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, retrySong, startHalf,
-  currentStreak, statsOf, summarize, tickHalf, weekStart,
+  averagesOf, compareDays, currentStreak, statsOf, summarize, tickHalf, weekStart,
   type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
 } from '../../logic/daily';
 import { cleanName } from '../../logic/match/engine';
@@ -9,7 +9,7 @@ import type { MatchSong } from '../../logic/match/types';
 import { nameKey } from '../../logic/names';
 import { randomIndex, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
-import type { BestDayView, BestHalfView, DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
+import type { PastDayView, BestDayView, BestHalfView, DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
 
 /**
  * The Daily server: one entry point, `handleDaily`, that the Supabase Edge Function (supabase/functions/daily) and the
@@ -315,10 +315,32 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       return {
         ok: true,
         profile: {
-          playerId: player.id, days: st.days, average: st.days ? Math.round(st.total / st.days) : 0,
+          playerId: player.id, days: st.days, average: averagesOf(st).day, averages: averagesOf(st),
+          played: { blitz: st.halves.blitz.days, closestYear: st.halves.closestYear.days },
           streak: currentStreak(st, dailyDate(d.now())), bestStreak: st.bestStreak, best: { day, blitz, closestYear },
         },
       };
+    }
+
+    case 'past-day': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const today = dailyDate(d.now());
+      const date = req.date === undefined ? addDays(today, -1) : req.date;
+      if (!isDate(date) || date >= today) return fail('bad-date'); // today's songs stay with 'today'
+      const [songs, row] = await Promise.all([daySongs(d, date), d.store.result(player.id, date)]);
+      const base = todayView(songs, date, row ? row.play : null);
+      const view: PastDayView = { ...base, leagues: [] };
+      if (row && (row.summary.blitz !== null || row.summary.closestYear !== null)) {
+        for (const l of await d.store.leaguesOf(player.id)) {
+          const ids = (await d.store.members(l.league.code)).map((m) => m.playerId);
+          const rows = (await d.store.days(ids, date)).filter((r) => r.day === date && (r.blitz !== null || r.closestYear !== null));
+          const mine = rows.find((r) => r.playerId === player.id);
+          if (!mine) continue;
+          view.leagues.push({ code: l.league.code, name: l.league.name, rank: 1 + rows.filter((r) => compareDays(r, mine) < 0).length, of: rows.length });
+        }
+      }
+      return { ok: true, day: view };
     }
 
     case 'my-leagues': {

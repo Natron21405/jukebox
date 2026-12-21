@@ -933,8 +933,9 @@ function halfView(half, h, songs) {
 }
 
 // app/src/logic/daily/boards.ts
+var noHalves = () => ({ blitz: { days: 0, total: 0 }, closestYear: { days: 0, total: 0 } });
 var noBests = () => ({ day: null, blitz: null, closestYear: null });
-var noStats = () => ({ days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null, best: noBests() });
+var noStats = () => ({ days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null, best: noBests(), halves: noHalves() });
 function bestsOf(rows) {
   const out = noBests();
   const keep = (cur, score, date) => score === null ? cur : !cur || score > cur.score || score === cur.score && date < cur.date ? { score, date } : cur;
@@ -946,6 +947,24 @@ function bestsOf(rows) {
   }
   return out;
 }
+function halvesOf(rows) {
+  const out = noHalves();
+  for (const r of rows) {
+    if (r.blitz !== null) {
+      out.blitz.days++;
+      out.blitz.total += r.blitz;
+    }
+    if (r.closestYear !== null) {
+      out.closestYear.days++;
+      out.closestYear.total += r.closestYear;
+    }
+  }
+  return out;
+}
+function averagesOf(s) {
+  const avg = (t, d) => d ? Math.round(t / d) : 0;
+  return { day: avg(s.total, s.days), blitz: avg(s.halves.blitz.total, s.halves.blitz.days), closestYear: avg(s.halves.closestYear.total, s.halves.closestYear.days) };
+}
 var counted = (r) => r.blitz !== null || r.closestYear !== null;
 function statsOf(rows) {
   const days = [...new Set(rows.filter(counted).map((r) => r.day))].sort();
@@ -955,7 +974,7 @@ function statsOf(rows) {
     streak = i > 0 && daysBetween(days[i - 1], days[i]) === 1 ? streak + 1 : 1;
     best = Math.max(best, streak);
   }
-  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null, best: bestsOf(rows) };
+  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null, best: bestsOf(rows), halves: halvesOf(rows) };
 }
 var currentStreak = (s, today) => s.lastDay !== null && daysBetween(s.lastDay, today) <= 1 ? s.streak : 0;
 function rank(sorted, same) {
@@ -999,15 +1018,18 @@ function leagueBoards(a) {
   };
   const playedToday = new Set(todayRanked.map((r) => r.playerId));
   const weekDays = Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
-  const week = members.map((m) => {
-    const days = weekDays.map((d) => byPlayerDay.get(`${m.playerId}|${d}`)?.total ?? null);
+  const scoreOf = (r, k) => !r ? null : k === "day" ? r.total : k === "blitz" ? r.blitz : r.closestYear;
+  const weekBoard = (k) => rank(members.map((m) => {
+    const days = weekDays.map((d) => scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
     return { playerId: m.playerId, name: m.name, total: days.reduce((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
-  }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name));
+  }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
   const min = CONFIG.daily.allTimeMinDays;
-  const allTime = members.filter((m) => st(m.playerId).days >= min).map((m) => {
+  const allTimeBoard = (k) => rank(members.flatMap((m) => {
     const s = st(m.playerId);
-    return { playerId: m.playerId, name: m.name, average: Math.round(s.total / s.days), best: s.best.day?.score ?? 0, days: s.days, bestStreak: s.bestStreak };
-  }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name));
+    const n = k === "day" ? s.days : s.halves[k].days;
+    if (n < min) return [];
+    return [{ playerId: m.playerId, name: m.name, average: averagesOf(s)[k], best: s.best[k]?.score ?? 0, days: n, bestStreak: s.bestStreak }];
+  }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name)), (x, y) => x.average === y.average);
   return {
     date: today,
     weekStart: start,
@@ -1015,8 +1037,12 @@ function leagueBoards(a) {
     todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs),
     todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff),
     notYet: members.filter((m) => !playedToday.has(m.playerId)).map((m) => ({ playerId: m.playerId, name: m.name, streak: currentStreak(st(m.playerId), today) })),
-    week: rank(week, (x, y) => x.total === y.total),
-    allTime: rank(allTime, (x, y) => x.average === y.average),
+    week: weekBoard("day"),
+    weekBlitz: weekBoard("blitz"),
+    weekClosestYear: weekBoard("closestYear"),
+    allTime: allTimeBoard("day"),
+    allTimeBlitz: allTimeBoard("blitz"),
+    allTimeClosestYear: allTimeBoard("closestYear"),
     allTimeSoon: members.filter((m) => {
       const d = st(m.playerId).days;
       return d > 0 && d < min;
@@ -1255,12 +1281,34 @@ async function handleDaily(d, req) {
         profile: {
           playerId: player.id,
           days: st.days,
-          average: st.days ? Math.round(st.total / st.days) : 0,
+          average: averagesOf(st).day,
+          averages: averagesOf(st),
+          played: { blitz: st.halves.blitz.days, closestYear: st.halves.closestYear.days },
           streak: currentStreak(st, dailyDate(d.now())),
           bestStreak: st.bestStreak,
           best: { day, blitz, closestYear }
         }
       };
+    }
+    case "past-day": {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail("no-player");
+      const today = dailyDate(d.now());
+      const date = req.date === void 0 ? addDays(today, -1) : req.date;
+      if (!isDate(date) || date >= today) return fail("bad-date");
+      const [songs, row] = await Promise.all([daySongs(d, date), d.store.result(player.id, date)]);
+      const base = todayView(songs, date, row ? row.play : null);
+      const view = { ...base, leagues: [] };
+      if (row && (row.summary.blitz !== null || row.summary.closestYear !== null)) {
+        for (const l of await d.store.leaguesOf(player.id)) {
+          const ids = (await d.store.members(l.league.code)).map((m) => m.playerId);
+          const rows = (await d.store.days(ids, date)).filter((r) => r.day === date && (r.blitz !== null || r.closestYear !== null));
+          const mine = rows.find((r) => r.playerId === player.id);
+          if (!mine) continue;
+          view.leagues.push({ code: l.league.code, name: l.league.name, rank: 1 + rows.filter((r) => compareDays(r, mine) < 0).length, of: rows.length });
+        }
+      }
+      return { ok: true, day: view };
     }
     case "my-leagues": {
       const player = await playerOf(d, req.token);

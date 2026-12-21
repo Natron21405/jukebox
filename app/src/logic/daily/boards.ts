@@ -29,14 +29,20 @@ export interface PlayerStats {
   lastDay: string | null;
   /** Best single days: the day total, the Blitz Daily alone, the Closest Year Daily alone (null until played). */
   best: PlayerBests;
+  /** Each Daily on its own: days it was finished and the sum of its scores (its average is total / days). */
+  halves: PlayerHalves;
 }
+
+export interface HalfTotals { days: number; total: number }
+export interface PlayerHalves { blitz: HalfTotals; closestYear: HalfTotals }
+export const noHalves = (): PlayerHalves => ({ blitz: { days: 0, total: 0 }, closestYear: { days: 0, total: 0 } });
 
 /** One best score and the day it was set (the first day, if equalled later). */
 export interface BestOf { score: number; date: string }
 export interface PlayerBests { day: BestOf | null; blitz: BestOf | null; closestYear: BestOf | null }
 
 export const noBests = (): PlayerBests => ({ day: null, blitz: null, closestYear: null });
-export const noStats = (): PlayerStats => ({ days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null, best: noBests() });
+export const noStats = (): PlayerStats => ({ days: 0, total: 0, streak: 0, bestStreak: 0, lastDay: null, best: noBests(), halves: noHalves() });
 
 function bestsOf(rows: readonly DayRow[]): PlayerBests {
   const out = noBests();
@@ -51,6 +57,21 @@ function bestsOf(rows: readonly DayRow[]): PlayerBests {
   return out;
 }
 
+function halvesOf(rows: readonly DayRow[]): PlayerHalves {
+  const out = noHalves();
+  for (const r of rows) {
+    if (r.blitz !== null) { out.blitz.days++; out.blitz.total += r.blitz; }
+    if (r.closestYear !== null) { out.closestYear.days++; out.closestYear.total += r.closestYear; }
+  }
+  return out;
+}
+
+/** Averages over the days each was played (0 with none). */
+export function averagesOf(s: Pick<PlayerStats, 'days' | 'total' | 'halves'>): { day: number; blitz: number; closestYear: number } {
+  const avg = (t: number, d: number) => (d ? Math.round(t / d) : 0);
+  return { day: avg(s.total, s.days), blitz: avg(s.halves.blitz.total, s.halves.blitz.days), closestYear: avg(s.halves.closestYear.total, s.halves.closestYear.days) };
+}
+
 export const counted = (r: Pick<DayRow, 'blitz' | 'closestYear'>) => r.blitz !== null || r.closestYear !== null;
 
 export function statsOf(rows: readonly DayRow[]): PlayerStats {
@@ -61,7 +82,7 @@ export function statsOf(rows: readonly DayRow[]): PlayerStats {
     streak = i > 0 && daysBetween(days[i - 1], days[i]) === 1 ? streak + 1 : 1;
     best = Math.max(best, streak);
   }
-  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null, best: bestsOf(rows) };
+  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null, best: bestsOf(rows), halves: halvesOf(rows) };
 }
 
 /** The streak to show today: it still stands if the last day played was today or yesterday. */
@@ -87,8 +108,14 @@ export interface Boards {
   todayClosestYear: HalfRow[];
   /** Members who have not finished either half today. */
   notYet: Array<{ playerId: string; name: string; streak: number }>;
+  /** This week: overall (day totals), and each Daily on its own (that Daily's scores). */
   week: WeekRow[];
+  weekBlitz: WeekRow[];
+  weekClosestYear: WeekRow[];
+  /** All time, ranked by average (over the days played; each Daily's over the days that Daily was played), with best. */
   allTime: AllTimeRow[];
+  allTimeBlitz: AllTimeRow[];
+  allTimeClosestYear: AllTimeRow[];
   /** Members with fewer than CONFIG.daily.allTimeMinDays days, not yet on All time. */
   allTimeSoon: Array<{ playerId: string; name: string; days: number }>;
 }
@@ -135,16 +162,20 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
   const playedToday = new Set(todayRanked.map((r) => r.playerId));
 
   const weekDays = Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
-  const week = members.map((m) => {
-    const days = weekDays.map((d) => byPlayerDay.get(`${m.playerId}|${d}`)?.total ?? null);
+  type Pick3 = 'day' | 'blitz' | 'closestYear';
+  const scoreOf = (r: DayRow | undefined, k: Pick3) => (!r ? null : k === 'day' ? r.total : k === 'blitz' ? r.blitz : r.closestYear);
+  const weekBoard = (k: Pick3) => rank(members.map((m) => {
+    const days = weekDays.map((d) => scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
     return { playerId: m.playerId, name: m.name, total: days.reduce<number>((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
-  }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name));
+  }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
 
   const min = CONFIG.daily.allTimeMinDays;
-  const allTime = members.filter((m) => st(m.playerId).days >= min).map((m) => {
+  const allTimeBoard = (k: Pick3) => rank(members.flatMap((m) => {
     const s = st(m.playerId);
-    return { playerId: m.playerId, name: m.name, average: Math.round(s.total / s.days), best: s.best.day?.score ?? 0, days: s.days, bestStreak: s.bestStreak };
-  }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name));
+    const n = k === 'day' ? s.days : s.halves[k].days;
+    if (n < min) return [];
+    return [{ playerId: m.playerId, name: m.name, average: averagesOf(s)[k], best: s.best[k]?.score ?? 0, days: n, bestStreak: s.bestStreak }];
+  }).sort((x, y) => y.average - x.average || x.name.localeCompare(y.name)), (x, y) => x.average === y.average);
 
   return {
     date: today,
@@ -153,8 +184,12 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
     todayBlitz: halfBoard((r) => r.blitz, (r) => r.blitzMs),
     todayClosestYear: halfBoard((r) => r.closestYear, (r) => r.yearsOff),
     notYet: members.filter((m) => !playedToday.has(m.playerId)).map((m) => ({ playerId: m.playerId, name: m.name, streak: currentStreak(st(m.playerId), today) })),
-    week: rank(week, (x, y) => x.total === y.total),
-    allTime: rank(allTime, (x, y) => x.average === y.average),
+    week: weekBoard('day'),
+    weekBlitz: weekBoard('blitz'),
+    weekClosestYear: weekBoard('closestYear'),
+    allTime: allTimeBoard('day'),
+    allTimeBlitz: allTimeBoard('blitz'),
+    allTimeClosestYear: allTimeBoard('closestYear'),
     allTimeSoon: members.filter((m) => { const d = st(m.playerId).days; return d > 0 && d < min; }).map((m) => ({ playerId: m.playerId, name: m.name, days: st(m.playerId).days })),
   };
 }

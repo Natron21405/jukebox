@@ -28,8 +28,11 @@ create table if not exists public.daily_players (
   best_streak   int  not null default 0,
   last_day      date,
   -- Best single days: {"day": {"score", "date"} | null, "blitz": ..., "closestYear": ...} (profile, All time board).
-  best          jsonb not null default '{"day": null, "blitz": null, "closestYear": null}'
+  best          jsonb not null default '{"day": null, "blitz": null, "closestYear": null}',
+  -- Each Daily on its own: {"blitz": {"days", "total"}, "closestYear": {...}} (its average = total / days).
+  halves        jsonb not null default '{"blitz": {"days": 0, "total": 0}, "closestYear": {"days": 0, "total": 0}}'
 );
+alter table public.daily_players add column if not exists halves jsonb not null default '{"blitz": {"days": 0, "total": 0}, "closestYear": {"days": 0, "total": 0}}';
 alter table public.daily_players add column if not exists best jsonb not null default '{"day": null, "blitz": null, "closestYear": null}';
 
 create table if not exists public.daily_player_tokens (

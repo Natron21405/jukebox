@@ -90,6 +90,9 @@ describe('Duel through the phone screens', () => {
     // Sam opens the link: the challenge, a name, then set 1 (seeing Nathan's answers) and on into set 2.
     await open(sam, f, code);
     expect(q(sam.root, '[data-turns=claim]')!.textContent).toContain('Nathan challenged you');
+    // The starter's choices are on the join screen, before Sam takes the challenge.
+    const settings = q(sam.root, '[data-settings]')!.textContent!;
+    for (const part of ['Closest Year', '3 sets of 5 songs', 'Decades', 'All decades', 'Genres', 'All genres', 'Songs']) expect(settings).toContain(part);
     const sn = q<HTMLInputElement>(sam.root, '#turn-name')!;
     sn.value = 'Sam'; sn.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(sam.root, '[data-action=join-match]')!.click();

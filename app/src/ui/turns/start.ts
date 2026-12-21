@@ -1,4 +1,4 @@
-import { ALL_DECADES, CONFIG, decadeLabel, GENRES, MODES, POPULARITY_LABELS, toggleGenre, type GameMode, type Popularity } from '../../logic';
+import { ALL_DECADES, ALL_GENRES, CONFIG, decadeLabel, GENRES, MODES, POPULARITY_LABELS, type GameMode, type Popularity } from '../../logic';
 import { hasTurnRules, normalizeMatchSettings, turnMinutes, type MatchKind, type MatchSettings } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
 import type { KV } from '../../net';
@@ -54,14 +54,18 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
   }
   function paintStart() {
     if (busy) return;
-    startBtn.disabled = !name.value.trim();
-    startBtn.textContent = name.value.trim() ? 'Start and play set 1' : 'Type your name to start';
+    // No name yet: no Start button at all. A greyed-out "Type your name to start" bar pinned to the bottom read as a box
+    // to type in (Nathan, Dec 21); the "Scroll down" pill already leads down to the name box, and Start appears once typed.
+    const ready = !!name.value.trim();
+    startBtn.hidden = !ready;
+    startBtn.disabled = !ready || !c.settings.decades.length || !c.settings.genres.length;
+    startBtn.textContent = 'Start and play set 1';
   }
 
   async function start() {
-    if (busy || !name.value.trim()) return;
+    if (busy || startBtn.disabled) return;
     busy = true;
-    startBtn.disabled = true; startBtn.textContent = 'Picking the songs…';
+    startBtn.hidden = false; startBtn.disabled = true; startBtn.textContent = 'Picking the songs…';
     msg.hidden = true;
     try { kv.setItem(NAME_KEY, name.value.trim()); } catch { /* not remembered */ }
     save();
@@ -123,25 +127,35 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
       type: 'button', 'aria-pressed': pressed(s.decades.includes(d)), 'data-decade': String(d),
       onclick: () => {
         const on = s.decades.includes(d);
-        if (on && s.decades.length === 1) return; // at least one decade
-        s.decades = on ? s.decades.filter((x) => x !== d) : [...s.decades, d].sort();
+        s.decades = on ? s.decades.filter((x) => x !== d) : ALL_DECADES.filter((x) => x === d || s.decades.includes(x));
         save(); draw();
       },
     }, decadeLabel(d))));
     // Genres, as in the party game's setup: tap to turn one off or on; at least one stays on.
     const genres = h('div', { class: 'tb-chips', role: 'group', 'aria-label': 'Genres' }, ...GENRES.map((g) => h('button', {
       type: 'button', 'aria-pressed': pressed(s.genres.includes(g.key)), 'data-genre': g.key,
-      onclick: () => { s.genres = toggleGenre(s.genres, g.key); save(); draw(); },
+      onclick: () => {
+        s.genres = s.genres.includes(g.key) ? s.genres.filter((x) => x !== g.key) : ALL_GENRES.filter((x) => x === g.key || s.genres.includes(x));
+        save(); draw();
+      },
     }, g.label)));
     const pops = h('div', { class: 'tb-chips', role: 'group', 'aria-label': 'Songs' }, ...(['hits', 'everything', 'deep'] as Popularity[]).map((p) => h('button', {
       type: 'button', 'aria-pressed': pressed(s.popularity === p), 'data-popularity': p,
       onclick: () => { s.popularity = p; save(); draw(); },
     }, POPULARITY_LABELS[p])));
+    // Decades / Genres heading with "Check all" (when any is off) or "Uncheck all" (when all are on). Unchecking all
+    // leaves the group empty until one is picked; Start waits for that (a note under the chips says so).
+    const chipHead = (label: string, allOn: boolean, attr: string, set: (all: boolean) => void) => h('div', { class: 'tb-chip-head' },
+      h('span', {}, label),
+      h('button', { type: 'button', class: 'tb-all', 'data-all': attr, onclick: () => { set(!allOn); save(); draw(); } }, allOn ? 'Uncheck all' : 'Check all'));
+    const pickOne = (what: string) => h('p', { class: 'tb-pick-one', 'data-pick-one': what }, `Pick at least one ${what}.`);
     const summary = h('div', { class: 'tb-summary', 'data-summary': '' });
     function paintSummary() {
       const total = s.sets * s.perSet;
       summary.textContent = `${total} songs · about ${turnMinutes(s.perSet, c.game === 'blitz' ? s.blitzSeconds : c.game === 'snippet' ? 25 : s.roundSeconds)} min a turn · ${c.kind === 'duel' ? 'no time limit' : `${T.turnHours} h to play each set`}`;
     }
+    // A chip or button tap redraws the page; keep the scroll spot so the player is not thrown back to the top.
+    const scrollTop = root.querySelector<HTMLElement>('.ph-body')?.scrollTop ?? 0;
     root.replaceChildren(phoneScreen('turn-start', {
       head: [topRow(brandMark(), 'PLAY BY MESSAGE')],
       body: [
@@ -154,13 +168,20 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
           stepper('Songs per set', '', s.perSet, { ...T.songsPerSet, step: 1 }, (n) => { s.perSet = n; save(); paintSummary(); }, 'perSet'),
           timer, summary),
         names ? card(null, null, names) : null,
-        card('Songs', null, decades, genres, pops),
+        card('Songs', null,
+          chipHead('Decades', s.decades.length === ALL_DECADES.length, 'decades', (all) => { s.decades = all ? [...ALL_DECADES] : []; }),
+          decades, s.decades.length ? null : pickOne('decade'),
+          chipHead('Genres', s.genres.length === ALL_GENRES.length, 'genres', (all) => { s.genres = all ? [...ALL_GENRES] : []; }),
+          genres, s.genres.length ? null : pickOne('genre'),
+          pops),
         card('Your name', null, name),
         msg,
       ],
       foot: [startBtn, bigButton('Back', { 'data-action': 'back' }, 'secondary', () => deps.go('#/'))],
       attrs: { 'data-turns': 'start' },
     }));
+    const body = root.querySelector<HTMLElement>('.ph-body');
+    if (body) body.scrollTop = scrollTop;
     paintSummary();
     paintStart();
   }

@@ -1,6 +1,6 @@
 import { CONFIG, MODE_LABELS, ordinal, suggestName } from '../../logic';
 import {
-  formatMatchCode, matchFacts, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
+  formatMatchCode, matchFacts, matchSettingsRows, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
   type MatchView, type PlayedSong, type StartedSong,
 } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
@@ -192,6 +192,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       body: [
         heroMessage(icon(v.kind === 'duel' ? 'bolt' : 'note', 48, 'ic-accent'), title, text),
         v.players.length && !closed ? scoreCard(v, over ? 'Final scores' : v.canJoin ? 'Players' : 'Scores') : null,
+        !over && v.canJoin ? settingsCard(v) : null,
         !over && v.canJoin ? form : null,
         !over && !v.canJoin ? lostSeat(v) : null,
       ],
@@ -200,6 +201,10 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     }));
     if (!over && v.canJoin && !name.value) name.focus();
   }
+
+  /** The starter's choices (game, length, timer, decades, genres, song mix), shown once on the join screen. */
+  const settingsCard = (v: MatchView) => card('Game settings', null, h('dl', { class: 'tb-settings', 'data-settings': '' },
+    ...matchSettingsRows(v).flatMap(([k, val]) => [h('dt', {}, k), h('dd', {}, val)])));
 
   /** On a game nobody new can join: a player who opened the link on another phone or browser taps their name. */
   function lostSeat(v: MatchView) {

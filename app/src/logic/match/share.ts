@@ -1,5 +1,7 @@
 import { CONFIG } from '../config';
-import { MODE_LABELS } from '../modes';
+import { ALL_DECADES, decadeLabel } from '../decades';
+import { modeInfo, MODE_LABELS } from '../modes';
+import { ALL_GENRES, genreLabel, POPULARITY_LABELS } from '../songMix';
 import type { MatchView, PlayerView } from './types';
 
 /**
@@ -8,6 +10,27 @@ import type { MatchView, PlayerView } from './types';
  */
 
 export const kindLabel = (kind: MatchView['kind']) => (kind === 'duel' ? 'Duel' : 'Group');
+
+/**
+ * Every choice the starter made, for the join screen, so a friend sees the song mix before taking the challenge:
+ * [label, value] rows such as ["Decades", "1980s, 1990s"] or ["Genres", "All genres"]. Pure; never a song.
+ */
+export function matchSettingsRows(v: Pick<MatchView, 'game' | 'settings'>): [string, string][] {
+  const s = v.settings;
+  const info = modeInfo(v.game);
+  const rows: [string, string][] = [
+    ['Game', MODE_LABELS[v.game]],
+    ['Length', `${s.sets === 1 ? '1 set' : `${s.sets} sets`} of ${s.perSet} songs`],
+  ];
+  if (info.timer) rows.push([info.timer.label, `${info.timer.key === 'blitzSeconds' ? s.blitzSeconds : s.roundSeconds} seconds`]);
+  if (info.namesTarget) rows.push(['Players name the', s.nameTarget === 'artist' ? 'Artist' : 'Song title']);
+  const decades = ALL_DECADES.filter((d) => s.decades.includes(d));
+  rows.push(['Decades', decades.length === ALL_DECADES.length ? 'All decades' : decades.map(decadeLabel).join(', ')]);
+  const genres = ALL_GENRES.filter((g) => s.genres.includes(g));
+  rows.push(['Genres', genres.length === ALL_GENRES.length ? 'All genres' : genres.map(genreLabel).join(', ')]);
+  rows.push(['Songs', POPULARITY_LABELS[s.popularity]]);
+  return rows;
+}
 
 /** "Closest Year · Duel · 3 sets of 5". */
 export function matchFacts(v: Pick<MatchView, 'game' | 'kind' | 'settings'>): string {

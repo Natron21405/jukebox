@@ -125,7 +125,10 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-top.sd .ph-label { white-space: normal; width: min-content; text-align: right; line-height: 1.15; font-size: 14px; }
 .ph-top.sd .player-chip { max-width: none; }
 .ph-top.sd .pc-stat { display: none; }
-.ph-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+.ph-brand { display: flex; flex: none; white-space: nowrap; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+/* Beside the wordmark, a long label ("PLAY BY MESSAGE") takes two short lines on the right instead of pushing
+   "One Track Mind" onto two lines, which spilled out of the 40px row and was cut off under it when scrolling. */
+.ph-brand + .ph-label { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: right; line-height: 1.15; font-size: 14px; letter-spacing: 1px; }
 .ph-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
 .ph-state-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ph-word { font-size: var(--p-state); line-height: 32px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -913,7 +916,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .rotate-note { font-size: 18px; color: var(--muted); line-height: 1.4; }
 .rotate-keep { margin-top: 12px; height: 48px; padding: 0 20px; border: 2px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 18px; font-weight: var(--w-bold); cursor: pointer; }
 
-/* Phone: "More below" pill in its own row under the scrolling middle, never over the content (phoneKit.ts moreBelow). */
+/* Phone: "Scroll down" pill in its own row under the scrolling middle, never over the content (phoneKit.ts moreBelow). */
 .ph-more {
   align-self: center; flex: none; margin-top: 4px;
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 999px;
@@ -943,6 +946,8 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 @media (max-width: 370px) {
   .player-chip { font-size: 16px; padding: 0 10px; gap: 6px; max-width: 64%; }
   .ph-label { font-size: 13px; letter-spacing: 1px; }
+  .ph-brand { font-size: 18px; gap: 8px; }
+  .ph-brand + .ph-label { font-size: 12px; }
   .ph-word { font-size: 21px; }
   .ph-sub { font-size: var(--p-tiny); }
 }

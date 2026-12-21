@@ -55,6 +55,8 @@ export interface ProfileView {
   streak: number;
   bestStreak: number;
   best: { day: BestDayView | null; blitz: BestHalfView | null; closestYear: BestHalfView | null };
+  /** The last 7 days, oldest first, ending today: your scores, or null for a day you did not play. */
+  recent: Array<{ date: string; blitz: number | null; closestYear: number | null; total: number | null }>;
 }
 
 /**
@@ -74,6 +76,20 @@ export interface PastDayView {
  * `leader` is whoever is first when that is not you ("Mom 7,410 is ahead").
  */
 export interface LeaguePlace { code: string; name: string; rank: number; of: number; leader: { name: string; total: number } | null }
+
+/**
+ * What anyone with a league's link sees before joining (Nathan, 2026-12-21: showing today's full board is fine):
+ * the league's name, player count and today's boards (overall, Blitz, Closest Year) with nicknames and scores.
+ */
+export interface LeaguePeek {
+  name: string;
+  members: number;
+  today: Boards['today'];
+  todayBlitz: Boards['todayBlitz'];
+  todayClosestYear: Boards['todayClosestYear'];
+  /** How many members have not played today yet. */
+  notYet: number;
+}
 
 export interface LeagueSummary {
   code: string; name: string; members: number; starter: boolean; myName: string;
@@ -102,7 +118,7 @@ export type DailyResponse =
   | { ok: true; day: PastDayView }
   | { ok: true; leagues: LeagueSummary[] }
   | { ok: true; code: string }
-  | { ok: true; name: string; members: number }
+  | ({ ok: true } & LeaguePeek)
   | { ok: true; kind: 'joined' | 'already' }
   | { ok: true; renamed: string[]; taken: string[] }
   | { ok: true; board: LeagueBoardView }

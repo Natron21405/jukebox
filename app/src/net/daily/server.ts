@@ -330,13 +330,20 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
           ? { date: B.day.date, number: x.songs.number, score: B.day.score, blitz: halfView('blitz', x.play.blitz, x.songs.blitz), closestYear: halfView('closest_year', x.play.closest_year, x.songs.closest_year) }
           : null;
       };
-      const [day, blitz, closestYear] = await Promise.all([dayBest(), half('blitz', B.blitz), half('closest_year', B.closestYear)]);
+      const today = dailyDate(d.now());
+      const since = addDays(today, -6);
+      const [day, blitz, closestYear, mine] = await Promise.all([dayBest(), half('blitz', B.blitz), half('closest_year', B.closestYear), d.store.days([player.id], since)]);
+      const recent = Array.from({ length: 7 }, (_, i) => {
+        const date = addDays(since, i);
+        const r = mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
+        return { date, blitz: r ? r.blitz : null, closestYear: r ? r.closestYear : null, total: r ? r.total : null };
+      });
       return {
         ok: true,
         profile: {
           playerId: player.id, days: st.days, average: averagesOf(st).day, averages: averagesOf(st),
           played: { blitz: st.halves.blitz.days, closestYear: st.halves.closestYear.days },
-          streak: currentStreak(st, dailyDate(d.now())), bestStreak: st.bestStreak, best: { day, blitz, closestYear },
+          streak: currentStreak(st, today), bestStreak: st.bestStreak, best: { day, blitz, closestYear }, recent,
         },
       };
     }
@@ -418,7 +425,12 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
     case 'league-peek': {
       const league = await d.store.league(cleanCode(req.code));
       if (!league) return fail('no-league');
-      return { ok: true, name: league.name, members: (await d.store.members(league.code)).length };
+      const members = await d.store.members(league.code);
+      const today = dailyDate(d.now());
+      const ids = members.map((m) => m.playerId);
+      const [stats, rows] = await Promise.all([d.store.stats(ids), d.store.days(ids, today)]);
+      const b = leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today });
+      return { ok: true, name: league.name, members: members.length, today: b.today, todayBlitz: b.todayBlitz, todayClosestYear: b.todayClosestYear, notYet: b.notYet.length };
     }
 
     case 'league-join': {

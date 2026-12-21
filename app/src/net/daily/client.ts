@@ -5,7 +5,7 @@ import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import type { KV } from '../storage';
-import type { DailyRequest, DailyResponse, LeagueBoardView, LeagueSummary, PastDayView, ProfileView, TodayView } from './protocol';
+import type { DailyRequest, DailyResponse, LeagueBoardView, LeaguePeek, LeagueSummary, PastDayView, ProfileView, TodayView } from './protocol';
 import { handleDaily, type DailyStore, type DayRecord, type LeagueRow, type LinkRow, type MemberRow, type ResultRow } from './server';
 
 /**
@@ -35,7 +35,8 @@ export interface DailyApi {
   /** Change your name in every league you are in; `taken` lists leagues where someone already has it (kept as before there). */
   renameMe(token: string, name: string): Promise<Res<{ renamed: string[]; taken: string[] }>>;
   createLeague(token: string, name: string, playerName: string): Promise<Res<{ code: string }>>;
-  peekLeague(code: string): Promise<Res<{ name: string; members: number }>>;
+  /** Before joining: the league's name, player count and today's boards. */
+  peekLeague(code: string): Promise<Res<LeaguePeek>>;
   joinLeague(token: string, code: string, playerName: string): Promise<Res<{ kind: 'joined' | 'already' }>>;
   board(token: string, code: string): Promise<Res<{ board: LeagueBoardView }>>;
   leaveLeague(token: string, code: string): Promise<Res<object>>;

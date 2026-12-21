@@ -155,6 +155,11 @@ describe('Daily server: leagues', () => {
     await playCy(f.api, sam.token, f.advance, false);
     const board = ok(await f.api.board(sam.token, code)).board;
     expect(board).toMatchObject({ name: 'Miller Family', starter: false, me: sam.playerId });
+    // Before joining, Leo sees today's full board from the link.
+    const peek = ok(await f.api.peekLeague(code));
+    expect(peek.today.map((r) => [r.name, r.total])).toEqual([['Nat', 3750], ['Sam', 2250]]);
+    expect(peek.todayClosestYear).toHaveLength(2);
+    expect(peek).toMatchObject({ members: 2, notYet: 0, todayBlitz: [] });
     expect(ok(await f.api.board(nat.token, code)).board.starter).toBe(true); // only the starter gets the settings gear
     expect(board.boards.today.map((r) => [r.name, r.rank, r.closestYear, r.streak])).toEqual([['Nat', 1, 3750, 1], ['Sam', 2, 2250, 1]]);
     // Next day: Nat plays again, Sam does not.
@@ -246,6 +251,12 @@ describe('Daily server: profile', () => {
     expect(pr.average).toBe(Math.round((3750 + 5 * 958) / 2));
     expect(pr.averages).toEqual({ day: Math.round((3750 + 5 * 958) / 2), blitz: 5 * 958, closestYear: 3750 });
     expect(pr.played).toEqual({ blitz: 1, closestYear: 1 });
+    expect(pr.recent.map((r) => r.date)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05']);
+    expect(pr.recent.slice(-2)).toEqual([
+      { date: '2027-01-04', blitz: null, closestYear: 3750, total: 3750 },
+      { date: '2027-01-05', blitz: 5 * 958, closestYear: null, total: 5 * 958 },
+    ]);
+    expect(pr.recent[0].total).toBeNull();
   });
 });
 

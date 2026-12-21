@@ -81,7 +81,7 @@
 .home-stage:has([data-your-games]) { gap: 18px; }
 .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: none; }
 .home-stage:has([data-your-games]) .home-turns .yg > :nth-child(n+4) { display: none; }
-/* Everything must fit the 810-tall stage with Host again AND 2 games showing (a laptop with a bookmarks bar clipped the logo). */
+/* Everything must fit the 810-tall stage with 2 games showing (a laptop with a bookmarks bar clipped the logo). */
 @media (min-width: 761px) and (min-height: 521px), (min-width: 1001px) {
   .home-stage:has([data-your-games]) { gap: 14px; }
   .home-stage:has([data-your-games]) .home-title { font-size: 68px; line-height: 72px; }

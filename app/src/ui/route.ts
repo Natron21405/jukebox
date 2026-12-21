@@ -2,7 +2,7 @@ import { cleanRoomCode } from '../logic';
 import { cleanMatchCode } from '../logic/match/engine';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
-export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
+export type Route = { page: 'home' } | { page: 'host'; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
   | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' };
 
 function safeDecode(s: string): string {
@@ -13,7 +13,6 @@ function safeDecode(s: string): string {
  * Hash routing, because the site is static files on GitHub Pages (no server rewrites):
  *   (empty), #/   the home page: what the game is, and a choice between hosting and joining
  *   #/host         the host page (the shared screen everyone watches): every visit starts a brand new game at Choose a game
- *   #/host/again   the same, opening on the Setup page of the game last hosted in this browser (Host again on the home page)
  *   #/host/v2      silly mode, a joke game for family night: phones pick by tilting (only the room made on this visit; never linked)
  *   #/host/family  Family songs: every game looks the same, with songs from the family's own bands (that room only; never linked)
  *   #/join         the join page (a phone), with an empty code box
@@ -28,7 +27,6 @@ function safeDecode(s: string): string {
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'host') {
-    if (parts[1] === 'again') return { page: 'host', again: true };
     if (parts[1] === 'v2') return { page: 'host', silly: true };
     if (parts[1] === 'family') return { page: 'host', family: true };
     return { page: 'host' };
@@ -62,7 +60,6 @@ export function joinAddressText(pageUrl: string): string {
 /** Hash links for moving between the pages. */
 export const HOME_HASH = '#/';
 export const HOST_HASH = '#/host';
-export const HOST_AGAIN_HASH = '#/host/again';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';
 export const TURNS_HASH = '#/turns';

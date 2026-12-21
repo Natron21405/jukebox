@@ -3,7 +3,7 @@ import { CONFIG } from './config';
 import { ALL_DECADES } from './decades';
 import { MODE_LABELS, MODES } from './modes';
 import {
-  defaultSetup, gameFacts, gameFactsLine, hostAgainLabel, moreChanged, moreSummary, recallSetup, rememberSetup, resetMore,
+  defaultSetup, gameFacts, gameFactsLine, moreChanged, moreSummary, recallSetup, rememberSetup, resetMore,
   settingsOf, setupOf, switchGame,
 } from './setup';
 
@@ -87,15 +87,4 @@ describe('game setup (pure)', () => {
     expect(switchGame(d, 'closest_year', mem)).toBe(d);
   });
 
-  it('Host again names the last game hosted, and bad or missing data never breaks the page', () => {
-    expect(hostAgainLabel(null)).toBeNull();
-    expect(hostAgainLabel({ games: {} })).toBeNull();
-    expect(hostAgainLabel(rememberSetup(null, defaultSetup()))).toEqual({ mode: 'closest_year', text: 'Closest Year · 15 rounds' });
-    expect(hostAgainLabel(rememberSetup(null, { ...defaultSetup('blitz'), blitzSongs: 9 }))!.text).toBe('Blitz · 9 songs');
-    const junk = { last: 'blitz', shared: { audio: 7, decades: 'x', genres: [1] }, games: { blitz: { length: 999, timer: 'fast', lateJoin: 'no', nameTarget: 3 } } };
-    const d = recallSetup(junk);
-    expect([d.blitzSongs, d.blitzSeconds, d.lateJoin, d.nameTarget, d.audio, d.decades.length]).toEqual([CONFIG.lobby.blitzSongs.max, 20, true, 'title', 'host', ALL_DECADES.length]);
-    expect(recallSetup('garbage').mode).toBe('closest_year');
-    expect(recallSetup([1, 2]).mode).toBe('closest_year');
-  });
 });

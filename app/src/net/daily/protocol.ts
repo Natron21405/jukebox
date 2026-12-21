@@ -1,0 +1,61 @@
+import type { Boards } from '../../logic/daily/boards';
+import type { AnswerOutcome, DailyStartedSong, DaySummary, Half, HalfView } from '../../logic/daily/play';
+
+/**
+ * What phones send to the `daily` Edge Function (one JSON body per call), and what comes back.
+ * `token` is the player's secret code, saved in the browser (no accounts). The server keeps only its hash.
+ */
+export type DailyRequest =
+  | { action: 'time' }
+  | { action: 'hello' }
+  | { action: 'today'; token?: string | null }
+  | { action: 'start'; token: string; half: Half }
+  | { action: 'answer'; token: string; date: string; half: Half; index: number; input: unknown; elapsedMs: number | null }
+  | { action: 'retry'; token: string; date: string; half: Half; index: number }
+  | { action: 'my-leagues'; token: string }
+  | { action: 'league-create'; token: string; name: string; playerName: string }
+  | { action: 'league-peek'; code: string }
+  | { action: 'league-join'; token: string; code: string; playerName: string }
+  | { action: 'league-board'; token: string; code: string }
+  | { action: 'league-leave'; token: string; code: string }
+  | { action: 'league-remove'; token: string; code: string; playerId: string }
+  | { action: 'phone-link'; token: string }
+  | { action: 'league-let-back'; token: string; code: string; playerId: string }
+  | { action: 'phone-claim'; code: string };
+
+export type DailyFail = { ok: false; reason: string };
+
+/** Today's Daily as one player sees it. `number` is null when no Daily is set for today. */
+export interface TodayView {
+  date: string;
+  number: number | null;
+  /** This player's halves, or null without a (known) token. */
+  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
+}
+
+export interface LeagueSummary { code: string; name: string; members: number; starter: boolean; myName: string }
+
+export interface LeagueBoardView {
+  code: string;
+  name: string;
+  /** The asking player's id (to mark "you" on the board) and whether they started the league. */
+  me: string;
+  starter: boolean;
+  members: Array<{ playerId: string; name: string; starter: boolean }>;
+  boards: Boards;
+}
+
+export type DailyResponse =
+  | DailyFail
+  | { ok: true; now: number }
+  | { ok: true; token: string; playerId: string }
+  | { ok: true; today: TodayView }
+  | { ok: true; date: string; song: DailyStartedSong }
+  | { ok: true; outcome: AnswerOutcome; half: HalfView; summary: DaySummary }
+  | { ok: true; leagues: LeagueSummary[] }
+  | { ok: true; code: string }
+  | { ok: true; name: string; members: number }
+  | { ok: true; kind: 'joined' | 'already' }
+  | { ok: true; board: LeagueBoardView }
+  | { ok: true; code: string; expiresAt: number }
+  | { ok: true };

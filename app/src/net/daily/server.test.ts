@@ -1,0 +1,245 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIG } from '../../logic/config';
+import { memoryKV } from '../storage';
+import { fakeTurnSongs } from '../match/testSongs';
+import { dailyPlayer, ensureDailyPlayer, fakeDailyServer, type DailyApi } from './client';
+import { cleanCode } from './server';
+
+// Made-up songs only ("Paper Lantern N" by "The Fake Band N", year 1960 + N).
+const SONGS = fakeTurnSongs(40);
+const ids = (from: number) => [0, 1, 2, 3, 4].map((i) => `test-${String(from + i).padStart(3, '0')}`);
+const DAYS = [
+  { date: '2027-01-04', number: 1, blitz: ids(0), closestYear: ids(5) },
+  { date: '2027-01-05', number: 2, blitz: ids(10), closestYear: ids(15) },
+];
+const NOON_JAN4 = Date.UTC(2027, 0, 4, 18, 0, 0); // 12:00 Central
+const DAY = 86_400_000;
+const ok = <T extends { ok: boolean }>(r: T) => { if (!r.ok) throw new Error(`failed: ${(r as unknown as { reason: string }).reason}`); return r as Extract<T, { ok: true }>; };
+
+async function playBlitz(api: DailyApi, token: string, advance: (ms: number) => void, right: boolean[]) {
+  let last = null as Awaited<ReturnType<DailyApi['answer']>> | null;
+  for (let i = 0; i < 5; i++) {
+    const s = ok(await api.start(token, 'blitz'));
+    advance(3000);
+    const n = Number(SONGS.findIndex((x) => x.previewUrl === s.song.clipUrl));
+    last = await api.answer(token, s.date, 'blitz', s.song.index, { text: right[i] ? `Paper Lantern ${n}` : 'nope' }, 2500);
+    if (!right[i]) last = await api.answer(token, s.date, 'blitz', s.song.index, { text: 'still nope' }, 2900);
+  }
+  return ok(last!);
+}
+
+async function playCy(api: DailyApi, token: string, advance: (ms: number) => void, exact: boolean) {
+  let last = null as Awaited<ReturnType<DailyApi['answer']>> | null;
+  for (let i = 0; i < 5; i++) {
+    const s = ok(await api.start(token, 'closest_year'));
+    advance(8000);
+    const n = SONGS.findIndex((x) => x.previewUrl === s.song.clipUrl);
+    last = await api.answer(token, s.date, 'closest_year', s.song.index, { year: 1960 + n + (exact ? 0 : 2), artist: '' }, 7000);
+  }
+  return ok(last!);
+}
+
+describe('Daily server: playing', () => {
+  it('plays both halves separately, scores out of 10,000, and counts one play per half', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const before = ok(await f.api.today(p.token));
+    expect(before.today).toMatchObject({ date: '2027-01-04', number: 1 });
+    expect(before.today.me?.blitz).toMatchObject({ started: false, done: false });
+    // Nothing about the songs reaches the phone before it plays them.
+    expect(JSON.stringify(before)).not.toMatch(/Paper Lantern|Fake Band|test-0/);
+    const started = ok(await f.api.start(p.token, 'closest_year'));
+    expect(Object.keys(started.song).sort()).toEqual(['clipUrl', 'elapsedMs', 'index', 'limitMs', 'partial', 'retriesLeft']);
+    expect(JSON.stringify(started)).not.toMatch(/Paper Lantern|Fake Band/);
+
+    // Closest Year first (either order works): exact years, no artists = 714 a song.
+    f.advance(8000);
+    ok(await f.api.answer(p.token, started.date, 'closest_year', 0, { year: 1965, artist: '' }, 7000));
+    for (let i = 1; i < 5; i++) {
+      const s = ok(await f.api.start(p.token, 'closest_year'));
+      f.advance(8000);
+      const a = ok(await f.api.answer(p.token, s.date, 'closest_year', i, { year: 1965 + i, artist: '' }, 7000));
+      expect(a.outcome.song?.title).toBe(`Paper Lantern ${5 + i}`);
+    }
+    let t = ok(await f.api.today(p.token)).today;
+    expect(t.me?.closest_year).toMatchObject({ done: true, score: 3571, played: 5 });
+    expect(t.me?.summary).toMatchObject({ closestYear: 3571, blitz: null, total: 3571, yearsOff: 0 });
+    expect(await f.api.start(p.token, 'closest_year')).toEqual({ ok: false, reason: 'done' });
+
+    const b = await playBlitz(f.api, p.token, f.advance, [true, true, false, true, true]);
+    expect(b.half.done).toBe(true);
+    t = ok(await f.api.today(p.token)).today;
+    // 4 right at 2.5 s each = 938 points each.
+    expect(t.me?.summary).toMatchObject({ blitz: 4 * 938, closestYear: 3571, total: 4 * 938 + 3571, blitzMs: 4 * 2500 });
+    expect(await f.api.start(p.token, 'blitz')).toEqual({ ok: false, reason: 'done' });
+  });
+
+  it('times answers on the server: a phone claiming a fast answer late is credited the server time', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const s = ok(await f.api.start(p.token, 'blitz'));
+    f.advance(15_000); // looked it up
+    const a = ok(await f.api.answer(p.token, s.date, 'blitz', 0, { text: 'Paper Lantern 0' }, 200));
+    expect(a.outcome.points).toBe(Math.round(1000 - 500 * ((15_000 - CONFIG.daily.loadGraceMs) / 20_000)));
+    const s2 = ok(await f.api.start(p.token, 'blitz'));
+    f.advance(20_000 + CONFIG.daily.loadGraceMs + 1000);
+    const late = ok(await f.api.answer(p.token, s2.date, 'blitz', 1, { text: 'Paper Lantern 1' }, 1000));
+    expect(late.outcome).toMatchObject({ final: true, points: 0, late: true });
+  });
+
+  it('leaving midway: the song that was playing counts as a miss', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    ok(await f.api.start(p.token, 'blitz'));
+    f.advance(10 * 60_000);
+    const t = ok(await f.api.today(p.token)).today;
+    expect(t.me?.blitz).toMatchObject({ played: 1, done: false });
+    expect(t.me?.blitz.songs[0].points).toBe(0);
+    const next = ok(await f.api.start(p.token, 'blitz'));
+    expect(next.song.index).toBe(1);
+  });
+
+  it('only today is playable; a song started before midnight can still be answered just after', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: Date.UTC(2027, 0, 5, 5, 59, 50) }); // 11:59:50 pm Jan 4
+    const p = ok(await f.api.hello());
+    const s = ok(await f.api.start(p.token, 'blitz'));
+    expect(s.date).toBe('2027-01-04');
+    f.advance(15_000);
+    expect(ok(await f.api.answer(p.token, s.date, 'blitz', 0, { text: 'Paper Lantern 0' }, 14_000)).outcome.final).toBe(true);
+    expect(ok(await f.api.today(p.token)).today.number).toBe(2);
+    f.advance(2 * DAY);
+    expect(ok(await f.api.today(p.token)).today.number).toBeNull();
+    expect(await f.api.start(p.token, 'blitz')).toEqual({ ok: false, reason: 'no-daily' });
+    expect(await f.api.answer(p.token, '2027-01-04', 'blitz', 1, { text: 'x' }, 1)).toEqual({ ok: false, reason: 'day-over' });
+  });
+
+  it('a clip retry restarts the clock once per half', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const s = ok(await f.api.start(p.token, 'blitz'));
+    f.advance(6000);
+    const r = ok(await f.api.retry(p.token, s.date, 'blitz', 0));
+    expect(r.song).toMatchObject({ index: 0, elapsedMs: 0, retriesLeft: 0 });
+    expect(await f.api.retry(p.token, s.date, 'blitz', 0)).toEqual({ ok: false, reason: 'no-retries' });
+  });
+
+  it('refuses unknown tokens and junk', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    expect(await f.api.start('x'.repeat(30), 'blitz')).toEqual({ ok: false, reason: 'no-player' });
+    expect(await f.send({ action: 'start', token: 'x'.repeat(30), half: 'timeline' as never })).toEqual({ ok: false, reason: 'bad-request' });
+    expect(await f.send({ action: 'nope' } as never)).toEqual({ ok: false, reason: 'bad-request' });
+    // A day whose song left the bank is not played rather than half-played.
+    f.putDay({ date: '2027-01-04', number: 1, blitz: ['gone', ...ids(1).slice(0, 4)], closestYear: ids(5) });
+    const p = ok(await f.api.hello());
+    expect(await f.api.start(p.token, 'blitz')).toEqual({ ok: false, reason: 'no-daily' });
+  });
+});
+
+describe('Daily server: leagues', () => {
+  it('create, join by link, names unique per league, board with today, week and streaks', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const nat = ok(await f.api.hello());
+    const sam = ok(await f.api.hello());
+    const leo = ok(await f.api.hello());
+    const { code } = ok(await f.api.createLeague(nat.token, '  Miller   Family ', 'Nat'));
+    expect(code).toHaveLength(CONFIG.daily.codeLength);
+    expect(ok(await f.api.peekLeague(`miller-family-${code}`))).toMatchObject({ name: 'Miller Family', members: 1 });
+    expect(await f.api.joinLeague(sam.token, code, ' nat ')).toEqual({ ok: false, reason: 'taken' });
+    expect(ok(await f.api.joinLeague(sam.token, code, 'Sam')).kind).toBe('joined');
+    expect(ok(await f.api.joinLeague(sam.token, code, 'Sam')).kind).toBe('already');
+    expect(await f.api.board(leo.token, code)).toEqual({ ok: false, reason: 'not-member' });
+
+    await playCy(f.api, nat.token, f.advance, true);
+    await playCy(f.api, sam.token, f.advance, false);
+    const board = ok(await f.api.board(sam.token, code)).board;
+    expect(board).toMatchObject({ name: 'Miller Family', starter: false, me: sam.playerId });
+    expect(board.boards.today.map((r) => [r.name, r.rank, r.closestYear, r.streak])).toEqual([['Nat', 1, 3571, 1], ['Sam', 2, 1429, 1]]);
+    // Next day: Nat plays again, Sam does not.
+    f.advance(DAY);
+    await playBlitz(f.api, nat.token, f.advance, [true, true, true, true, true]);
+    const b2 = ok(await f.api.board(nat.token, code)).board.boards;
+    expect(b2.today.map((r) => [r.name, r.streak])).toEqual([['Nat', 2]]);
+    expect(b2.notYet.map((r) => r.name)).toEqual(['Sam']);
+    expect(b2.week.map((r) => [r.name, r.days.map((d) => d !== null)])).toEqual([['Nat', [true, true]], ['Sam', [true, false]]]);
+    expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat' }]);
+  });
+
+  it('the starter can remove a player; a starter who leaves hands the league on', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b, c] = [ok(await f.api.hello()), ok(await f.api.hello()), ok(await f.api.hello())];
+    const { code } = ok(await f.api.createLeague(a.token, 'Work', 'Ann'));
+    ok(await f.api.joinLeague(b.token, code, 'Ben'));
+    f.advance(1000);
+    ok(await f.api.joinLeague(c.token, code, 'Cy'));
+    expect(await f.api.removeMember(b.token, code, c.playerId)).toEqual({ ok: false, reason: 'not-starter' });
+    ok(await f.api.removeMember(a.token, code, c.playerId));
+    expect(await f.api.board(c.token, code)).toEqual({ ok: false, reason: 'not-member' });
+    ok(await f.api.leaveLeague(a.token, code));
+    expect(ok(await f.api.myLeagues(b.token)).leagues[0]).toMatchObject({ starter: true, members: 1 });
+    ok(await f.api.leaveLeague(b.token, code));
+    expect(await f.api.peekLeague(code)).toEqual({ ok: false, reason: 'no-league' });
+  });
+
+  it('a player can be in at most 20 leagues', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    for (let i = 0; i < CONFIG.daily.maxLeaguesPerPlayer; i++) ok(await f.api.createLeague(p.token, `L${i}`, 'Me'));
+    expect(await f.api.createLeague(p.token, 'One more', 'Me')).toEqual({ ok: false, reason: 'too-many-leagues' });
+    const q = ok(await f.api.hello());
+    const { code } = ok(await f.api.createLeague(q.token, 'Q', 'Q'));
+    expect(await f.api.joinLeague(p.token, code, 'Me')).toEqual({ ok: false, reason: 'too-many-leagues' });
+  });
+
+  it('idle leagues are deleted after 60 days', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const { code } = ok(await f.api.createLeague(p.token, 'Old', 'Me'));
+    f.advance(61 * DAY);
+    ok(await f.api.createLeague(p.token, 'New', 'Me'));
+    expect(await f.api.peekLeague(code)).toEqual({ ok: false, reason: 'no-league' });
+  });
+});
+
+describe('Daily server: phones', () => {
+  it('Add another phone: a one-time link gives the same player (and the same counted play)', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    await playBlitz(f.api, p.token, f.advance, [true, true, true, true, true]);
+    const link = ok(await f.api.phoneLink(p.token));
+    const second = ok(await f.api.claimPhone(link.code));
+    expect(second.playerId).toBe(p.playerId);
+    expect(second.token).not.toBe(p.token);
+    expect(await f.api.claimPhone(link.code)).toEqual({ ok: false, reason: 'no-link' });
+    expect(await f.api.start(second.token, 'blitz')).toEqual({ ok: false, reason: 'done' });
+    const late = ok(await f.api.phoneLink(p.token));
+    f.advance(CONFIG.daily.linkHours * 3_600_000 + 1);
+    expect(await f.api.claimPhone(late.code)).toEqual({ ok: false, reason: 'no-link' });
+  });
+
+  it('Let Sam back in: only the starter, only for a member', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b, c] = [ok(await f.api.hello()), ok(await f.api.hello()), ok(await f.api.hello())];
+    const { code } = ok(await f.api.createLeague(a.token, 'Fam', 'Ann'));
+    ok(await f.api.joinLeague(b.token, code, 'Sam'));
+    expect(await f.api.letBack(b.token, code, a.playerId)).toEqual({ ok: false, reason: 'not-starter' });
+    expect(await f.api.letBack(a.token, code, c.playerId)).toEqual({ ok: false, reason: 'not-member' });
+    const link = ok(await f.api.letBack(a.token, code, b.playerId));
+    expect(ok(await f.api.claimPhone(link.code)).playerId).toBe(b.playerId);
+  });
+
+  it('the browser keeps one guest player', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const kv = memoryKV();
+    const first = ok(await ensureDailyPlayer(f.api, kv));
+    const again = ok(await ensureDailyPlayer(f.api, kv));
+    expect(again.token).toBe(first.token);
+    dailyPlayer(kv).setName(' Sam ');
+    expect(dailyPlayer(kv).get()?.lastName).toBe('Sam');
+  });
+
+  it('reads codes from links with or without the league name', () => {
+    expect(cleanCode('K7QF-39XB')).toBe('K7QF39XB');
+    expect(cleanCode('miller-family-K7QF39XB')).toBe('K7QF39XB');
+    expect(cleanCode('abc')).toBe('');
+  });
+});

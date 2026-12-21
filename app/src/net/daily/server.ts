@@ -1,0 +1,403 @@
+import { CONFIG } from '../../logic/config';
+import {
+  addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, retrySong, startHalf,
+  statsOf, summarize, tickHalf, weekStart,
+  type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
+} from '../../logic/daily';
+import { cleanName } from '../../logic/match/engine';
+import type { MatchSong } from '../../logic/match/types';
+import { nameKey } from '../../logic/names';
+import { randomIndex, type Rng } from '../../logic/rng';
+import type { Song } from '../../logic/types';
+import type { DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
+
+/**
+ * The Daily server: one entry point, `handleDaily`, that the Supabase Edge Function (supabase/functions/daily) and the
+ * in-memory fake both call. Nothing here reads the database directly: the caller passes a DailyStore.
+ *
+ * Players are guests: `hello` makes one and hands back a secret token the browser keeps; the store holds only the
+ * token's SHA-256 hash. A player can hold several tokens (one per phone: "Add another phone", "Let Sam back in").
+ * Day songs are never sent before they are played: `start` gives only the clip, an answer reveals that one song.
+ */
+
+export interface DayRecord { date: string; number: number; blitz: string[]; closestYear: string[] }
+export interface PlayerRow { id: string; stats: PlayerStats }
+export interface ResultRow { playerId: string; day: string; play: DayPlay; summary: DaySummary; version: number }
+export interface LeagueRow { code: string; name: string; starterId: string; createdAt: number; lastActiveAt: number }
+export interface MemberRow { leagueCode: string; playerId: string; name: string; joinedAt: number }
+export interface LinkRow { code: string; playerId: string; madeBy: string; expiresAt: number }
+
+export interface DailyStore {
+  /** The day file for a date, or null. */
+  day(date: string): Promise<DayRecord | null>;
+  /** Songs from the server's private copy of songs.json. */
+  songs(ids: readonly string[]): Promise<Song[]>;
+
+  playerByToken(tokenHash: string): Promise<PlayerRow | null>;
+  insertPlayer(id: string, tokenHash: string, now: number): Promise<void>;
+  addToken(tokenHash: string, playerId: string, now: number): Promise<void>;
+  setStats(playerId: string, stats: PlayerStats): Promise<void>;
+  stats(playerIds: readonly string[]): Promise<Map<string, PlayerStats>>;
+
+  result(playerId: string, day: string): Promise<ResultRow | null>;
+  /** Insert (version null) or update a result if it is still at `version`. False on a clash. */
+  saveResult(row: Omit<ResultRow, 'version'>, version: number | null, now: number): Promise<boolean>;
+  /** Summed-up days of these players, from `since` on (null: all). */
+  days(playerIds: readonly string[], since: string | null): Promise<DayRow[]>;
+
+  league(code: string): Promise<LeagueRow | null>;
+  /** False if the code is taken. */
+  insertLeague(row: LeagueRow): Promise<boolean>;
+  setStarter(code: string, playerId: string): Promise<void>;
+  deleteLeague(code: string): Promise<void>;
+  members(code: string): Promise<MemberRow[]>;
+  /** The leagues a player is in, with their own name there and each league's member count. */
+  leaguesOf(playerId: string): Promise<Array<{ league: LeagueRow; myName: string; members: number }>>;
+  /** 'taken' when the name (by nameKey) is already used in that league. */
+  insertMember(row: MemberRow, nameKey: string): Promise<'ok' | 'taken'>;
+  deleteMember(code: string, playerId: string): Promise<void>;
+  /** Mark every league this player is in as active (plays and joins keep a league from being deleted). */
+  touchLeagues(playerId: string, now: number): Promise<void>;
+
+  /** False if the code is taken. */
+  insertLink(row: LinkRow): Promise<boolean>;
+  /** Use a link once: its row if it was unused and not expired (it is then used up), else null. */
+  takeLink(code: string, now: number): Promise<LinkRow | null>;
+
+  /** Delete leagues last active before `leaguesIdleBefore`, and links that expired before `linksBefore` (ms). */
+  purge(leaguesIdleBefore: number, linksBefore: number): Promise<void>;
+}
+
+export interface DailyDeps {
+  store: DailyStore;
+  now: () => number;
+  rng: Rng;
+  /** A new secret token (a long random string). */
+  token: () => string;
+  /** A new player id (a UUID). */
+  id: () => string;
+}
+
+const MAX_RETRIES = 4;
+const D = CONFIG.daily;
+const fail = (reason: string): DailyResponse => ({ ok: false, reason });
+const tokenOf = (v: unknown): string | null => (typeof v === 'string' && v.length >= 16 && v.length <= 64 ? v : null);
+const textOf = (v: unknown) => (typeof v === 'string' ? v : '');
+
+export async function hashToken(token: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** League and phone-link codes: the match code letters (no 0/O, 1/I/L, 5/S, 2/Z). */
+export function newCode(rng: Rng): string {
+  const A = CONFIG.turns.codeAlphabet;
+  let s = '';
+  for (let i = 0; i < D.codeLength; i++) s += A[randomIndex(rng, A.length)];
+  return s;
+}
+
+/**
+ * A typed or linked code, cleaned. A readable link can put the league's name in front (miller-family-K7QF29XB), so
+ * the code is the LAST codeLength code letters.
+ */
+export function cleanCode(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  const A = CONFIG.turns.codeAlphabet;
+  const kept = [...input.toUpperCase()].filter((c) => A.includes(c)).join('');
+  return kept.length >= D.codeLength ? kept.slice(-D.codeLength) : '';
+}
+
+export type NameProblem = 'empty' | 'too-long';
+export function checkPlayerName(name: string): NameProblem | null {
+  const key = nameKey(name);
+  if (!key) return 'empty';
+  return key.length > CONFIG.maxNameLength ? 'too-long' : null;
+}
+
+async function playerOf(d: DailyDeps, token: unknown) {
+  const t = tokenOf(token);
+  return t ? d.store.playerByToken(await hashToken(t)) : null;
+}
+
+/** A day's songs in play order, or null if the day is missing or one of its songs is gone. */
+async function daySongs(d: DailyDeps, date: string): Promise<DaySongs | null> {
+  const day = await d.store.day(date);
+  if (!day) return null;
+  const songs = new Map((await d.store.songs([...day.blitz, ...day.closestYear])).map((s) => [s.id, s]));
+  const list = (ids: string[]) => ids.map((id) => { const s = songs.get(id); return s ? dailySong(s) : null; });
+  const blitz = list(day.blitz), closest_year = list(day.closestYear);
+  if ([...blitz, ...closest_year].some((s) => !s) || blitz.length !== D.songsPerHalf || closest_year.length !== D.songsPerHalf) return null;
+  return { date: day.date, number: day.number, blitz: blitz as MatchSong[], closest_year: closest_year as MatchSong[] };
+}
+
+/** Bring a play up to date (songs whose time ran out close as misses). */
+function tickPlay(p: DayPlay, songs: DaySongs, now: number): boolean {
+  let changed = false;
+  for (const h of ['blitz', 'closest_year'] as const) if (p[h]) changed = tickHalf(p[h]!, h, songs[h], now) || changed;
+  return changed;
+}
+
+/**
+ * Load a player's day, tick it, run `act`, save if it changed (retrying on a clash). Once a half is newly finished,
+ * the player's stats are recomputed and their leagues marked active.
+ */
+async function withPlay(
+  d: DailyDeps, playerId: string, songs: DaySongs, act: (p: DayPlay, now: number) => DailyResponse,
+): Promise<DailyResponse> {
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    const row = await d.store.result(playerId, songs.date);
+    const p = row?.play ?? emptyPlay();
+    const before = JSON.stringify(p);
+    const doneBefore = summarize(p);
+    const now = d.now();
+    tickPlay(p, songs, now);
+    const out = act(p, now);
+    if (JSON.stringify(p) === before) return out;
+    const summary = summarize(p);
+    if (!(await d.store.saveResult({ playerId, day: songs.date, play: p, summary }, row ? row.version : null, now))) continue;
+    if (summary.blitz !== doneBefore.blitz || summary.closestYear !== doneBefore.closestYear) {
+      await d.store.setStats(playerId, statsOf(await d.store.days([playerId], null)));
+      await d.store.touchLeagues(playerId, now);
+    }
+    return out;
+  }
+  return fail('busy');
+}
+
+function todayView(songs: DaySongs | null, date: string, p: DayPlay | null): TodayView {
+  if (!songs) return { date, number: null, me: null };
+  if (!p) return { date, number: songs.number, me: null };
+  return {
+    date, number: songs.number,
+    me: { blitz: halfView('blitz', p.blitz, songs.blitz), closest_year: halfView('closest_year', p.closest_year, songs.closest_year), summary: summarize(p) },
+  };
+}
+
+/** The play date an answer may name: today, or yesterday for a song started just before midnight. */
+const answerable = (date: unknown, now: number): date is string => {
+  const today = dailyDate(now);
+  return isDate(date) && (date === today || date === addDays(today, -1));
+};
+
+async function newToken(d: DailyDeps, playerId: string): Promise<string> {
+  const token = d.token();
+  await d.store.addToken(await hashToken(token), playerId, d.now());
+  return token;
+}
+
+async function makeLink(d: DailyDeps, playerId: string, madeBy: string): Promise<DailyResponse> {
+  const expiresAt = d.now() + D.linkHours * 3_600_000;
+  for (let i = 0; i < 5; i++) {
+    const code = newCode(d.rng);
+    if (await d.store.insertLink({ code, playerId, madeBy, expiresAt })) return { ok: true, code, expiresAt };
+  }
+  return fail('busy');
+}
+
+async function joinLeague(d: DailyDeps, code: string, playerId: string, rawName: unknown): Promise<'joined' | 'already' | string> {
+  const name = cleanName(textOf(rawName));
+  const problem = checkPlayerName(name);
+  if (problem) return problem;
+  const mine = await d.store.leaguesOf(playerId);
+  if (mine.some((l) => l.league.code === code)) return 'already';
+  if (mine.length >= D.maxLeaguesPerPlayer) return 'too-many-leagues';
+  const members = await d.store.members(code);
+  if (members.length >= D.maxLeagueMembers) return 'full';
+  const r = await d.store.insertMember({ leagueCode: code, playerId, name, joinedAt: d.now() }, nameKey(name));
+  if (r === 'taken') return 'taken';
+  await d.store.touchLeagues(playerId, d.now());
+  return 'joined';
+}
+
+export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<DailyResponse> {
+  switch (req?.action) {
+    case 'time':
+      return { ok: true, now: d.now() };
+
+    case 'hello': {
+      const id = d.id();
+      const token = d.token();
+      const now = d.now();
+      await d.store.insertPlayer(id, await hashToken(token), now);
+      await d.store.purge(now - D.leagueIdleDays * 86_400_000, now - 86_400_000).catch(() => undefined);
+      return { ok: true, token, playerId: id };
+    }
+
+    case 'today': {
+      const now = d.now();
+      const date = dailyDate(now);
+      const songs = await daySongs(d, date);
+      const player = await playerOf(d, req.token);
+      if (!songs || !player) return { ok: true, today: todayView(songs, date, null) };
+      const row = await d.store.result(player.id, date);
+      const p = row?.play ?? emptyPlay();
+      tickPlay(p, songs, now); // shown up to date; the next play call saves it
+      return { ok: true, today: todayView(songs, date, p) };
+    }
+
+    case 'start': {
+      if (!isHalf(req.half)) return fail('bad-request');
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const date = dailyDate(d.now());
+      const songs = await daySongs(d, date);
+      if (!songs) return fail('no-daily');
+      const half: Half = req.half;
+      return withPlay(d, player.id, songs, (p, now) => {
+        const h = p[half] ?? (p[half] = newHalf(half));
+        const r = startHalf(h, half, songs[half], now);
+        return r.ok ? { ok: true, date, song: r.song } : fail(r.reason);
+      });
+    }
+
+    case 'answer': {
+      if (!isHalf(req.half)) return fail('bad-request');
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      if (!answerable(req.date, d.now())) return fail('day-over');
+      const songs = await daySongs(d, req.date);
+      if (!songs) return fail('no-daily');
+      const half: Half = req.half;
+      return withPlay(d, player.id, songs, (p, now) => {
+        const h = p[half];
+        if (!h) return fail('not-started');
+        const r = answerHalf(h, half, songs[half], typeof req.index === 'number' ? req.index : -1, req.input, req.elapsedMs, now);
+        return r.ok ? { ok: true, outcome: r.outcome, half: halfView(half, h, songs[half]), summary: summarize(p) } : fail(r.reason);
+      });
+    }
+
+    case 'retry': {
+      if (!isHalf(req.half)) return fail('bad-request');
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      if (!answerable(req.date, d.now())) return fail('day-over');
+      const songs = await daySongs(d, req.date);
+      if (!songs) return fail('no-daily');
+      const half: Half = req.half;
+      return withPlay(d, player.id, songs, (p, now) => {
+        const h = p[half];
+        if (!h) return fail('not-started');
+        const r = retrySong(h, typeof req.index === 'number' ? req.index : -1, now);
+        if (!r.ok) return fail(r.reason);
+        const s = startHalf(h, half, songs[half], now);
+        return s.ok ? { ok: true, date: req.date, song: s.song } : fail(s.reason);
+      });
+    }
+
+    case 'my-leagues': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const leagues: LeagueSummary[] = (await d.store.leaguesOf(player.id))
+        .map((l) => ({ code: l.league.code, name: l.league.name, members: l.members, starter: l.league.starterId === player.id, myName: l.myName }));
+      return { ok: true, leagues };
+    }
+
+    case 'league-create': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const name = cleanName(textOf(req.name));
+      if (!name) return fail('empty-league-name');
+      if (name.length > D.leagueNameMax) return fail('league-name-too-long');
+      const problem = checkPlayerName(cleanName(textOf(req.playerName)));
+      if (problem) return fail(problem);
+      if ((await d.store.leaguesOf(player.id)).length >= D.maxLeaguesPerPlayer) return fail('too-many-leagues');
+      const now = d.now();
+      await d.store.purge(now - D.leagueIdleDays * 86_400_000, now - 86_400_000).catch(() => undefined);
+      for (let i = 0; i < 5; i++) {
+        const code = newCode(d.rng);
+        if (!(await d.store.insertLeague({ code, name, starterId: player.id, createdAt: now, lastActiveAt: now }))) continue;
+        const j = await joinLeague(d, code, player.id, req.playerName);
+        if (j !== 'joined') { await d.store.deleteLeague(code); return fail(j); }
+        return { ok: true, code };
+      }
+      return fail('busy');
+    }
+
+    case 'league-peek': {
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail('no-league');
+      return { ok: true, name: league.name, members: (await d.store.members(league.code)).length };
+    }
+
+    case 'league-join': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail('no-league');
+      const r = await joinLeague(d, league.code, player.id, req.playerName);
+      return r === 'joined' || r === 'already' ? { ok: true, kind: r } : fail(r);
+    }
+
+    case 'league-board': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail('no-league');
+      const members = await d.store.members(league.code);
+      if (!members.some((m) => m.playerId === player.id)) return fail('not-member');
+      const today = dailyDate(d.now());
+      const ids = members.map((m) => m.playerId);
+      const [stats, rows] = await Promise.all([d.store.stats(ids), d.store.days(ids, weekStart(today))]);
+      return {
+        ok: true,
+        board: {
+          code: league.code, name: league.name, me: player.id, starter: league.starterId === player.id,
+          members: members.map((m) => ({ playerId: m.playerId, name: m.name, starter: m.playerId === league.starterId })),
+          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today }),
+        },
+      };
+    }
+
+    case 'league-leave': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail('no-league');
+      await d.store.deleteMember(league.code, player.id);
+      if (league.starterId === player.id) {
+        // The longest-standing member takes over; a league nobody is left in is deleted.
+        const rest = (await d.store.members(league.code)).sort((a, b) => a.joinedAt - b.joinedAt);
+        if (rest.length) await d.store.setStarter(league.code, rest[0].playerId);
+        else await d.store.deleteLeague(league.code);
+      }
+      return { ok: true };
+    }
+
+    case 'league-remove': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail('no-league');
+      if (league.starterId !== player.id) return fail('not-starter');
+      if (req.playerId === player.id) return fail('is-you');
+      await d.store.deleteMember(league.code, textOf(req.playerId));
+      return { ok: true };
+    }
+
+    case 'phone-link': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      return makeLink(d, player.id, player.id);
+    }
+
+    case 'league-let-back': {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail('no-player');
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail('no-league');
+      if (league.starterId !== player.id) return fail('not-starter');
+      if (!(await d.store.members(league.code)).some((m) => m.playerId === req.playerId)) return fail('not-member');
+      return makeLink(d, textOf(req.playerId), player.id);
+    }
+
+    case 'phone-claim': {
+      const link = await d.store.takeLink(cleanCode(req.code), d.now());
+      if (!link) return fail('no-link');
+      return { ok: true, token: await newToken(d, link.playerId), playerId: link.playerId };
+    }
+
+    default:
+      return fail('bad-request');
+  }
+}

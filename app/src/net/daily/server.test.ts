@@ -156,7 +156,7 @@ describe('Daily server: leagues', () => {
     const board = ok(await f.api.board(sam.token, code)).board;
     expect(board).toMatchObject({ name: 'Miller Family', starter: false, me: sam.playerId });
     expect(ok(await f.api.board(nat.token, code)).board.starter).toBe(true); // only the starter gets the settings gear
-    expect(board.boards.today.map((r) => [r.name, r.rank, r.closestYear, r.streak])).toEqual([['Nat', 1, 3750, 1], ['Sam', 2, 1500, 1]]);
+    expect(board.boards.today.map((r) => [r.name, r.rank, r.closestYear, r.streak])).toEqual([['Nat', 1, 3750, 1], ['Sam', 2, 2250, 1]]);
     // Next day: Nat plays again, Sam does not.
     f.advance(DAY);
     await playBlitz(f.api, nat.token, f.advance, [true, true, true, true, true]);
@@ -266,8 +266,8 @@ describe('Daily server: yesterday', () => {
     const y = ok(await f.api.pastDay(a.token)).day;
     expect(y).toMatchObject({ date: '2027-01-04', number: 1, leagues: [{ code, name: 'Fam', rank: 2, of: 2 }] });
     expect(y.me?.summary).toMatchObject({ exact: 0, named: null });
-    expect(y.me?.closest_year.songs.map((s) => s.points)).toEqual([300, 300, 300, 300, 300]);
-    expect(y.me?.summary.closestYear).toBe(1500);
+    expect(y.me?.closest_year.songs.map((s) => s.points)).toEqual([450, 450, 450, 450, 450]);
+    expect(y.me?.summary.closestYear).toBe(2250);
     // Someone who did not play yesterday gets the day without their play.
     const c = ok(await f.api.hello());
     expect(ok(await f.api.pastDay(c.token)).day).toMatchObject({ number: 1, me: null, leagues: [] });

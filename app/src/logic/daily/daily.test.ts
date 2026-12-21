@@ -92,16 +92,16 @@ describe('Daily scores', () => {
     expect(sum).toMatchObject({ blitz: null, closestYear: 5000, total: 5000, yearsOff: 0, blitzMs: null });
   });
 
-  it('Closest Year points: 750 / 500 / 300 / 200 / 100 by years off, 0 from 5 off, +250 for the artist', () => {
+  it('Closest Year points: 750 / 600 / 450 / 350 / 250 / 150 / 100 / 50 by years off, 0 from 8 off, +250 for the artist', () => {
     const one = (guess: number, artist: string) => {
       const c = newHalf('closest_year');
       startHalf(c, 'closest_year', SONGS, T0);
       const r = answerHalf(c, 'closest_year', SONGS, 0, { year: guess, artist }, 900, T0 + 900);
       return r.ok ? r.outcome.points : -1;
     };
-    expect([0, 1, 2, 3, 4, 5, 12].map((off) => one(1970 + off, ''))).toEqual([750, 500, 300, 200, 100, 0, 0]);
-    expect(one(1969, 'The Fake Band 0')).toBe(750); // 1 year early + artist
-    expect(one(1990, 'The Fake Band 0')).toBe(250); // artist only
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 12].map((off) => one(1970 + off, ''))).toEqual([750, 600, 450, 350, 250, 150, 100, 50, 0, 0]);
+    expect(one(1969, 'The Fake Band 0')).toBe(850); // 1 year early + artist
+    expect(one(1990, 'The Fake Band 0')).toBe(250); // 20 years off, artist only
   });
 
   it('flags a run with many near-instant Blitz titles', () => {

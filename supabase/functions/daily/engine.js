@@ -271,8 +271,13 @@ var CONFIG = {
     retryWithinMs: 15e3,
     /** Each half is worth up to this much; Closest Year's 0 to 7 points a song are scaled to it. */
     halfMax: 5e3,
-    /** Closest Year: the most points one song can score (5 for the exact year + 2 for the artist). */
-    cyMaxPerSong: 7,
+    /**
+     * Closest Year Daily points a song (Nathan, 2026-12-21): by years off, [exact, 1, 2, 3, 4], 5 or more off 0; the
+     * right artist adds cyArtistPoints, so a perfect song is 1,000 and a half up to 5,000. Always this scale in the Daily
+     * (party games and Duels move to the same numbers in their own change; Duels already started keep the old scale).
+     */
+    cyYearPoints: [750, 500, 300, 200, 100],
+    cyArtistPoints: 250,
     /** Spot check: a run is flagged for Nathan when this many Blitz titles were named faster than flagFastMs. */
     flagFastCount: 3,
     flagFastMs: 1500,
@@ -825,6 +830,12 @@ function dailySong(s) {
   return m;
 }
 var revealSong = (s) => ({ id: s.id, title: s.title, artists: s.artists, featuredArtists: s.featuredArtists, year: s.year });
+function cyDailyPoints(r) {
+  if (!isObj(r)) return 0;
+  const d = r.distance;
+  const year = typeof d === "number" && Number.isInteger(d) && d >= 0 ? CONFIG.daily.cyYearPoints[d] ?? 0 : 0;
+  return year + (r.artistHit === true ? CONFIG.daily.cyArtistPoints : 0);
+}
 var done = (h) => h.next >= h.songs.length;
 function close(h, index, out, now) {
   const s = h.songs[index];
@@ -883,7 +894,8 @@ function answerHalf(h, half, songs, index, input, reportedMs, now) {
   const limit = limitMs(half);
   const serverMs = Math.max(0, now - cur.startedAt);
   const late = serverMs > limit + CONFIG.daily.loadGraceMs;
-  const out = late ? rules.timeout({ prev: cur.r, song, settings: DAILY_SETTINGS, data: h.data }) : rules.answer({ input, prev: cur.r, song, settings: DAILY_SETTINGS, data: h.data, elapsedMs: creditedMs(reportedMs, serverMs, limit) });
+  const raw = late ? rules.timeout({ prev: cur.r, song, settings: DAILY_SETTINGS, data: h.data }) : rules.answer({ input, prev: cur.r, song, settings: DAILY_SETTINGS, data: h.data, elapsedMs: creditedMs(reportedMs, serverMs, limit) });
+  const out = half === "closest_year" ? { ...raw, points: cyDailyPoints(raw.r) } : raw;
   if (out.final) close(h, index, out, now);
   else {
     cur.r = out.r;
@@ -905,11 +917,8 @@ function retrySong(h, index, now) {
   return { ok: true };
 }
 var rawPoints = (h) => h.songs.reduce((t, s) => t + (s?.final ? s.points : 0), 0);
-function halfScore(half, h) {
-  const raw = rawPoints(h);
-  if (half === "blitz") return raw;
-  const perSong = CONFIG.daily.halfMax / CONFIG.daily.songsPerHalf;
-  return Math.round(raw * perSong / CONFIG.daily.cyMaxPerSong);
+function halfScore(_half, h) {
+  return rawPoints(h);
 }
 function summarize(p) {
   const b = p.blitz?.doneAt != null ? p.blitz : null;

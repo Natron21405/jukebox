@@ -290,8 +290,13 @@ export const CONFIG = {
     retryWithinMs: 15000,
     /** Each half is worth up to this much; Closest Year's 0 to 7 points a song are scaled to it. */
     halfMax: 5000,
-    /** Closest Year: the most points one song can score (5 for the exact year + 2 for the artist). */
-    cyMaxPerSong: 7,
+    /**
+     * Closest Year Daily points a song (Nathan, 2026-12-21): by years off, [exact, 1, 2, 3, 4], 5 or more off 0; the
+     * right artist adds cyArtistPoints, so a perfect song is 1,000 and a half up to 5,000. Always this scale in the Daily
+     * (party games and Duels move to the same numbers in their own change; Duels already started keep the old scale).
+     */
+    cyYearPoints: [750, 500, 300, 200, 100] as ReadonlyArray<number>,
+    cyArtistPoints: 250,
     /** Spot check: a run is flagged for Nathan when this many Blitz titles were named faster than flagFastMs. */
     flagFastCount: 3,
     flagFastMs: 1500,

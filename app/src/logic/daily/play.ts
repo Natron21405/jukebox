@@ -31,7 +31,7 @@ export interface HalfSong {
   startedAt: number;
   answeredAt: number | null;
   final: boolean;
-  /** Raw points: Blitz 0 to 1,000, Closest Year 0 to 7. */
+  /** Points: Blitz 0 to 1,000, Closest Year 0 to 1,000 (CONFIG.daily.cyYearPoints + cyArtistPoints). */
   points: number;
   r: unknown;
 }
@@ -78,6 +78,14 @@ export function dailySong(s: Song): MatchSong | null {
 }
 
 export const revealSong = (s: MatchSong): RevealedSong => ({ id: s.id, title: s.title, artists: s.artists, featuredArtists: s.featuredArtists, year: s.year });
+
+/** Closest Year Daily points for one answer, from the game's result (years off and artist). */
+export function cyDailyPoints(r: unknown): number {
+  if (!isObj(r)) return 0;
+  const d = r.distance;
+  const year = typeof d === 'number' && Number.isInteger(d) && d >= 0 ? CONFIG.daily.cyYearPoints[d] ?? 0 : 0;
+  return year + (r.artistHit === true ? CONFIG.daily.cyArtistPoints : 0);
+}
 
 const done = (h: HalfState) => h.next >= h.songs.length;
 
@@ -175,9 +183,11 @@ export function answerHalf(
   const limit = limitMs(half);
   const serverMs = Math.max(0, now - cur.startedAt);
   const late = serverMs > limit + CONFIG.daily.loadGraceMs;
-  const out = late
+  const raw = late
     ? rules.timeout({ prev: cur.r, song, settings: DAILY_SETTINGS, data: h.data })
     : rules.answer({ input, prev: cur.r, song, settings: DAILY_SETTINGS, data: h.data, elapsedMs: creditedMs(reportedMs, serverMs, limit) });
+  // Closest Year keeps the game's result (year, years off, artist) but scores on the Daily's own scale.
+  const out = half === 'closest_year' ? { ...raw, points: cyDailyPoints(raw.r) } : raw;
   if (out.final) close(h, index, out, now);
   else { cur.r = out.r; cur.points = out.points; if (out.data !== undefined) h.data = out.data; }
   return { ok: true, outcome: { final: out.final, points: out.points, r: out.r, late, song: out.final ? revealSong(song) : null, halfDone: done(h) } };
@@ -201,15 +211,12 @@ export function retrySong(h: HalfState, index: number, now: number): { ok: true 
 
 // ------------------------------------------------------------------ scores
 
-/** Raw points of a half (Blitz up to 5,000; Closest Year up to 35). */
+/** Points of a half (each up to 5,000). */
 export const rawPoints = (h: HalfState) => h.songs.reduce((t, s) => t + (s?.final ? s.points : 0), 0);
 
-/** A finished half's score out of CONFIG.daily.halfMax (Closest Year's points scaled by 1,000 / 7 a point). */
-export function halfScore(half: Half, h: HalfState): number {
-  const raw = rawPoints(h);
-  if (half === 'blitz') return raw;
-  const perSong = CONFIG.daily.halfMax / CONFIG.daily.songsPerHalf;
-  return Math.round((raw * perSong) / CONFIG.daily.cyMaxPerSong);
+/** A finished half's score: the sum of its songs, up to CONFIG.daily.halfMax (5 songs x 1,000). */
+export function halfScore(_half: Half, h: HalfState): number {
+  return rawPoints(h);
 }
 
 /** What one day's play adds up to (stored on the result row, read by the boards). */

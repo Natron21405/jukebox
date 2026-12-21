@@ -1,7 +1,8 @@
 import { cleanRoomCode } from '../logic';
 import { cleanMatchCode } from '../logic/match/engine';
 
-export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
+export type HowTab = 'blitz' | 'snippet' | 'closest-year' | 'timeline' | 'host';
+const HOW_TABS: readonly HowTab[] = ['blitz', 'snippet', 'closest-year', 'timeline', 'host'];
 export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
   | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' };
 
@@ -18,7 +19,7 @@ function safeDecode(s: string): string {
  *   #/host/family  Family songs: every game looks the same, with songs from the family's own bands (that room only; never linked)
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
- *   #/how[/closest-year|timeline|blitz|snippet|host]  How to play: the rules of each game and how to host
+ *   #/how[/blitz|snippet|closest-year|timeline|host]  How to play: the rules of each game and how to host
  *   #/turns        start a turn-based game (Duel or Group) played by message
  *   #/m/K7QF29XB   a turn-based match (the link players send each other)
  *   #/m/K7QF29XB/seat/TOKEN  a player's own rejoin link: takes their seat back on another phone or browser
@@ -33,7 +34,7 @@ export function parseRoute(hash: string): Route {
     if (parts[1] === 'family') return { page: 'host', family: true };
     return { page: 'host' };
   }
-  if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
+  if (parts[0] === 'how') return { page: 'how', tab: HOW_TABS.find((t) => t === parts[1]) ?? HOW_TABS[0] };
   if (parts[0] === 'turns') return { page: 'turns' };
   if (parts[0] === 'terms' || parts[0] === 'privacy') return { page: 'legal', doc: parts[0] };
   if (parts[0] === 'm' && parts[1]) {

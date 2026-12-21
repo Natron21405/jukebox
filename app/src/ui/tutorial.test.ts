@@ -82,7 +82,7 @@ describe('How to play content', () => {
     document.body.append(root);
     mountHow(root, 'timeline');
     expect(root.querySelector('[data-guide=timeline] [data-practice]')).not.toBeNull();
-    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Closest Year', 'Timeline', 'Blitz', 'Snippet', 'Hosting']);
+    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Blitz', 'Snippet', 'Closest Year', 'Timeline', 'Hosting']);
   });
 
   it('Snippet has its own steps that follow the room (not the hosting steps)', () => {

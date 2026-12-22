@@ -281,6 +281,7 @@ describe('Closest Year over the fake net', () => {
   it('keeps waiting for a player who was in at the start of the round but drops out of presence mid-round (locked screen)', async () => {
     const r = await rig();
     await r.game.begin();
+    r.tick(50_000); // Di's last ping is already this old when the round opens: not away yet
     const next = await r.game.nextRound();
     if (next.status !== 'started') throw new Error('expected a round');
     // Di's phone sleeps: the host flags it away after its last ping goes stale.

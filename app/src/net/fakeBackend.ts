@@ -7,7 +7,7 @@ import type {
 /** Mirrors `private.seat_is_live` in the SQL: connected flag AND a heartbeat within this window. */
 export const LIVE_WINDOW_MS = 60_000;
 /** Mirrors the grace period in `host_set_connected`. */
-export const PRESENCE_GRACE_MS = 10_000;
+export const PRESENCE_GRACE_MS = 60_000;
 
 interface FakeRoom { row: RoomRow; hostToken: string }
 interface FakeSeat { playerId: string; token: string; lastSeen: number }

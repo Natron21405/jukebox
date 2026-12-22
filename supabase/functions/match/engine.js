@@ -30,13 +30,31 @@ var CONFIG = {
     guessYearMax: 2100,
     /** Checked in order: first row whose maxDistance >= distance wins. Beyond the last row: 0 points. */
     pointsTable: [
-      { maxDistance: 0, points: 5 },
-      { maxDistance: 1, points: 3 },
-      { maxDistance: 3, points: 2 },
-      { maxDistance: 5, points: 1 }
-    ]
+      { maxDistance: 0, points: 750 },
+      { maxDistance: 1, points: 600 },
+      { maxDistance: 2, points: 450 },
+      { maxDistance: 3, points: 350 },
+      { maxDistance: 4, points: 250 },
+      { maxDistance: 5, points: 150 },
+      { maxDistance: 6, points: 100 },
+      { maxDistance: 7, points: 50 }
+    ],
+    /**
+     * The first scoring (before 2026-12-21). Only for Duels and Groups started on it: they finish on the points they
+     * began with (MatchSettings.cyScale is missing on them).
+     */
+    legacy: {
+      pointsTable: [
+        { maxDistance: 0, points: 5 },
+        { maxDistance: 1, points: 3 },
+        { maxDistance: 3, points: 2 },
+        { maxDistance: 5, points: 1 }
+      ],
+      artistBonus: 2
+    }
   },
-  artistBonus: 2,
+  /** Closest Year: points for the right artist. With the exact year, a perfect song is 1,000, as in Blitz and Snippet. */
+  artistBonus: 250,
   /** Typed guesses (Blitz and Snippet): suggestions under the answer box, and how guesses are limited. */
   guessing: {
     /** Suggestions shown under the box. */
@@ -679,20 +697,21 @@ var blitzTurns = {
 function yearDistance(guess, truth) {
   return Math.abs(guess - truth);
 }
-function closestYearPoints(guess, truth) {
+var CY_SCALE = { pointsTable: CONFIG.closestYear.pointsTable, artistBonus: CONFIG.artistBonus };
+function closestYearPoints(guess, truth, scale = CY_SCALE) {
   if (guess == null) return 0;
   const d = yearDistance(guess, truth);
-  for (const row of CONFIG.closestYear.pointsTable) {
+  for (const row of scale.pointsTable) {
     if (d <= row.maxDistance) return row.points;
   }
   return 0;
 }
-function artistPoints(artistHit) {
-  return artistHit ? CONFIG.artistBonus : 0;
+function artistPoints(artistHit, scale = CY_SCALE) {
+  return artistHit ? scale.artistBonus : 0;
 }
-function scoreClosestYearRound(guess, truth, artistHit) {
-  const yearPts = closestYearPoints(guess, truth);
-  const artistPts = artistPoints(artistHit);
+function scoreClosestYearRound(guess, truth, artistHit, scale = CY_SCALE) {
+  const yearPts = closestYearPoints(guess, truth, scale);
+  const artistPts = artistPoints(artistHit, scale);
   return {
     distance: guess == null ? null : yearDistance(guess, truth),
     yearPoints: yearPts,
@@ -718,18 +737,19 @@ function artistResult(typed, song, override) {
 }
 
 // app/src/logic/match/closestYear.ts
+var scaleOf = (s) => s.cyScale === 2 ? CY_SCALE : CONFIG.closestYear.legacy;
 var offOf = (d) => isObj(d) ? num(d.off) : 0;
 var closestYearTurns = {
   game: "closest_year",
   limitMs: (s) => s.roundSeconds * 1e3,
   initShared: () => null,
   initPlayer: () => ({ off: 0 }),
-  answer({ input, song, data }) {
+  answer({ input, song, settings, data }) {
     const i = isObj(input) ? input : {};
     const year = isUsableYear(i.year) ? i.year : null;
     const typed = str(i.artist).trim();
     const art = artistResult(typed, song, null);
-    const s = scoreClosestYearRound(year, song.year, art.hit);
+    const s = scoreClosestYearRound(year, song.year, art.hit, scaleOf(settings));
     const r = {
       year,
       distance: s.distance,
@@ -1030,12 +1050,13 @@ function newPlayer(m, name, token, now) {
   };
 }
 function createMatch(a) {
+  const settings = a.game === "closest_year" ? { ...a.settings, cyScale: 2 } : a.settings;
   const m = {
     v: 1,
     code: a.code,
     game: a.game,
     kind: a.kind,
-    settings: a.settings,
+    settings,
     createdAt: a.now,
     updatedAt: a.now,
     songs: a.songs,
@@ -1321,33 +1342,7 @@ function seriesView(m) {
 }
 
 // app/src/logic/modes.ts
-var cyPoints = CONFIG.closestYear.pointsTable.map((r) => r.points);
-var listOr = (xs) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
 var MODES = [
-  {
-    id: "closest_year",
-    name: "Closest Year",
-    blurb: "Hear a song, set its year and name the artist. Closer guesses score more.",
-    facts: ["Year + artist", "Rounds"],
-    icon: "gauge",
-    length: { key: "rounds", label: "Rounds", unit: "rounds", fact: "rounds" },
-    namesTarget: false,
-    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
-    speed: false,
-    rulesLine: `${listOr(cyPoints)} points by how close the year is. The artist counts too.`
-  },
-  {
-    id: "timeline",
-    name: "Timeline",
-    blurb: "Place each song in your own timeline, older to newer. First to fill it wins.",
-    facts: ["Song order", "Cards to win"],
-    icon: "timeline",
-    length: { key: "targetCards", label: "Cards to win", unit: "cards", fact: "cards to win" },
-    namesTarget: false,
-    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
-    speed: false,
-    rulesLine: `Everyone starts with ${CONFIG.timeline.startingCards} cards. Place a song right to keep it.`
-  },
   {
     id: "blitz",
     name: "Blitz",
@@ -1371,9 +1366,32 @@ var MODES = [
     timer: null,
     speed: true,
     rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(" \u2192 ")} s \xB7 ${CONFIG.snippet.windowSeconds + (CONFIG.snippet.extraWindowSeconds[0] ?? 0)} s to answer the first clip, ${CONFIG.snippet.windowSeconds} s the rest \xB7 players can pass`
+  },
+  {
+    id: "closest_year",
+    name: "Closest Year",
+    blurb: "Hear a song, set its year and name the artist. Closer guesses score more.",
+    facts: ["Year + artist", "Rounds"],
+    icon: "gauge",
+    length: { key: "rounds", label: "Rounds", unit: "rounds", fact: "rounds" },
+    namesTarget: false,
+    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
+    speed: false,
+    rulesLine: `Up to ${CONFIG.closestYear.pointsTable[0].points} points by how close the year is, +${CONFIG.artistBonus} for the artist.`
+  },
+  {
+    id: "timeline",
+    name: "Timeline",
+    blurb: "Place each song in your own timeline, older to newer. First to fill it wins.",
+    facts: ["Song order", "Cards to win"],
+    icon: "timeline",
+    length: { key: "targetCards", label: "Cards to win", unit: "cards", fact: "cards to win" },
+    namesTarget: false,
+    timer: { key: "roundSeconds", label: "Time to answer", fact: "s to answer", note: "For each song." },
+    speed: false,
+    rulesLine: `Everyone starts with ${CONFIG.timeline.startingCards} cards. Place a song right to keep it.`
   }
 ];
-var DEFAULT_MODE = MODES[0].id;
 var MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.id, m.name]));
 var BY_ID = new Map(MODES.map((m) => [m.id, m]));
 

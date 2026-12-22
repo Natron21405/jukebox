@@ -34,12 +34,12 @@ describe('artistResult', () => {
 describe('buildReveal', () => {
   it('gives every player a row and scores by the table', () => {
     const r = buildReveal(song, 'normal', ['a', 'b', 'c', 'd'], [
-      { playerId: 'a', year: 1990, artist: 'Zorblat Quartet' }, // 5 + 2
-      { playerId: 'b', year: 1991, artist: '' },               // 3
-      { playerId: 'c', year: 1985, artist: 'nope' },           // 1
+      { playerId: 'a', year: 1990, artist: 'Zorblat Quartet' }, // 750 + 250
+      { playerId: 'b', year: 1991, artist: '' },               // 600
+      { playerId: 'c', year: 1985, artist: 'nope' },           // 150
       // d: no answer
     ]);
-    expect(r.rows.map((x) => x.total)).toEqual([7, 3, 1, 0]);
+    expect(r.rows.map((x) => x.total)).toEqual([1000, 600, 150, 0]);
     expect(r.rows[3].year).toBeNull();
   });
   it('treats junk years as no answer', () => {
@@ -60,13 +60,13 @@ describe('applyOverride', () => {
   ]);
   it('adds the bonus when accepted and takes it back when rejected', () => {
     const on = applyOverride(base, song, 'a', true);
-    expect(on.scoreDelta).toBe(2);
+    expect(on.scoreDelta).toBe(250);
     expect(on.hitDelta).toBe(1);
     const off = applyOverride(base, song, 'b', false);
-    expect(off.scoreDelta).toBe(-2);
+    expect(off.scoreDelta).toBe(-250);
     expect(off.hitDelta).toBe(-1);
     const back = applyOverride(on.reveal, song, 'a', null);
-    expect(back.scoreDelta).toBe(-2);
+    expect(back.scoreDelta).toBe(-250);
   });
   it('does not touch other rows', () => {
     const on = applyOverride(base, song, 'a', true);

@@ -1,7 +1,7 @@
 import { keepScreenAwake } from './wakeLock';
 import { CONFIG, MODE_LABELS, cleanRoomCode, gameFactsLine, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
 import {
-  JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom,
+  JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom, ROOM_NOT_FOUND,
   type Backend, type KV, type PhoneSession, type PublicRoomState, type StoredSeat,
 } from '../net';
 import { h, show } from './dom';
@@ -287,7 +287,11 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       renaming = false;
     }
     const me = seat;
-    const here = s ? s.players.filter((p) => p.connected || p.id === me.playerId) : [];
+    // Everyone with a seat is listed; someone who dropped is dimmed and marked away, never missing.
+    const isHere = (p: { id: string; connected: boolean }) => p.connected || p.id === me.playerId;
+    const all = s ? s.players : [];
+    const here = all.filter(isHere);
+    const away = all.length - here.length;
     const top = seatTop(s, me);
     const lobby = s?.room.status === 'lobby';
     show(root, phoneScreen('lobby', {
@@ -298,9 +302,9 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
         top.game,
         s && sound.onPhones() && soundCard(),
         s && h('section', { class: 'ph-card ph-players', 'aria-label': 'Players' },
-          h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label muted' }, 'Players'), h('span', { class: 'ph-card-note plain', 'data-count': String(here.length) }, `${here.length} here`)),
-          h('div', { class: 'ph-name-chips' }, ...here.map((p) => h('span', { class: `ph-name-chip${p.id === me.playerId ? ' you' : ''}`, 'data-player': p.name },
-            p.id === me.playerId ? `${p.name} (you)` : p.name)))),
+          h('div', { class: 'ph-card-head' }, h('span', { class: 'ph-card-label muted' }, 'Players'), h('span', { class: 'ph-card-note plain', 'data-count': String(here.length) }, `${here.length} here${away ? ` · ${away} away` : ''}`)),
+          h('div', { class: 'ph-name-chips' }, ...all.map((p) => h('span', { class: `ph-name-chip${p.id === me.playerId ? ' you' : ''}${isHere(p) ? '' : ' away'}`, 'data-player': p.name },
+            p.id === me.playerId ? `${p.name} (you)` : isHere(p) ? p.name : `${p.name} · away`)))),
       ],
       foot: [
         // Feature F: names can change only while the room is in the lobby.
@@ -424,7 +428,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   // ------------------------------------------------------------------ reconnecting
   function coverHead() {
     const me = state?.players.find((p) => p.id === seat!.playerId);
-    const stat = !me ? '' : state!.room.mode === 'timeline' ? `${me.timeline.length}/${normalizeSettings(state!.room.settings).targetCards} cards` : `${me.score} pts`;
+    const stat = !me ? '' : state!.room.mode === 'timeline' ? `${me.timeline.length}/${normalizeSettings(state!.room.settings).targetCards} cards` : `${me.score.toLocaleString('en-US')} pts`;
     return [topRow(youChip(seat!.name, stat), `ROOM ${seat!.code}`)];
   }
   function paintCover() {
@@ -536,17 +540,28 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       if (/^#\/join(\/|$)/.test(location.hash) && location.hash !== `#/join/${found.code}`) history.replaceState(history.state, '', `#/join/${found.code}`);
     } catch { /* no history (tests): nothing to keep in step */ }
     renderSeat();
-    session = await startPhoneSession(backend, found);
+    const mine = await startPhoneSession(backend, found);
+    if (stopped || seat !== found) { await mine.stop().catch(() => undefined); return; } // left while it was connecting
+    session = mine;
     unconn = session.onConnection?.(onConnection) ?? null;
     // Until presence first reports, the host counts as not seen yet (a room whose host page is already gone).
     armHostTimers();
     unhost = session.onHost?.(onHost) ?? null;
     const onLeave = () => void leave();
     games = makeAll(PHONE_SCREENS, root, { phone: session, seat: found, onLeave, sound });
+    await watch(found);
+  }
+
+  /** Follow the room. A shaky connection at this moment must never cost the player their seat: only a missing room ends it. */
+  async function watch(found: StoredSeat) {
+    const current = () => !stopped && seat === found;
     try {
-      unwatch = await watchRoom(backend, found.roomId, onState, { onGone: () => void gone('ended') });
-    } catch {
-      await gone('ended');
+      const un = await watchRoom(backend, found.roomId, (s) => { if (seat === found) onState(s); }, { onGone: () => { if (current()) void gone('ended'); } });
+      if (current()) unwatch = un; else await un();
+    } catch (e) {
+      if (!current()) return;
+      if (e instanceof Error && e.message === ROOM_NOT_FOUND) { await gone('ended'); return; }
+      setTimeout(() => { if (current()) void watch(found); }, CONFIG.net.retrySeconds * 1000);
     }
   }
 

@@ -1,6 +1,6 @@
 import { artistBox } from '../artistSuggest';
-import { CONFIG, yearRangeOf } from '../../logic';
-import type { CyResult } from '../../logic/match';
+import { yearRangeOf } from '../../logic';
+import { scaleOf, type CyResult } from '../../logic/match';
 import { h } from '../dom';
 import { yearResult } from '../kit';
 import { appleCredit } from '../hostScreens';
@@ -31,6 +31,7 @@ export function closestYearSong(d: TurnSongDeps) {
   let sent = false;
   let cutoff: ReturnType<typeof setTimeout> | undefined;
   const limit = song.limitMs;
+  const scale = scaleOf(view.settings);
   // Until the sound starts, the timer stands still at the full time (or what is left, on a reload mid-song).
   const timer = turnTimer(limit, limit - song.elapsedMs, now);
   const range = yearRangeOf({});
@@ -80,8 +81,8 @@ export function closestYearSong(d: TurnSongDeps) {
     head: [songTop(view, song.index), stateRow('Year + artist', timer.status, timer.box), timer.bar],
     body: [
       tapSlot,
-      card('Year', `up to ${CONFIG.closestYear.pointsTable[0].points} pts`, picker.el),
-      card('Artist', `+${CONFIG.artistBonus} pts`, artistBox(artist)),
+      card('Year', `up to ${scale.pointsTable[0].points} pts`, picker.el),
+      card('Artist', `+${scale.artistBonus} pts`, artistBox(artist)),
       message,
     ],
     foot: lockBtn,
@@ -117,7 +118,7 @@ export function closestYearSong(d: TurnSongDeps) {
       : resultRow({ kind: 'none', label: 'Artist', word: 'No artist', points: '0', attrs: { 'data-artist-hit': 'false' } });
     const next = bigButton(d.nextLabel, { 'data-action': 'next' }, 'primary', () => { d.sound.stop(); d.next(out.view); });
     d.root.replaceChildren(phoneScreen('result', {
-      head: [songTop(out.view, song.index), stateRow('Song result', `+${points} this song`)],
+      head: [songTop(out.view, song.index), stateRow('Song result', `+${points.toLocaleString('en-US')} this song`)],
       body: [
         songCard(played.song),
         appleCredit(played.song.title, played.song.artists),
@@ -137,6 +138,6 @@ export const closestYearScreens: TurnGameScreens = {
   song: closestYearSong,
   short: (r, points) => {
     const x = (r ?? {}) as Partial<CyResult>;
-    return x.year == null ? `no year · +${points}` : `${x.distance === 0 ? 'exact' : `off by ${x.distance}`} · +${points}`;
+    return x.year == null ? `no year · +${points.toLocaleString('en-US')}` : `${x.distance === 0 ? 'exact' : `off by ${x.distance}`} · +${points.toLocaleString('en-US')}`;
   },
 };

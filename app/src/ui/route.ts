@@ -2,7 +2,7 @@ import { cleanRoomCode } from '../logic';
 import { cleanMatchCode } from '../logic/match/engine';
 
 export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
-export type Route = { page: 'home' } | { page: 'host'; again?: true; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
+export type Route = { page: 'home' } | { page: 'host'; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
   | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' };
 
 function safeDecode(s: string): string {
@@ -13,12 +13,11 @@ function safeDecode(s: string): string {
  * Hash routing, because the site is static files on GitHub Pages (no server rewrites):
  *   (empty), #/   the home page: what the game is, and a choice between hosting and joining
  *   #/host         the host page (the shared screen everyone watches): every visit starts a brand new game at Choose a game
- *   #/host/again   the same, opening on the Setup page of the game last hosted in this browser (Host again on the home page)
  *   #/host/v2      silly mode, a joke game for family night: phones pick by tilting (only the room made on this visit; never linked)
  *   #/host/family  Family songs: every game looks the same, with songs from the family's own bands (that room only; never linked)
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
- *   #/how[/closest-year|timeline|blitz|snippet|host]  How to play: the rules of each game and how to host
+ *   #/how[/blitz|snippet|closest-year|timeline|host]  How to play: the rules of each game and how to host
  *   #/turns        start a turn-based game (Duel or Group) played by message
  *   #/m/K7QF29XB   a turn-based match (the link players send each other)
  *   #/m/K7QF29XB/seat/TOKEN  a player's own rejoin link: takes their seat back on another phone or browser
@@ -28,12 +27,11 @@ function safeDecode(s: string): string {
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'host') {
-    if (parts[1] === 'again') return { page: 'host', again: true };
     if (parts[1] === 'v2') return { page: 'host', silly: true };
     if (parts[1] === 'family') return { page: 'host', family: true };
     return { page: 'host' };
   }
-  if (parts[0] === 'how') return { page: 'how', tab: parts[1] === 'timeline' || parts[1] === 'blitz' || parts[1] === 'snippet' || parts[1] === 'host' ? parts[1] : 'closest-year' };
+  if (parts[0] === 'how') return { page: 'how', tab: HOW_TABS.find((t) => t === parts[1]) ?? HOW_TABS[0] };
   if (parts[0] === 'turns') return { page: 'turns' };
   if (parts[0] === 'terms' || parts[0] === 'privacy') return { page: 'legal', doc: parts[0] };
   if (parts[0] === 'm' && parts[1]) {
@@ -62,9 +60,10 @@ export function joinAddressText(pageUrl: string): string {
 /** Hash links for moving between the pages. */
 export const HOME_HASH = '#/';
 export const HOST_HASH = '#/host';
-export const HOST_AGAIN_HASH = '#/host/again';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';
+/** The How to play tabs that can be opened by address; a bare #/how opens the first. */
+const HOW_TABS: readonly HowTab[] = ['blitz', 'snippet', 'closest-year', 'timeline', 'host'];
 export const TURNS_HASH = '#/turns';
 export const TERMS_HASH = '#/terms';
 export const PRIVACY_HASH = '#/privacy';

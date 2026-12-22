@@ -26,7 +26,7 @@ export interface Ctx {
   liveRound?: () => RoundRow | null | undefined;
 }
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n: number, w: string) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 export const roundsPlayed = (settings: Record<string, unknown>) => (typeof settings.roundsPlayed === 'number' ? settings.roundsPlayed : 0);
 const players = (c: Ctx): PlayerRow[] => c.pub?.players ?? [c.my.player];
 
@@ -246,7 +246,7 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
     best.replaceChildren(h('section', { class: 'ph-card ph-best', 'aria-label': 'Your best round', 'data-best-round': String(b.round) },
       h('div', { class: 'ph-best-head' }, h('span', { class: 'ph-card-label muted' }, 'Best round'), h('span', { class: 'ph-best-why' }, `Round ${b.round}${b.reason ? ` · ${b.reason}` : ''}`)),
       h('div', { class: 'ph-best-body' },
-        h('span', { class: 'ph-best-pts' }, `+${b.points}`),
+        h('span', { class: 'ph-best-pts' }, `+${b.points.toLocaleString('en-US')}`),
         h('div', { class: 'ph-best-song' },
           h('span', { class: 'ph-best-title' }, b.song.title),
           h('span', { class: 'ph-best-meta' }, `${b.song.artists.join(', ')} · ${b.song.year}`)))));
@@ -259,7 +259,7 @@ export function gameOverScreen(c: Ctx, onLeave: (() => void) | undefined, loadRo
       return h('div', { class: `ph-top5-row${you ? ' you' : ''}`, 'data-player': r.name },
         h('span', { class: `rk${r.rank === 1 ? ' first' : ''}` }, String(r.rank)),
         h('span', { class: 'nm' }, you ? `${r.name} (you)` : r.name),
-        h('span', { class: 'pt' }, String(r.total)));
+        h('span', { class: 'pt' }, r.total.toLocaleString('en-US')));
     }));
 
   return phoneScreen('over', {

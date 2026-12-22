@@ -111,8 +111,8 @@ describe('speed scoring', () => {
 });
 
 describe('mode registry', () => {
-  it('lists the four games, Closest Year first and default', () => {
-    expect(MODES.map((m) => m.id)).toEqual(['closest_year', 'timeline', 'blitz', 'snippet']);
+  it('lists the four games, Blitz first; an unknown mode still falls back to Closest Year', () => {
+    expect(MODES.map((m) => m.id)).toEqual(['blitz', 'snippet', 'closest_year', 'timeline']);
     expect(DEFAULT_MODE).toBe('closest_year');
     expect(modeInfo('nonsense').id).toBe('closest_year');
   });

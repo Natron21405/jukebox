@@ -144,8 +144,10 @@ export interface CreateArgs {
 }
 
 export function createMatch(a: CreateArgs): MatchState {
+  // Every new match (a rematch of an old one too) scores Closest Year on today's scale.
+  const settings: MatchSettings = a.game === 'closest_year' ? { ...a.settings, cyScale: 2 } : a.settings;
   const m: MatchState = {
-    v: 1, code: a.code, game: a.game, kind: a.kind, settings: a.settings, createdAt: a.now, updatedAt: a.now,
+    v: 1, code: a.code, game: a.game, kind: a.kind, settings, createdAt: a.now, updatedAt: a.now,
     songs: a.songs, shared: turnRules(a.game).initShared(a.rng), players: [], openedAt: [a.now], status: 'open',
     end: null, endedAt: null, winners: [], series: a.series ?? { played: 0, wins: {}, usedSongs: [] }, rematch: null,
   };

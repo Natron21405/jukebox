@@ -196,11 +196,3 @@ export function switchGame(d: GameSetup, mode: GameMode, stored: unknown): GameS
   return next;
 }
 
-/** "Closest Year · 15 rounds" for the home page's Host again button, or null when nothing was hosted here yet. */
-export function hostAgainLabel(stored: unknown): { mode: GameMode; text: string } | null {
-  const st = obj(stored);
-  if (!isGameMode(st.last)) return null;
-  const d = recallSetup(stored);
-  const m = modeInfo(d.mode);
-  return { mode: d.mode, text: `${m.name} · ${d[m.length.key]} ${m.length.unit}` };
-}

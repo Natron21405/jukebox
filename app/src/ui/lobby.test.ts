@@ -193,7 +193,7 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(root, 'a[data-action=home]')!.getAttribute('href')).toBe('#/');
     // Choose a game: four cards in the registry's order, none chosen yet (Nathan: the host must pick one).
     expect(q(root, '[data-view=pick]')).not.toBeNull();
-    expect([...root.querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'))).toEqual(['closest_year', 'timeline', 'blitz', 'snippet']);
+    expect([...root.querySelectorAll('[data-mode]')].map((e) => e.getAttribute('data-mode'))).toEqual(['blitz', 'snippet', 'closest_year', 'timeline']);
     expect(root.querySelectorAll('.game-card[aria-checked=true]').length).toBe(0);
     expect(q<HTMLButtonElement>(root, '[data-action=use-game]')!.disabled).toBe(true);
     expect(q(root, '[data-action=pick-back]')).toBeNull(); // nothing to go back to
@@ -334,8 +334,8 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     const root = newRoot();
     track(await mountHost(root, { tutorial: false, backend: createFakeBackend(), kv: memoryKV(), pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
-    expect(q(root, '[data-mode=closest_year]')!.getAttribute('aria-checked')).toBe('false'); // nothing preselected; shown first
-    expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('closest_year');
+    expect(q(root, '[data-mode=blitz]')!.getAttribute('aria-checked')).toBe('false'); // nothing preselected; shown first
+    expect(q(root, '[data-mode]')!.getAttribute('data-mode')).toBe('blitz');
     q(root, '[data-mode=timeline]')!.click();
     q(root, '[data-action=use-game]')!.click();
     await tick();
@@ -511,6 +511,32 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(p.root.textContent).toContain(`Room ${code} is closed`);
     q(p.root, '[data-action=join-another]')!.click();
     expect(q(p.root, '#code')).not.toBeNull();
+  });
+
+  it('a shaky connection while joining never costs the seat: the phone keeps trying', async () => {
+    const { root: host, backend } = await startHost();
+    const real = backend.subscribe;
+    let fails = 1;
+    backend.subscribe = async (...a) => { if (fails-- > 0) throw new Error('subscribe: CHANNEL_ERROR'); return real(...a); };
+    const p = await startPhone(backend);
+    await submitJoin(p.root, roomCode(host), 'Ann');
+    expect(q(p.root, '[data-page=ended]')).toBeNull();
+    await new Promise((r) => setTimeout(r, CONFIG.net.retrySeconds * 1000 + 100));
+    await tick();
+    expect(q(p.root, '[data-count]')!.textContent).toBe('1 here'); // following the room again
+  });
+
+  it('phones list a player who dropped as away, not missing', async () => {
+    const { root: host, backend } = await startHost();
+    const code = roomCode(host);
+    const p = await startPhone(backend);
+    await submitJoin(p.root, code, 'Ann');
+    const bo = await backend.joinRoom({ code, name: 'Bo', seatToken: null, maxPlayers: 20, maxNameLength: 20 });
+    if (!bo.ok) throw new Error('join failed');
+    await backend.seatPing(bo.seat_token, false);
+    await tick();
+    expect(q(p.root, '[data-count]')!.textContent).toBe('1 here · 1 away');
+    expect(q(p.root, '[data-player=Bo]')!.textContent).toBe('Bo · away');
   });
 
   it('a dropped connection shows "Reconnecting…" after a moment, and it goes away when the line is back', async () => {

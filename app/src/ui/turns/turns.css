@@ -36,6 +36,11 @@
 .tb-seg button b, .tb-game b { display: block; font-size: 18px; }
 .tb-seg button span, .tb-game span { display: block; font-size: 14px; color: var(--muted); line-height: 19px; }
 .tb-seg button[aria-pressed=true], .tb-game[aria-pressed=true] { border-color: var(--accent); background: var(--you); }
+.tb-seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tb-seg3 button { padding: 12px 4px; }
+.tb-seg3 button b { font-size: 16px; white-space: nowrap; }
+@media (max-width: 370px) { .tb-seg3 { gap: 6px; } .tb-seg3 button { padding: 12px 2px; } .tb-seg3 button b { font-size: 14px; } }
+.tb-pop-note { margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
 .tb-games { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tb-game { display: flex; flex-direction: column; gap: 6px; }
 .tb-game svg { color: var(--accent); }
@@ -81,7 +86,7 @@
 .home-stage:has([data-your-games]) { gap: 18px; }
 .home-stage:has([data-your-games]) .home-brand > .logo-mark { display: none; }
 .home-stage:has([data-your-games]) .home-turns .yg > :nth-child(n+4) { display: none; }
-/* Everything must fit the 810-tall stage with Host again AND 2 games showing (a laptop with a bookmarks bar clipped the logo). */
+/* Everything must fit the 810-tall stage with 2 games showing (a laptop with a bookmarks bar clipped the logo). */
 @media (min-width: 761px) and (min-height: 521px), (min-width: 1001px) {
   .home-stage:has([data-your-games]) { gap: 14px; }
   .home-stage:has([data-your-games]) .home-title { font-size: 68px; line-height: 72px; }
@@ -139,3 +144,14 @@
 .tb-other-said { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 /* Quiet extras at the end of the page (Your games, Rejoin link, Give up). */
 .tb-extras { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+
+/* Songs card: "Decades" / "Genres" heading with Check all / Uncheck all on the right; a pink note when a group is empty. */
+.tb-chip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+.tb-all { border: 0; background: transparent; padding: 6px 0; color: var(--accent); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.tb-all:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.tb-pick-one { margin: 0; font-size: 14px; font-weight: 600; color: var(--accent); }
+
+/* Join screen: the starter's choices as label / value rows. */
+.tb-settings { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; font-size: 16px; }
+.tb-settings dt { color: var(--muted); font-weight: 600; }
+.tb-settings dd { margin: 0; font-weight: 700; text-align: right; }

@@ -69,12 +69,12 @@ const POINT_ROWS: Array<[string, number]> = (() => {
   return rows;
 })();
 
-/** Exact 5 · 1 off 3 · 2–3 off 2 · 4–5 off 1 · more 0 (from CONFIG, so it never drifts from the scoring). */
+/** One row per distance that scores, exact year first, then "8+ off" 0 (from CONFIG, so it never drifts from the scoring). */
 export function pointsArt(): HTMLElement {
   return h('div', { class: 'tut-points', role: 'table', 'aria-label': 'Year points' },
     ...POINT_ROWS.map(([label, pts]) => h('div', { class: `tut-pt${pts === 0 ? ' zero' : ''}`, role: 'row' },
       h('span', { class: 'l', role: 'cell' }, label),
-      h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(pts / 5) * 100}%` })),
+      h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(pts / POINT_ROWS[0][1]) * 100}%` })),
       h('span', { class: 'p', role: 'cell' }, `${pts} ${pts === 1 ? 'pt' : 'pts'}`))));
 }
 
@@ -202,8 +202,8 @@ export function guideSteps(id: GuideId, ctx: GuideContext): GuideStep[] {
         text: [`A song plays ${sound}. On your phone, tap a decade (it jumps to the middle), then fine-tune with −1 and +1.`, 'The answer and scores show on the host’s screen after each song.'],
       },
       {
-        title: 'Closer scores more', onRules: true, short: 'Exact year scores 5. A few years off still scores.', art: pointsArt,
-        text: ['Exact year is 5 points. Even a few years off still scores.'],
+        title: 'Closer scores more', onRules: true, short: `Exact year scores ${POINT_ROWS[0][1]}. A few years off still scores.`, art: pointsArt,
+        text: [`Exact year is ${POINT_ROWS[0][1]} points. Even a few years off still scores.`],
       },
       {
         title: 'Name the artist', onRules: true, short: `Type who sings it for +${CONFIG.artistBonus}. Close spelling is fine.`, art: () => artistArt(`+${CONFIG.artistBonus} pts`),

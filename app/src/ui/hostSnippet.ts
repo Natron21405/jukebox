@@ -195,7 +195,9 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
     const here = new Set(game ? game.expectedIds(hs) : hs.players.filter((p) => p.connected).map((p) => p.id));
     const contenders = sudden ? suddenDeathContenders(hs.room.settings) : null;
     const grid = root.querySelector('.sn-roster .pgrid');
-    const shown = hs.players.filter((p) => (here.has(p.id) || guesses.some((g) => g.player_id === p.id)) && (!contenders || contenders.includes(p.id)));
+    // Everyone stays on the list; the count is only of those playing (someone away is listed as away, never dropped).
+    const shown = hs.players.filter((p) => !contenders || contenders.includes(p.id));
+    const playing = (p: { id: string }) => here.has(p.id) || guesses.some((g) => g.player_id === p.id);
     const rightTimes = guesses.filter((g) => g.verdict === 'right').map((g) => g.elapsed_ms ?? 0).sort((a, b) => a - b);
     const states = shown.map((p) => {
       const mine = guesses.filter((g) => g.player_id === p.id);
@@ -204,8 +206,8 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
       const out = sudden && !right && mine.filter((g) => g.verdict === 'wrong').length >= CONFIG.blitz.maxTries;
       return { p, right, now: sudden ? null : now?.verdict ?? null, out };
     });
-    progressEl.textContent = `${states.filter((x) => x.right).length} of ${shown.length} got it`;
-    const sig = states.map((x) => `${x.p.id}:${x.p.name}:${x.right ? `${x.right.stage}/${x.right.elapsed_ms}` : ''}:${x.now ?? ''}:${x.out}`).join('|');
+    progressEl.textContent = `${states.filter((x) => x.right).length} of ${shown.filter(playing).length} got it`;
+    const sig = states.map((x) => `${x.p.id}:${x.p.name}:${x.right ? `${x.right.stage}/${x.right.elapsed_ms}` : ''}:${x.now ?? ''}:${x.out}:${playing(x.p)}`).join('|');
     if (!grid || grid.getAttribute('data-sig') === sig) return;
     grid.setAttribute('data-sig', sig);
     grid.replaceChildren(...states.map(({ p, right, now, out }) => {
@@ -214,7 +216,8 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
           sudden ? `${ordinal(rightTimes.indexOf(right.elapsed_ms ?? 0) + 1)} · ${formatSeconds(right.elapsed_ms ?? 0)}` : `${CONFIG.snippet.clipSeconds[right.stage]}s clip`)
         : out ? h('span', { class: 'away-word', 'data-out': '' }, 'Out')
           : now === 'wrong' ? h('span', { class: 'away-word', 'data-answered': 'wrong' }, 'Not it')
-            : now === 'pass' ? h('span', { class: 'away-word', 'data-answered': 'pass' }, 'Pass') : null;
+            : now === 'pass' ? h('span', { class: 'away-word', 'data-answered': 'pass' }, 'Pass')
+              : playing(p) ? null : h('span', { class: 'away-word', 'data-away': '' }, 'away');
       const chip = playerChip(p, !!right, true, label);
       if (out) { chip.classList.add('bz-out'); chip.firstElementChild?.replaceWith(icon('miss', 28)); }
       return chip;

@@ -3,7 +3,7 @@ import { artistPoints, closestYearPoints, scoreClosestYearRound } from './scorin
 
 describe('Closest Year points table', () => {
   const rows: Array<[number, number]> = [
-    [0, 5], [1, 3], [2, 2], [3, 2], [4, 1], [5, 1], [6, 0], [7, 0], [30, 0],
+    [0, 750], [1, 600], [2, 450], [3, 350], [4, 250], [5, 150], [6, 100], [7, 50], [8, 0], [30, 0],
   ];
   it.each(rows)('distance %i -> %i points (both directions)', (d, pts) => {
     expect(closestYearPoints(1990 + d, 1990)).toBe(pts);
@@ -16,14 +16,14 @@ describe('Closest Year points table', () => {
 });
 
 describe('artist bonus', () => {
-  it('is 2 for a hit and 0 otherwise', () => {
-    expect(artistPoints(true)).toBe(2);
+  it('is 250 for a hit and 0 otherwise', () => {
+    expect(artistPoints(true)).toBe(250);
     expect(artistPoints(false)).toBe(0);
   });
   it('adds to the year points, and counts even with no year guess', () => {
-    expect(scoreClosestYearRound(1990, 1990, true)).toEqual({ distance: 0, yearPoints: 5, artistPoints: 2, total: 7 });
-    expect(scoreClosestYearRound(1995, 1990, false).total).toBe(1);
-    expect(scoreClosestYearRound(1999, 1990, true).total).toBe(2);
-    expect(scoreClosestYearRound(null, 1990, true)).toEqual({ distance: null, yearPoints: 0, artistPoints: 2, total: 2 });
+    expect(scoreClosestYearRound(1990, 1990, true)).toEqual({ distance: 0, yearPoints: 750, artistPoints: 250, total: 1000 });
+    expect(scoreClosestYearRound(1995, 1990, false).total).toBe(150);
+    expect(scoreClosestYearRound(1999, 1990, true).total).toBe(250);
+    expect(scoreClosestYearRound(null, 1990, true)).toEqual({ distance: null, yearPoints: 0, artistPoints: 250, total: 250 });
   });
 });

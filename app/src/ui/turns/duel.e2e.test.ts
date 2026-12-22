@@ -59,13 +59,22 @@ describe('Duel through the phone screens', () => {
     const nathan = phone();
     const sam = phone();
 
-    // Nathan: start page (defaults: Duel, Closest Year, 3 sets of 5).
+    // Nathan: start page (defaults: Duel, Blitz, 3 sets of 5), then picks Closest Year.
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    expect([...nathan.root.querySelectorAll('[data-game]')].map((b) => b.getAttribute('data-game'))).toEqual(['blitz', 'snippet', 'closest_year', 'timeline']);
+    expect(q(nathan.root, '[data-game=blitz]')!.getAttribute('aria-pressed')).toBe('true');
+    q(nathan.root, '[data-game=closest_year]')!.click();
     expect(q(nathan.root, '[data-kind=duel]')!.getAttribute('aria-pressed')).toBe('true');
     expect(q(nathan.root, '[data-summary]')!.textContent).toContain('15 songs');
+    // No name yet: no Start bar at all (a greyed "Type your name to start" bar read as a box to tap). Typing shows it.
+    const startBtn = q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!;
+    expect(startBtn.hidden).toBe(true);
+    expect(nathan.root.textContent).not.toContain('Type your name');
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
-    q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();
+    expect(startBtn.hidden).toBe(false);
+    expect(startBtn.textContent).toBe('Start and play set 1');
+    startBtn.click();
     await until(() => nathan.hash.startsWith('#/m/'), 'the match link');
     const code = nathan.hash.slice(4);
     expect(matchStore(nathan.kv).get(code)?.name).toBe('Nathan');
@@ -84,6 +93,9 @@ describe('Duel through the phone screens', () => {
     // Sam opens the link: the challenge, a name, then set 1 (seeing Nathan's answers) and on into set 2.
     await open(sam, f, code);
     expect(q(sam.root, '[data-turns=claim]')!.textContent).toContain('Nathan challenged you');
+    // The starter's choices are on the join screen, before Sam takes the challenge.
+    const settings = q(sam.root, '[data-settings]')!.textContent!;
+    for (const part of ['Closest Year', '3 sets of 5 songs', 'Decades', 'All decades', 'Genres', 'All genres', 'Songs']) expect(settings).toContain(part);
     const sn = q<HTMLInputElement>(sam.root, '#turn-name')!;
     sn.value = 'Sam'; sn.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(sam.root, '[data-action=join-match]')!.click();
@@ -142,6 +154,7 @@ describe('Duel through the phone screens', () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const nathan = phone();
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    q(nathan.root, '[data-game=closest_year]')!.click();
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();
@@ -175,6 +188,7 @@ describe('Duel through the phone screens', () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const nathan = phone();
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
+    q(nathan.root, '[data-game=closest_year]')!.click();
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!.click();

@@ -4,7 +4,7 @@ import type { GameMode, LobbySettings } from './lobby';
 /**
  * The mode registry: one object per game, so every screen (Choose a game, Setup, More options summary, lobby facts,
  * tutorials, phones) reads the same list instead of "is it Timeline?" branches. Pure data, no DOM.
- * The order here is the order on the Choose a game screen; the first entry is preselected.
+ * The order here is the order on Choose a game and on Play by message (both 2 x 2 grids, read left to right).
  */
 export interface ModeInfo {
   id: GameMode;
@@ -34,34 +34,7 @@ export interface ModeInfo {
 export type LengthKey = 'rounds' | 'targetCards' | 'blitzSongs' | 'snippetSongs';
 export type TimerKey = 'roundSeconds' | 'blitzSeconds';
 
-const cyPoints = CONFIG.closestYear.pointsTable.map((r) => r.points);
-const listOr = (xs: readonly (string | number)[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
-
 export const MODES: readonly ModeInfo[] = [
-  {
-    id: 'closest_year',
-    name: 'Closest Year',
-    blurb: 'Hear a song, set its year and name the artist. Closer guesses score more.',
-    facts: ['Year + artist', 'Rounds'],
-    icon: 'gauge',
-    length: { key: 'rounds', label: 'Rounds', unit: 'rounds', fact: 'rounds' },
-    namesTarget: false,
-    timer: { key: 'roundSeconds', label: 'Time to answer', fact: 's to answer', note: 'For each song.' },
-    speed: false,
-    rulesLine: `${listOr(cyPoints)} points by how close the year is. The artist counts too.`,
-  },
-  {
-    id: 'timeline',
-    name: 'Timeline',
-    blurb: 'Place each song in your own timeline, older to newer. First to fill it wins.',
-    facts: ['Song order', 'Cards to win'],
-    icon: 'timeline',
-    length: { key: 'targetCards', label: 'Cards to win', unit: 'cards', fact: 'cards to win' },
-    namesTarget: false,
-    timer: { key: 'roundSeconds', label: 'Time to answer', fact: 's to answer', note: 'For each song.' },
-    speed: false,
-    rulesLine: `Everyone starts with ${CONFIG.timeline.startingCards} cards. Place a song right to keep it.`,
-  },
   {
     id: 'blitz',
     name: 'Blitz',
@@ -86,9 +59,34 @@ export const MODES: readonly ModeInfo[] = [
     speed: true,
     rulesLine: `Clip grows ${CONFIG.snippet.clipSeconds.join(' → ')} s · ${CONFIG.snippet.windowSeconds + (CONFIG.snippet.extraWindowSeconds[0] ?? 0)} s to answer the first clip, ${CONFIG.snippet.windowSeconds} s the rest · players can pass`,
   },
+  {
+    id: 'closest_year',
+    name: 'Closest Year',
+    blurb: 'Hear a song, set its year and name the artist. Closer guesses score more.',
+    facts: ['Year + artist', 'Rounds'],
+    icon: 'gauge',
+    length: { key: 'rounds', label: 'Rounds', unit: 'rounds', fact: 'rounds' },
+    namesTarget: false,
+    timer: { key: 'roundSeconds', label: 'Time to answer', fact: 's to answer', note: 'For each song.' },
+    speed: false,
+    rulesLine: `Up to ${CONFIG.closestYear.pointsTable[0].points} points by how close the year is, +${CONFIG.artistBonus} for the artist.`,
+  },
+  {
+    id: 'timeline',
+    name: 'Timeline',
+    blurb: 'Place each song in your own timeline, older to newer. First to fill it wins.',
+    facts: ['Song order', 'Cards to win'],
+    icon: 'timeline',
+    length: { key: 'targetCards', label: 'Cards to win', unit: 'cards', fact: 'cards to win' },
+    namesTarget: false,
+    timer: { key: 'roundSeconds', label: 'Time to answer', fact: 's to answer', note: 'For each song.' },
+    speed: false,
+    rulesLine: `Everyone starts with ${CONFIG.timeline.startingCards} cards. Place a song right to keep it.`,
+  },
 ];
 
-export const DEFAULT_MODE: GameMode = MODES[0].id;
+/** What an unknown or missing mode falls back to (an old room, bad storage). Not tied to the order above. */
+export const DEFAULT_MODE: GameMode = 'closest_year';
 
 /** Display names, from the registry. */
 export const MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.id, m.name])) as Record<GameMode, string>;

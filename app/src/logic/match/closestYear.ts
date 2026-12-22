@@ -1,10 +1,11 @@
 import { CONFIG } from '../config';
 import { artistResult, isUsableYear } from '../closestYearRound';
-import { scoreClosestYearRound } from '../scoring';
+import { CY_SCALE, scoreClosestYearRound, type ClosestYearScale } from '../scoring';
 import { isObj, num, str, type TurnRules } from './rules';
+import type { MatchSettings } from './types';
 
 /**
- * Closest Year in turns: the party game's scoring unchanged (5/3/2/1 for the year, +2 for the artist), no sudden
+ * Closest Year in turns: the party game's scoring unchanged (up to 1,000 a song; see scaleOf for older matches), no sudden
  * death. A tie goes to fewer total years off (a song with no year counts as CONFIG.turns.noAnswerYearsOff), then is shared.
  */
 
@@ -26,6 +27,9 @@ export interface CyResult {
 /** Running data: total years off (the tie-break). */
 export interface CyData { off: number }
 
+/** The points scale a match plays on: today's, or the old one for a match started before it. */
+export const scaleOf = (s: Pick<MatchSettings, 'cyScale'>): ClosestYearScale => (s.cyScale === 2 ? CY_SCALE : CONFIG.closestYear.legacy);
+
 const offOf = (d: unknown) => (isObj(d) ? num(d.off) : 0);
 
 export const closestYearTurns: TurnRules = {
@@ -33,12 +37,12 @@ export const closestYearTurns: TurnRules = {
   limitMs: (s) => s.roundSeconds * 1000,
   initShared: () => null,
   initPlayer: (): CyData => ({ off: 0 }),
-  answer({ input, song, data }) {
+  answer({ input, song, settings, data }) {
     const i = isObj(input) ? input : {};
     const year = isUsableYear(i.year) ? i.year : null;
     const typed = str(i.artist).trim();
     const art = artistResult(typed, song, null);
-    const s = scoreClosestYearRound(year, song.year, art.hit);
+    const s = scoreClosestYearRound(year, song.year, art.hit, scaleOf(settings));
     const r: CyResult = {
       year, distance: s.distance, yearPoints: s.yearPoints, artist: typed, artistHit: art.hit, artistPoints: s.artistPoints,
       note: art.hit ? null : art.note,

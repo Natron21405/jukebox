@@ -33,13 +33,13 @@ export function phoneScreen(stage: string, p: PhoneScreenParts): HTMLElement {
 }
 
 /**
- * A small "More below" pill in its own row between a phone screen's scrolling middle and its bottom bar, shown only
+ * A small "Scroll down" pill in its own row between a phone screen's scrolling middle and its bottom bar, shown only
  * while part of the middle is out of sight below (short phones: the artist box, Timeline gaps, the game-over list).
  * It takes its own space rather than floating over the content, so it never covers a name box or a row. Tapping it
  * scrolls down.
  */
 function moreBelow(body: HTMLElement, content: HTMLElement): HTMLElement {
-  const hint = h('button', { class: 'ph-more', type: 'button', 'data-more-below': '', tabindex: '-1', 'aria-hidden': 'true' }, icon('chevronDown', 18), 'More below');
+  const hint = h('button', { class: 'ph-more', type: 'button', 'data-more-below': '', tabindex: '-1', 'aria-hidden': 'true' }, icon('chevronDown', 18), 'Scroll down');
   hint.hidden = true;
   hint.addEventListener('click', () => body.scrollBy({ top: Math.max(120, body.clientHeight * 0.6), behavior: 'smooth' }));
   let ro: ResizeObserver | null = null;

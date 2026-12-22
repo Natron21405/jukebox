@@ -1,3 +1,4 @@
+import { MODES } from '../logic';
 import { h, show } from './dom';
 import { icon, wave } from './kit';
 import { HOME_HASH, type HowTab } from './route';
@@ -8,10 +9,8 @@ import { GUIDE_NAME, guideContext, guideSteps, stepBlock, timelinePractice, type
  * stage), with the same steps as the phone walkthrough and the host's rules screen, at the default settings.
  */
 const TABS: Array<[HowTab, GuideId, string]> = [
-  ['closest-year', 'closest_year', 'Closest Year'],
-  ['timeline', 'timeline', 'Timeline'],
-  ['blitz', 'blitz', 'Blitz'],
-  ['snippet', 'snippet', 'Snippet'],
+  // The games in the registry's order, as on Choose a game.
+  ...MODES.map((m): [HowTab, GuideId, string] => [m.id === 'closest_year' ? 'closest-year' : m.id, m.id, m.name]),
   ['host', 'host', 'Hosting'],
 ];
 const INTRO: Record<GuideId, string> = {
@@ -23,7 +22,7 @@ const INTRO: Record<GuideId, string> = {
 };
 
 export function mountHow(root: HTMLElement, tab: HowTab): { stop(): Promise<void> } {
-  const id = TABS.find((t) => t[0] === tab)?.[1] ?? 'closest_year';
+  const id = TABS.find((t) => t[0] === tab)?.[1] ?? MODES[0].id;
   const steps = guideSteps(id, guideContext(null));
   show(root, h('main', { class: 'how-page', 'data-page': 'how', 'data-guide': id },
     h('header', { class: 'how-top' },

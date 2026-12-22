@@ -4,7 +4,7 @@ import {
   type GameMode, type GameSetup, type GameSong,
 } from '../logic';
 import {
-  HostSession, clearOldHostStorage, createHostRoom, loadPublicState, setupStore, watchRoom,
+  HostSession, clearOldHostStorage, createHostRoom, loadPublicState, setupStore, watchRoom, ROOM_NOT_FOUND,
   type Backend, type KV, type PlayerRow, type PublicRoomState,
 } from '../net';
 import { h, show, withTimeout } from './dom';
@@ -31,11 +31,6 @@ export interface HostDeps {
   onEnded?: () => void;
   /** Lobby Start runs the shared How to play first (default on; tests of other flows turn it off). */
   tutorial?: boolean;
-  /**
-   * Where the page opens: 'pick' (Choose a game, the default) or 'again' (Host again on the home page: the Setup page
-   * of the game last hosted in this browser, as it was set up).
-   */
-  start?: 'pick' | 'again';
   /** Silly mode (#/host/v2): the room this page makes has phones pick by tilting. Never remembered for the next game. */
   silly?: boolean;
   /** Family songs (#/host/family): the room this page makes plays the Family bank. Never remembered for the next game. */
@@ -83,13 +78,8 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   // What this browser remembers of earlier setups (logic/setup.ts); updated as games are switched and hosted.
   let memory: unknown = setupStore(kv).load();
   // The setup pages: shown first (no room yet), and again from the lobby's "Change settings" (editing the room).
-  const again = deps.start === 'again' && memory !== null;
-  let setup: { draft: GameSetup; editing: boolean; page: SetupPage; picked: GameMode | null; pickBack: boolean } | null = (() => {
-    const draft = recallSetup(memory);
-    return again
-      ? { draft, editing: false, page: 'main', picked: draft.mode, pickBack: true }
-      : { draft, editing: false, page: 'pick', picked: null, pickBack: false }; // Nathan: nothing preselected
-  })();
+  let setup: { draft: GameSetup; editing: boolean; page: SetupPage; picked: GameMode | null; pickBack: boolean } | null =
+    { draft: recallSetup(memory), editing: false, page: 'pick', picked: null, pickBack: false }; // Nathan: nothing preselected
   // Genre and popularity choices show only once the song list has that data (see mixDataReady).
   let mixReady = { genres: false, popularity: false };
   const loadMain = deps.loadPool ?? (() => defaultLoadPool());
@@ -387,7 +377,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     } catch (e) {
       await teardown();
       session = null; state = null;
-      if (e instanceof Error && e.message === 'room not found') {
+      if (e instanceof Error && e.message === ROOM_NOT_FOUND) {
         renderStarting('That room has ended. Start a new one.', true);
       } else {
         renderStarting('Could not reach the game server.', true);

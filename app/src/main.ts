@@ -7,6 +7,7 @@ import { supabase } from './supabase';
 import { mountHome } from './ui/home';
 import { mountHow } from './ui/howPage';
 import { mountLegal } from './ui/legalPage';
+import { startMotion } from './ui/motion';
 import { mountHost } from './ui/host';
 import { mountPhone } from './ui/phone';
 import { parseRoute } from './ui/route';
@@ -36,6 +37,7 @@ const dailies: DailyApi = import.meta.env.DEV && new URLSearchParams(location.se
 // One sound for all Daily pages: the tap on Play unlocks it, and the play page that opens next uses it.
 const daily: DailyCtx = { api: dailies, kv, go, sound: htmlTurnSound(), now: () => Date.now(), share: shareLink, pageUrl: () => location.href };
 
+startMotion(root); // before the router, so it sees the first page and hears an address change first
 const router = makeRouter(mountRoute, { after: () => window.scrollTo(0, 0) });
 const route = router.route;
 

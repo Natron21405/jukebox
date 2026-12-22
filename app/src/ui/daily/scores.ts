@@ -121,7 +121,7 @@ export function mountResults(root: HTMLElement, c: DailyCtx, date?: string): Dai
               h('p', { class: 'd-num d-big', 'data-score': '' }, points(me.summary.total)), h('p', { class: 'd-mut' }, DAY_MAX),
               best ? h('span', { class: 'd-tag', 'data-best': '' }, `★ ${best}`) : null),
             h('div', { class: 'd-boxes' }, box('Blitz', 'blitz', me.blitz, me.summary.blitz), box('Closest Year', 'closest_year', me.closest_year, me.summary.closestYear),
-              streak > 0 ? h('div', { class: 'd-card d-days' }, h('b', { class: 'd-streak' }, icon('flame', 22), streak), h('span', { class: 'd-mut d-14' }, daysWord(streak))) : null),
+              streak > 0 ? h('div', { class: 'd-card d-days' }, h('b', { class: 'd-streak' }, icon('flame', 22), h('span', { class: 'd-streak-n' }, streak)), h('span', { class: 'd-mut d-14' }, daysWord(streak))) : null),
             !both && !over ? playLink(c, me.blitz.done ? 'closest_year' : 'blitz', `Play ${HALF_NAME[me.blitz.done ? 'closest_year' : 'blitz']}`, { size: 'lg' }) : null,
             button('Share', { look: both || over ? 'pri' : 'plain', size: 'lg', ic: 'share', action: 'open-share', onClick: () => openShare(root, c, { number: day.number!, me, streak }) }),
             ...(hasLeague ? leagueList(day.leagues, over ? `Your leagues · Daily #${day.number} final` : 'Your leagues so far today', over) : [firstLeague()])),

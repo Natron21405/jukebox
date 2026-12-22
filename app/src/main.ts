@@ -55,7 +55,7 @@ async function mountRoute(): Promise<Page> {
     : r.page === 'legal' ? mountLegal(root, r.doc)
     : r.page === 'turns' ? mountStart(root, { api: matches, kv, go })
     : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, seat: r.seat, pageUrl: () => location.href, go })
-    : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, start: r.again ? 'again' : 'pick', silly: r.silly, family: r.family })
+    : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, silly: r.silly, family: r.family })
     : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
 }
 

@@ -4,7 +4,7 @@ import { joinAddressText, joinUrl, parseRoute } from './route';
 describe('routes', () => {
   it('finds the home page, the host page, the join page and a join link', () => {
     expect(parseRoute('#/host')).toEqual({ page: 'host' });
-    expect(parseRoute('#/host/again')).toEqual({ page: 'host', again: true });
+    expect(parseRoute('#/host/again')).toEqual({ page: 'host' }); // the old Host again link: a new game
     expect(parseRoute('#/host/v2')).toEqual({ page: 'host', silly: true });
     expect(parseRoute('#/host/family')).toEqual({ page: 'host', family: true });
     expect(parseRoute('#/host/silly')).toEqual({ page: 'host' }); // the old name is just a normal game

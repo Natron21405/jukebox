@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { dailyDate } from './src/logic/daily/dates';
 import { buildNameIndex } from './src/logic/suggest';
+import { seedDaily, type DailySeed } from './src/dev/dailySeed';
 import { fakeMatchServer } from './src/net/match/client';
 
 /**
@@ -79,6 +81,48 @@ function devMatchServer(): Plugin {
   };
 }
 
+/**
+ * Dev only: the Daily server (the same code the Edge Function runs) in memory, at <base>/__devdaily, with made-up songs,
+ * players and leagues (src/dev/dailySeed.ts). Open the app with ?devdaily to use it. For scripts:
+ *   {"action":"__reset"}                      start over; answers the made-up players' tokens and the league codes
+ *   {"action":"__play","name","half","skill"} play one Daily for one of them
+ *   {"action":"__answer","half","index"}      today's song (made-up), to answer right
+ *   {"action":"__advance","ms"}               move the clock
+ * Never part of a build.
+ */
+function devDailyServer(): Plugin {
+  let seed: Promise<DailySeed> | null = null;
+  let offset = 0;
+  const fresh = () => { offset = 0; return seedDaily({ songs: fakeSongs(), now: Date.now() }); };
+  return {
+    name: 'dev-daily',
+    apply: 'serve',
+    configureServer(dev) {
+      dev.middlewares.use((req, res, next) => {
+        if (!req.url || !req.url.split('?')[0].endsWith('/__devdaily') || req.method !== 'POST') return next();
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          void (async () => {
+            const msg = JSON.parse(body || '{}');
+            if (!seed || msg.action === '__reset') seed = fresh();
+            const s = await seed;
+            if (msg.action === '__advance') offset += Number(msg.ms) || 0;
+            s.server.setNow(Date.now() + offset);
+            let out: unknown = { ok: true };
+            if (msg.action === '__reset') out = { tokens: s.tokens, codes: s.codes };
+            else if (msg.action === '__play') { await s.play(msg.name, msg.half, msg.skill); s.server.setNow(Date.now() + offset); }
+            else if (msg.action === '__answer') out = s.songsOf(dailyDate(s.server.now()), msg.half)[msg.index];
+            else if (msg.action !== '__advance') out = await s.server.send(msg);
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(out));
+          })().catch((e) => { res.statusCode = 500; res.end(String(e)); });
+        });
+      });
+    },
+  };
+}
+
 /** Made-up songs for screenshots: invented names, and a 2-second silent WAV as the clip. */
 function fakeSongs() {
   const n = 16000;
@@ -101,6 +145,6 @@ export default defineConfig({
   base: '/',
   envPrefix: 'VITE_', // only VITE_* variables reach the browser
   build: { target: 'es2020' },
-  plugins: [namesJson(), devMatchServer()],
+  plugins: [namesJson(), devMatchServer(), devDailyServer()],
   test: { include: ['src/**/*.test.ts'] },
 });

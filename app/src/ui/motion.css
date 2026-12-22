@@ -1,0 +1,76 @@
+/* The CSS half of the animations (motion.ts has the rest and the rules): buttons, sound bars, the home logo, the timer.
+   Uses scale/translate rather than transform, so it never fights a transform a screen already has. */
+
+#app { overflow-x: clip; } /* a screen sliding in from the side must not make the page scroll sideways */
+
+/* ---------- Buttons: brighter under the mouse, a small dip when pressed ---------- */
+:is(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .pill-btn, .step-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday, a.how-card) {
+  transition: scale 160ms cubic-bezier(.2, .8, .3, 1), background-color 140ms, border-color 140ms, color 140ms;
+}
+:is(.btn, .hbtn, .pbtn, .d-btn, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .pill-btn, .step-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button):active:not(:disabled, [aria-disabled=true]) { scale: .96; transition-duration: 60ms; }
+:is(.d-door, .more-card, .game-card, a.d-homeyday, a.d-yday, a.how-card):active { scale: .98; transition-duration: 60ms; }
+/* A tap on the very edge must still land after the button dips: keep the full size tappable. (:where, so a button that is
+   placed absolutely stays where it is.) */
+:where(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .step-btn, .pill-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday, a.how-card):active { position: relative; }
+:is(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .step-btn, .pill-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday, a.how-card):active::after { content: ''; position: absolute; inset: -3%; border-radius: inherit; }
+
+:is(.d-door, .d-league-row, .more-card, .game-card, .d-place-row, .d-railrow, .how-card, .d-homeyday, .d-yday) > .ic:last-child { transition: translate 160ms cubic-bezier(.2, .8, .3, 1), color 140ms; }
+
+@media (hover: hover) {
+  :is(.btn.primary, .hbtn.primary, .pbtn.primary, .d-pri):hover:not(:disabled) { background: #F79BDD; }
+  :is(.btn:not(.primary, .ghost, .danger), .hbtn:not(.primary, .quiet), .pbtn.secondary, .d-plain, .d-iconbtn, .d-decades button[aria-pressed=false], .step-btn):hover:not(:disabled) { background: #483F55; }
+  :is(.d-ghost, .d-danger-ghost):hover:not(:disabled) { background: var(--surface); }
+  :is(.d-door, .d-pillbtn, .d-me, a.how-card):hover { background: #322B3F; }
+  a:is(.d-homeyday, .d-yday):hover { background: var(--surface); }
+  :is(.d-door, .d-league-row, .d-place-row, .more-card, .how-card, .d-homeyday, .d-yday):hover > .ic:last-child { translate: 4px 0; color: var(--accent); }
+}
+
+/* ---------- Sound bars: they move only while a song plays ---------- */
+@keyframes m-bob { from { scale: 1 .55; } to { scale: 1 1.08; } }
+.ph:not(.guide):has([data-playing] > .wave-small) :is(.wave-small, .wave-phone) > i,
+[data-playing] > .wave-small > i,
+.dl-play:has([data-playing] > .wave-small) .countdown-wave > .lit,
+.stage[data-stage=listening]:not(:has([data-phase=ready], [data-phase=window], [data-phase=over], .paused-cover)) .countdown-wave > .lit {
+  animation: m-bob 460ms ease-in-out infinite alternate;
+}
+:is(.wave, .countdown-wave) > i:nth-child(3n + 1) { animation-duration: 390ms !important; }
+:is(.wave, .countdown-wave) > i:nth-child(4n + 2) { animation-duration: 560ms !important; }
+:is(.wave, .countdown-wave) > i:nth-child(5n) { animation-duration: 640ms !important; }
+
+/* ---------- Home: the logo's side bars keep swaying (the only motion that never stops on its own) ---------- */
+@keyframes m-sway { from { scale: 1 1; } to { scale: 1 1.28; } }
+.logo-mark :is(rect, g) { transform-box: fill-box; transform-origin: center; }
+.dl-home .d-lockup .logo-mark g:first-child rect { animation: m-sway 1900ms ease-in-out infinite alternate; }
+.dl-home .d-lockup .logo-mark g:first-child rect:nth-child(2) { animation-duration: 1500ms; }
+.dl-home .d-lockup .logo-mark g:first-child rect:nth-child(3) { animation-duration: 1700ms; }
+.dl-home .d-lockup .logo-mark g:first-child rect:nth-child(4) { animation-duration: 2100ms; }
+
+/* ---------- The last five seconds ---------- */
+main[data-hot] :is(.timer-box .n, .timer-box .u, .countdown-num, .d-secs, .d-secs small, .d-blitz-big [data-secs]) { color: var(--miss); }
+main[data-hot] :is(.timer-bar > span, .d-time > i, .countdown-wave > .lit) { background: var(--miss); }
+[data-countdown], [data-secs] { display: inline-block; }
+.countdown-num[data-countdown] { display: block; }
+
+/* ---------- Sheets and boxes over a page ---------- */
+@keyframes m-sheet { from { opacity: 0; translate: 0 24px; } }
+@keyframes m-fade { from { opacity: 0; } }
+.d-sheet { animation: m-sheet 200ms cubic-bezier(.2, .8, .3, 1); }
+.d-scrim, .paused-cover { animation: m-fade 160ms ease-out; }
+
+/* ---------- Pieces motion.ts adds ---------- */
+/* A counting score: the real number stays in place, unseen, and this shows over it. */
+[data-show] { position: relative; color: transparent !important; }
+[data-show]::after { content: attr(data-show); content: attr(data-show) / ''; position: absolute; inset: 0; color: var(--show); text-align: inherit; }
+.ph-st-gain[data-show]::after, .ph-rrow-pts[data-show]::after, .c-round[data-show]::after { text-align: right; }
+.ph-st-gain[data-show]::after { text-align: left; }
+.d-verdict > .d-num, .c-round[data-show] { display: inline-block; }
+.m-glide { isolation: isolate; }
+.m-glide > [aria-pressed=true] { background: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.m-pill { position: absolute; z-index: -1; box-sizing: border-box; pointer-events: none; }
+.m-confetti { position: fixed; inset: 0; z-index: 70; overflow: hidden; pointer-events: none; }
+.m-confetti i { position: absolute; width: 10px; height: 15px; border-radius: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(button, a):active { scale: none !important; }
+  :is(.d-door, .d-league-row, .d-place-row, .more-card, .how-card, .d-homeyday, .d-yday):hover > .ic:last-child { translate: none; }
+}

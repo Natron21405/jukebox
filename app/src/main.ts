@@ -7,11 +7,16 @@ import { supabase } from './supabase';
 import { mountHome } from './ui/home';
 import { mountHow } from './ui/howPage';
 import { mountLegal } from './ui/legalPage';
+import { startMotion } from './ui/motion';
 import { mountHost } from './ui/host';
 import { mountPhone } from './ui/phone';
 import { parseRoute } from './ui/route';
 import { watchForNewVersion } from './ui/staleApp';
+import { dailyApi, supabaseDailyApi, type DailyApi } from './net/daily/client';
 import { matchApi, supabaseMatchApi, type MatchApi } from './net/match/client';
+import { mountDailyPage, type DailyCtx } from './ui/daily';
+import { htmlTurnSound } from './ui/turns/kit';
+import { shareLink } from './ui/turns/share';
 import { mountMatch } from './ui/turns/match';
 import { mountStart } from './ui/turns/start';
 import { makeRouter, type Page } from './ui/router';
@@ -25,7 +30,14 @@ const matches: MatchApi = import.meta.env.DEV && new URLSearchParams(location.se
   ? matchApi(async (req) => (await fetch(`${import.meta.env.BASE_URL}__devmatch`, { method: 'POST', body: JSON.stringify(req) })).json())
   : supabaseMatchApi(supabase);
 const go = (hash: string) => { location.hash = hash; };
+// The Daily and leagues talk to the Edge Function `daily`. Dev only: `?devdaily` uses the dev server's in-memory copy.
+const dailies: DailyApi = import.meta.env.DEV && new URLSearchParams(location.search).has('devdaily')
+  ? dailyApi(async (req) => (await fetch(`${import.meta.env.BASE_URL}__devdaily`, { method: 'POST', body: JSON.stringify(req) })).json())
+  : supabaseDailyApi(supabase);
+// One sound for all Daily pages: the tap on Play unlocks it, and the play page that opens next uses it.
+const daily: DailyCtx = { api: dailies, kv, go, sound: htmlTurnSound(), now: () => Date.now(), share: shareLink, pageUrl: () => location.href };
 
+startMotion(root); // before the router, so it sees the first page and hears an address change first
 const router = makeRouter(mountRoute, { after: () => window.scrollTo(0, 0) });
 const route = router.route;
 
@@ -50,9 +62,10 @@ async function mountRoute(): Promise<Page> {
   }
   const r = parseRoute(location.hash);
   // The host page and the phone page keep separate storage keys, so one browser can try both without clashing.
-  return r.page === 'home' ? mountHome(root, kv, matches)
+  return r.page === 'home' ? mountHome(root, daily, matches)
     : r.page === 'how' ? mountHow(root, r.tab)
     : r.page === 'legal' ? mountLegal(root, r.doc)
+    : r.page === 'daily' || r.page === 'league' || r.page === 'me' ? mountDailyPage(root, daily, r)
     : r.page === 'turns' ? mountStart(root, { api: matches, kv, go })
     : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, seat: r.seat, pageUrl: () => location.href, go })
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, silly: r.silly, family: r.family })

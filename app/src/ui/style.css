@@ -405,7 +405,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-best-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .ph-best-why { font-size: 14px; color: var(--muted); text-align: right; }
 .ph-best-body { display: flex; align-items: center; gap: 16px; }
-.ph-best-pts { flex: none; width: 56px; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ph-best-pts { flex: none; min-width: 56px; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .ph-best-song { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ph-best-title { font-size: 18px; line-height: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph-best-meta { font-size: 16px; line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -863,6 +863,14 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .how-tab { padding: 10px 18px; border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 700; text-decoration: none; }
 .how-tab.on { background: var(--accent); color: var(--on-accent); }
 .how-intro { margin: 0; color: var(--muted); font-size: 20px; }
+.how-h2 { margin: 8px 0 -8px; font-size: 24px; }
+.how-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+@media (min-width: 700px) { .how-cards[data-games] { grid-template-columns: 1fr 1fr; } }
+.how-card { box-sizing: border-box; height: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: var(--surface); color: var(--text); text-decoration: none; }
+.how-card .ic { flex: none; color: var(--muted); }
+.how-card .how-card-ic .ic { color: var(--accent); }
+.how-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 16px; line-height: 1.35; color: var(--muted); }
+.how-card-text b { font-size: 19px; color: var(--text); }
 .how-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 28px; }
 .how-steps .tut-art { max-width: 420px; }
 @media (min-width: 700px) { .how-steps .tut-step-block { flex-direction: row; align-items: center; gap: 28px; } .how-steps .tut-art, .how-steps .tut-practice { width: 360px; flex: none; } }

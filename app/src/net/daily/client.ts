@@ -5,7 +5,7 @@ import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import type { KV } from '../storage';
-import type { DailyRequest, DailyResponse, LeagueBoardView, LeaguePeek, LeagueSummary, PastDayView, ProfileView, TodayView } from './protocol';
+import type { DailyRequest, DailyResponse, LeagueBoardView, LeaguePeek, LeagueSummary, LinkPeek, PastDayView, ProfileView, RenameTaken, TodayView } from './protocol';
 import { handleDaily, type DailyStore, type DayRecord, type LeagueRow, type LinkRow, type MemberRow, type ResultRow } from './server';
 
 /**
@@ -26,6 +26,10 @@ export interface DailyApi {
   answer(token: string, date: string, half: Half, index: number, input: unknown, elapsedMs: number | null): Promise<Res<{ outcome: AnswerOutcome; half: HalfView; summary: DaySummary; newBest: NewBest }>>;
   /** The clip would not load: start the song again (once per half, before any try). */
   retry(token: string, date: string, half: Half, index: number): Promise<Res<{ date: string; song: DailyStartedSong }>>;
+  /** The clip did not start: pauses the clock until start() (uses the one retry). */
+  clipFailed(token: string, date: string, half: Half, index: number, elapsedMs: number): Promise<Res<{ retriesLeft: number }>>;
+  /** Whose a phone link is, without using it up ("Use this device as Sam?"). */
+  peekLink(code: string): Promise<Res<LinkPeek>>;
   /** Your profile: days played, average, streaks, and your best day, best Blitz and best Closest Year with their songs. */
   profile(token: string): Promise<Res<{ profile: ProfileView }>>;
   /** A past Daily as you played it (default yesterday): songs, scores, your place in each league that day. */
@@ -34,11 +38,14 @@ export interface DailyApi {
   /** The starter renames a league. */
   renameLeague(token: string, code: string, name: string): Promise<Res<object>>;
   /** Change your name in every league you are in; `taken` lists leagues where someone already has it (kept as before there). */
-  renameMe(token: string, name: string): Promise<Res<{ renamed: string[]; taken: string[] }>>;
-  createLeague(token: string, name: string, playerName: string): Promise<Res<{ code: string }>>;
+  /** Changes the main name, and the name in every league where it is free; `taken` leagues keep their current name. */
+  renameMe(token: string, name: string): Promise<Res<{ name: string; renamed: string[]; taken: RenameTaken[] }>>;
+  /** playerName: omit to use the main name. */
+  createLeague(token: string, name: string, playerName?: string): Promise<Res<{ code: string }>>;
   /** Before joining: the league's name, player count and today's boards. */
   peekLeague(code: string): Promise<Res<LeaguePeek>>;
-  joinLeague(token: string, code: string, playerName: string): Promise<Res<{ kind: 'joined' | 'already' }>>;
+  /** playerName: omit to join as the main name; give one for a league-only name (or the first name). */
+  joinLeague(token: string, code: string, playerName?: string): Promise<Res<{ kind: 'joined' | 'already' }>>;
   board(token: string, code: string): Promise<Res<{ board: LeagueBoardView }>>;
   /** Fails 'starter-closes' for the starter of a league with others in it: they close it instead. */
   leaveLeague(token: string, code: string): Promise<Res<object>>;
@@ -63,14 +70,16 @@ export function dailyApi(send: DailyTransport): DailyApi {
     start: (token, half, date) => call({ action: 'start', token, half, ...(date ? { date } : {}) }),
     answer: (token, date, half, index, input, elapsedMs) => call({ action: 'answer', token, date, half, index, input, elapsedMs }),
     retry: (token, date, half, index) => call({ action: 'retry', token, date, half, index }),
+    clipFailed: (token, date, half, index, elapsedMs) => call({ action: 'clip-failed', token, date, half, index, elapsedMs }),
+    peekLink: (code) => call({ action: 'link-peek', code }),
     pastDay: (token, date) => call({ action: 'past-day', token, ...(date ? { date } : {}) }),
     profile: (token) => call({ action: 'profile', token }),
     myLeagues: (token) => call({ action: 'my-leagues', token }),
     renameLeague: (token, code, name) => call({ action: 'league-rename', token, code, name }),
     renameMe: (token, name) => call({ action: 'rename-me', token, name }),
-    createLeague: (token, name, playerName) => call({ action: 'league-create', token, name, playerName }),
+    createLeague: (token, name, playerName) => call({ action: 'league-create', token, name, ...(playerName !== undefined ? { playerName } : {}) }),
     peekLeague: (code) => call({ action: 'league-peek', code }),
-    joinLeague: (token, code, playerName) => call({ action: 'league-join', token, code, playerName }),
+    joinLeague: (token, code, playerName) => call({ action: 'league-join', token, code, ...(playerName !== undefined ? { playerName } : {}) }),
     board: (token, code) => call({ action: 'league-board', token, code }),
     leaveLeague: (token, code) => call({ action: 'league-leave', token, code }),
     closeLeague: (token, code) => call({ action: 'league-close', token, code }),
@@ -110,6 +119,8 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
   const songs = new Map(o.songs.map((s) => [s.id, s]));
   const days = new Map((o.days ?? []).map((d) => [d.date, d]));
   const players = new Map<string, PlayerStats>();
+  const names = new Map<string, string>();
+  const seen = new Map<string, number>();
   const tokens = new Map<string, string>();
   const results = new Map<string, ResultRow>();
   const leagues = new Map<string, LeagueRow>();
@@ -124,8 +135,12 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
     rawResult: (p, d) => clone(results.get(`${p}|${d}`) ?? null),
     async day(date) { return clone(days.get(date) ?? null); },
     async songs(ids) { return ids.flatMap((id) => (songs.has(id) ? [clone(songs.get(id)!)] : [])); },
-    async playerByToken(hash) { const id = tokens.get(hash); return id && players.has(id) ? { id, stats: clone(players.get(id)!) } : null; },
-    async insertPlayer(id, hash) { players.set(id, noStats()); tokens.set(hash, id); },
+    async playerByToken(hash) { const id = tokens.get(hash); return id && players.has(id) ? { id, stats: clone(players.get(id)!), name: names.get(id) ?? null, seenAt: seen.get(id) ?? 0 } : null; },
+    async insertPlayer(id, hash, now) { players.set(id, noStats()); tokens.set(hash, id); seen.set(id, now); },
+    async setPlayerName(id, name) { names.set(id, name); },
+    async player(id) { return players.has(id) ? { id, stats: clone(players.get(id)!), name: names.get(id) ?? null, seenAt: seen.get(id) ?? 0 } : null; },
+    async touchPlayer(id, now) { seen.set(id, now); },
+    async seen(ids) { return new Map(ids.map((id) => [id, seen.get(id) ?? 0])); },
     async addToken(hash, playerId) { tokens.set(hash, playerId); },
     async setStats(playerId, stats) { players.set(playerId, clone(stats)); },
     async stats(ids) { return new Map(ids.map((id) => [id, clone(players.get(id) ?? noStats())])); },
@@ -162,6 +177,12 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
     async deleteMember(code, playerId) { members = members.filter((m) => !(m.leagueCode === code && m.playerId === playerId)); },
     async touchLeagues(playerId, now) { for (const m of members) if (m.playerId === playerId) { const l = leagues.get(m.leagueCode); if (l) l.lastActiveAt = now; } },
     async insertLink(row) { if (links.has(row.code)) return false; links.set(row.code, { ...clone(row), usedAt: null }); return true; },
+    async peekLink(code, now) {
+      const l = links.get(code);
+      if (!l || l.usedAt !== null || l.expiresAt <= now) return null;
+      const { usedAt: _u, ...row } = l;
+      return clone(row);
+    },
     async takeLink(code, now) {
       const l = links.get(code);
       if (!l || l.usedAt !== null || l.expiresAt <= now) return null;

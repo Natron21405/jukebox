@@ -33,6 +33,9 @@ create table if not exists public.daily_players (
   halves        jsonb not null default '{"blitz": {"days": 0, "total": 0}, "closestYear": {"days": 0, "total": 0}}'
 );
 alter table public.daily_players add column if not exists halves jsonb not null default '{"blitz": {"days": 0, "total": 0}, "closestYear": {"days": 0, "total": 0}}';
+-- Main name (set by the first league joined; a league may hold a league-only name) and last use (starter hand-over).
+alter table public.daily_players add column if not exists name text check (name is null or char_length(name) between 1 and 40);
+alter table public.daily_players add column if not exists seen_at timestamptz not null default now();
 alter table public.daily_players add column if not exists best jsonb not null default '{"day": null, "blitz": null, "closestYear": null}';
 
 create table if not exists public.daily_player_tokens (

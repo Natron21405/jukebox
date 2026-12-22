@@ -28,6 +28,7 @@ const statsOf = (r: Row) => ({
   best: r.best ?? { day: null, blitz: null, closestYear: null },
   halves: r.halves ?? { blitz: { days: 0, total: 0 }, closestYear: { days: 0, total: 0 } },
 });
+const playerRow = (p: Row) => ({ id: p.id as string, stats: statsOf(p), name: (p.name ?? null) as string | null, seenAt: p.seen_at ? ms(p.seen_at) : 0 });
 const dayRowOf = (r: Row) => ({
   playerId: r.player_id, day: r.day, blitz: r.blitz, closestYear: r.closest_year, total: r.total, yearsOff: r.years_off, blitzMs: r.blitz_ms,
   named: r.blitz_named, exact: r.cy_exact,
@@ -57,10 +58,24 @@ const store = {
     const t = must(await db.from('daily_player_tokens').select('player_id').eq('token_hash', hash).maybeSingle()) as Row | null;
     if (!t) return null;
     const p = must(await db.from('daily_players').select('*').eq('id', t.player_id).maybeSingle()) as Row | null;
-    return p ? { id: p.id, stats: statsOf(p) } : null;
+    return p ? playerRow(p) : null;
+  },
+  async player(id: string) {
+    const p = must(await db.from('daily_players').select('*').eq('id', id).maybeSingle()) as Row | null;
+    return p ? playerRow(p) : null;
+  },
+  async setPlayerName(id: string, name: string) {
+    must(await db.from('daily_players').update({ name }).eq('id', id));
+  },
+  async touchPlayer(id: string, now: number) {
+    must(await db.from('daily_players').update({ seen_at: iso(now) }).eq('id', id));
+  },
+  async seen(ids: readonly string[]) {
+    const rows = ids.length ? (must(await db.from('daily_players').select('id, seen_at').in('id', [...new Set(ids)])) as Row[]) : [];
+    return new Map(rows.map((r) => [r.id as string, ms(r.seen_at)]));
   },
   async insertPlayer(id: string, hash: string, now: number) {
-    must(await db.from('daily_players').insert({ id, created_at: iso(now) }));
+    must(await db.from('daily_players').insert({ id, created_at: iso(now), seen_at: iso(now) }));
     must(await db.from('daily_player_tokens').insert({ token_hash: hash, player_id: id, created_at: iso(now) }));
   },
   async addToken(hash: string, playerId: string, now: number) {
@@ -172,6 +187,12 @@ const store = {
     if (isDup(error)) return false;
     if (error) throw error;
     return true;
+  },
+  async peekLink(code: string, now: number) {
+    if (!code) return null;
+    const r = must(await db.from('daily_links').select('code, player_id, made_by, expires_at')
+      .eq('code', code).is('used_at', null).gt('expires_at', iso(now)).maybeSingle()) as Row | null;
+    return r ? { code: r.code, playerId: r.player_id, madeBy: r.made_by, expiresAt: ms(r.expires_at) } : null;
   },
   async takeLink(code: string, now: number) {
     if (!code) return null;

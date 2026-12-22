@@ -12,14 +12,19 @@ export type DailyRequest =
   | { action: 'start'; token: string; half: Half; date?: string }
   | { action: 'answer'; token: string; date: string; half: Half; index: number; input: unknown; elapsedMs: number | null }
   | { action: 'retry'; token: string; date: string; half: Half; index: number }
+  /** The clip did not start: the clock stops until `start` (same allowance and limits as retry, which it uses up). elapsedMs: time the phone had used. */
+  | { action: 'clip-failed'; token: string; date: string; half: Half; index: number; elapsedMs: number }
+  /** Whose a phone link is, without using it up. */
+  | { action: 'link-peek'; code: string }
   | { action: 'profile'; token: string }
   | { action: 'past-day'; token: string; date?: string }
   | { action: 'my-leagues'; token: string }
   | { action: 'league-rename'; token: string; code: string; name: string }
   | { action: 'rename-me'; token: string; name: string }
-  | { action: 'league-create'; token: string; name: string; playerName: string }
+  /** playerName: needed only before the player has a main name, or as a league-only name when the main one is taken there. */
+  | { action: 'league-create'; token: string; name: string; playerName?: string }
   | { action: 'league-peek'; code: string }
-  | { action: 'league-join'; token: string; code: string; playerName: string }
+  | { action: 'league-join'; token: string; code: string; playerName?: string }
   | { action: 'league-board'; token: string; code: string }
   | { action: 'league-leave'; token: string; code: string }
   /** Starter only: deletes the league for everyone (a starter cannot leave one with other players in it). */
@@ -35,9 +40,11 @@ export type DailyFail = { ok: false; reason: string; suggestion?: string };
 /** Today's Daily as one player sees it. `number` is null when no Daily is set for today. */
 export interface TodayView {
   date: string;
+  /** The player's main name (null until they start or join a league). */
+  name: string | null;
   number: number | null;
   /** This player's halves, or null without a (known) token. `newBest`: today's score beat every earlier day. */
-  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary; newBest: NewBest } | null;
+  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary; newBest: NewBest; /** Current streak (today only). */ streak?: number } | null;
   /**
    * The score to beat while playing: today's highest score for each game among everyone in all of this player's
    * leagues, not counting the player. Null for a game nobody else has finished today (and without a token).
@@ -47,6 +54,12 @@ export interface TodayView {
 
 export interface ScoreToBeat { name: string; score: number }
 
+/** A league where a new name was taken: it keeps `myName` there. */
+export interface RenameTaken { code: string; name: string; myName: string }
+
+/** A phone link before it is used: whose profile it brings, and the starter who made it when it is a let-back-in link. */
+export interface LinkPeek { name: string | null; streak: number; leagues: string[]; letBackBy: { name: string; league: string } | null }
+
 /** A best day: its date, Daily number, day total, and both Dailies with your answers. */
 export interface BestDayView { date: string; number: number; score: number; blitz: HalfView; closestYear: HalfView }
 /** A best single Daily: its date, Daily number, score, and its songs with your answers. */
@@ -54,6 +67,8 @@ export interface BestHalfView { date: string; number: number; score: number; hal
 
 export interface ProfileView {
   playerId: string;
+  /** Main name (null until they start or join a league). League-only names are in my-leagues (myName). */
+  name: string | null;
   /** Days with at least one Daily finished, and the average day score over them (0 with no days). */
   days: number;
   average: number;
@@ -93,6 +108,8 @@ export interface LeaguePlace { code: string; name: string; rank: number; of: num
  */
 export interface LeaguePeek {
   name: string;
+  /** The starter's name in the league ("started by Sam"). */
+  starterName: string | null;
   members: number;
   today: Boards['today'];
   todayBlitz: Boards['todayBlitz'];
@@ -105,6 +122,8 @@ export interface LeagueSummary {
   code: string; name: string; members: number; starter: boolean; myName: string;
   /** Your place in it today so far (null until you finish a Daily today). */
   today: { rank: number; of: number } | null;
+  /** Today's highest total in the league so far (null before anyone has played). */
+  top: number | null;
 }
 
 export interface LeagueBoardView {
@@ -130,7 +149,9 @@ export type DailyResponse =
   | { ok: true; code: string }
   | ({ ok: true } & LeaguePeek)
   | { ok: true; kind: 'joined' | 'already' }
-  | { ok: true; renamed: string[]; taken: string[] }
+  | { ok: true; name: string; renamed: string[]; taken: RenameTaken[] }
+  | { ok: true; retriesLeft: number }
+  | ({ ok: true } & LinkPeek)
   | { ok: true; board: LeagueBoardView }
   | { ok: true; code: string; expiresAt: number }
   | { ok: true };

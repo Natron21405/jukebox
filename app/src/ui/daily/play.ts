@@ -21,7 +21,9 @@ import {
  * Playing one Daily: five songs, one at a time, each with its result and a Next song button (nothing moves on by
  * itself). The server hands out one clip at a time and times it from then (logic/daily/play.ts), so:
  *  - the clock on screen starts when the sound does, but never runs past what the server still accepts;
- *  - a clip that does not start stops the server's clock (clipFailed) until "Start the song again";
+ *  - until the sound starts there is only "Get ready", never a clock that stands still;
+ *  - a clip that is slow to load pauses the server's clock by itself, and the sound starts it again;
+ *  - a clip that does not start at all keeps it paused until "Start the song again";
  *  - an answer the network loses is sent again until it goes through.
  */
 
@@ -52,11 +54,13 @@ export function mountPlay(root: HTMLElement, c: DailyCtx, half: Half): DailyPage
 
   async function begin() {
     stopSong();
-    swap(loading(c, { name: 'play' }));
+    swap(firstWait(c, half));
     const p = await needToken(c);
     if (!alive) return;
     if (!p.ok) { swap(cantReach(c, () => void begin())); return; }
-    const today = await c.api.today(p.token);
+    // Together, not one after the other: this is the wait before the first song.
+    const asked = c.now();
+    const [today, first] = await Promise.all([c.api.today(p.token).then((r) => (r.ok ? r : c.api.today(p.token))), c.api.start(p.token, half)]);
     if (!alive) return;
     if (!today.ok) { swap(cantReach(c, () => void begin())); return; }
     if (!today.today.me) { // the server does not know this player any more: start as a new one
@@ -69,7 +73,7 @@ export function mountPlay(root: HTMLElement, c: DailyCtx, half: Half): DailyPage
     const me = today.today.me;
     const f: Flow = { c, half, token: p.token, date: today.today.date, today: today.today, view: half === 'blitz' ? me.blitz : me.closest_year };
     if (f.view.done) { swap(alreadyPlayed(f)); return; }
-    await nextSong(f);
+    started(f, first, asked);
   }
 
   /** Get the next song (or the one still running) and show it. `button`: what was tapped, to turn off meanwhile. */
@@ -77,7 +81,10 @@ export function mountPlay(root: HTMLElement, c: DailyCtx, half: Half): DailyPage
     if (tapped instanceof HTMLButtonElement) tapped.disabled = true;
     const asked = c.now();
     const r = await c.api.start(f.token, half, f.date);
-    if (!alive) return;
+    if (alive) started(f, r, asked);
+  }
+
+  function started(f: Flow, r: Awaited<ReturnType<DailyCtx['api']['start']>>, asked: number) {
     if (r.ok) { f.date = r.date; song(f, r.song, asked); return; }
     if (r.reason === 'done') { finish(f); return; }
     if (r.reason === 'network' || r.reason === 'busy') {
@@ -94,19 +101,41 @@ export function mountPlay(root: HTMLElement, c: DailyCtx, half: Half): DailyPage
 
   function song(f: Flow, s: DailyStartedSong, asked: number) {
     stopSong();
+    let over = false;
+    /** After a pause: the server's clock running again. False: the page moved on. */
+    let resumed: Promise<boolean> | null = null;
+    /** Say the connection is gone, and wait a little before trying again. False: the page moved on. */
+    const offline = async () => {
+      root.querySelector('[data-offline]')?.removeAttribute('hidden');
+      await new Promise((done) => setTimeout(done, D.resendMs));
+      if (!alive) return false;
+      root.querySelector('[data-offline]')?.setAttribute('hidden', '');
+      return true;
+    };
     const deps: SongDeps = {
       f, s, asked, swap,
       alive: () => alive,
+      async pause() { return (await c.api.clipFailed(f.token, f.date, half, s.index, s.elapsedMs)).ok; },
+      resume() {
+        deps.asked = c.now();
+        resumed = (async () => {
+          for (;;) {
+            const r = await c.api.start(f.token, half, f.date);
+            if (!alive || over) return false;
+            if (r.ok && r.song.index === s.index) return true;
+            if (r.ok || (r.reason !== 'network' && r.reason !== 'busy')) { void nextSong(f); return false; }
+            if (!await offline()) return false;
+          }
+        })();
+      },
       async answer(input, ms) {
+        if (resumed && !await resumed) return null;
         for (;;) {
           const r = await c.api.answer(f.token, f.date, half, s.index, input, Math.round(ms));
           if (!alive) return null;
           if (r.ok) { f.view = r.half; return r.outcome; }
           if (r.reason !== 'network' && r.reason !== 'busy') { void nextSong(f); return null; }
-          root.querySelector('[data-offline]')?.removeAttribute('hidden');
-          await new Promise((done) => setTimeout(done, D.resendMs));
-          if (!alive) return null;
-          root.querySelector('[data-offline]')?.setAttribute('hidden', '');
+          if (!await offline()) return null;
         }
       },
       failed: () => void clipFailed(f, s),
@@ -121,7 +150,8 @@ export function mountPlay(root: HTMLElement, c: DailyCtx, half: Half): DailyPage
         setTimeout(() => { if (next.isConnected) next.focus({ preventScroll: true }); }, 400);
       },
     };
-    stopSong = half === 'blitz' ? blitzSong(deps) : yearSong(deps);
+    const stop = half === 'blitz' ? blitzSong(deps) : yearSong(deps);
+    stopSong = () => { over = true; stop(); };
   }
 
   /** The clip did not start (or the phone blocked it): stop the server's clock and offer to start it again. */
@@ -172,7 +202,7 @@ function playShell(f: Flow, index: number, outcome: AnswerOutcome | null, body: 
     const state = s ? songKind(f.half, s) : i === index ? 'playing' : 'later';
     const now = i === index;
     return h('div', { class: `d-slot d-slot-${state}${now ? ' d-slot-now' : ''}` }, h('span', { class: 'd-slot-n' }, i + 1),
-      h('b', { class: 'd-sp d-ell' }, s ? `${s.song.title}${f.half === 'closest_year' ? ` · ${s.song.year}` : ''}` : now && !outcome ? 'Playing now' : `Song ${i + 1}`),
+      h('b', { class: 'd-sp d-ell' }, s ? `${s.song.title}${f.half === 'closest_year' ? ` · ${s.song.year}` : ''}` : now && !outcome ? 'Up now' : `Song ${i + 1}`),
       s ? num(now && s.points > 0 ? `+${points(s.points)}` : s.points) : now ? h('b', { class: 'd-k-now' }, '…') : null);
   });
   const best = beatOf(f);
@@ -187,6 +217,10 @@ interface SongDeps {
   s: DailyStartedSong;
   /** Local time the song was asked for: the server's clock started no later than its answer. */
   asked: number;
+  /** Stop the server's clock while the clip loads (once per game). False: it keeps running. */
+  pause(): Promise<boolean>;
+  /** The sound is on: start the clock again. Answers wait for it. */
+  resume(): void;
   alive(): boolean;
   swap(el: HTMLElement): void;
   /** Sends one answer, again and again while the network is down. Null: the page moved on. */
@@ -203,8 +237,8 @@ function songClock(d: SongDeps, onTick: (leftMs: number) => void, onUp: () => vo
   const { s, f } = d;
   let startedAt: number | null = null;
   let up = false;
-  const last = d.asked - s.elapsedMs + s.limitMs + D.loadGraceMs - D.sendMarginMs;
-  const left = () => (startedAt === null ? Math.max(0, s.limitMs - s.elapsedMs) : Math.max(0, Math.min(startedAt + s.limitMs - s.elapsedMs, last) - f.c.now()));
+  const last = () => d.asked - s.elapsedMs + s.limitMs + D.loadGraceMs - D.sendMarginMs; // `asked` moves with a pause
+  const left = () => (startedAt === null ? Math.max(0, s.limitMs - s.elapsedMs) : Math.max(0, Math.min(startedAt + s.limitMs - s.elapsedMs, last()) - f.c.now()));
   const paint = () => {
     const ms = left();
     onTick(ms);
@@ -236,8 +270,40 @@ function paintPlaying(el: HTMLElement, on: boolean) {
   el.querySelector('[data-playing]')?.replaceChildren(...(on ? [wave('small'), 'Song is playing'] : ['Get ready']));
 }
 
-/** Play the clip from where the song has got to. Rejects when it will not start (blocked, gone, or too slow). */
-const playClip = (d: SongDeps) => withTimeout(d.f.c.sound.play(d.s.clipUrl, d.s.elapsedMs / 1000), D.clipWaitMs);
+/**
+ * Play the clip from where the song has got to; resolves with the time the sound started. A slow one pauses the server's
+ * clock meanwhile. Rejects when it will not start (blocked, gone, or far too slow).
+ */
+async function playClip(d: SongDeps, body: HTMLElement): Promise<number> {
+  const sound = d.f.c.sound.play(d.s.clipUrl, d.s.elapsedMs / 1000);
+  sound.catch(() => undefined); // it may fail while the pause below is on its way
+  const soon = Math.max(0, D.clipPauseMs - (d.f.c.now() - d.asked));
+  const slow = await Promise.race([sound.then(() => false), new Promise<true>((r) => setTimeout(() => r(true), soon))]);
+  if (!slow || !d.alive()) return sound;
+  const say = (text: string) => body.querySelector('[data-ready-note]')?.replaceChildren(text);
+  say('Still loading…');
+  const paused = await d.pause();
+  if (paused) say('Still loading. Your clock hasn’t started.');
+  const at = await withTimeout(sound, paused ? D.clipPausedWaitMs : D.clipWaitMs - D.clipPauseMs);
+  if (paused && d.alive()) d.resume();
+  return at;
+}
+
+/** What shows from the tap on Play (or Next song) until the sound starts. */
+const readyCard = (half: Half, index: number) => h('div', { class: 'd-ready', role: 'status', 'data-ready': '' },
+  h('div', { class: 'd-ready-bars', 'aria-hidden': 'true' }, ...Array.from({ length: 7 }, () => h('i', {}))),
+  h('b', {}, 'Get ready'), h('p', { 'data-ready-song': '' }, `Song ${index + 1} is about to play`),
+  h('p', { class: 'd-mut d-15', 'data-ready-note': '' }, half === 'blitz' ? 'Name the title. The clock starts with the music.' : 'Guess the year and artist. The clock starts with the music.'));
+const goLive = (body: HTMLElement) => { body.classList.remove('d-waiting'); body.querySelector('[data-ready]')?.remove(); };
+
+/** "Get ready" before the server has answered, drawn from what the Daily page knew, so nothing jumps when it does. */
+function firstWait(c: DailyCtx, half: Half): HTMLElement {
+  const t = c.lastToday;
+  const view = (half === 'blitz' ? t?.me?.blitz : t?.me?.closest_year) ?? EMPTY;
+  const f = { c, half, today: { toBeat: t?.toBeat ?? { blitz: null, closestYear: null } }, view } as Flow;
+  const index = Math.min(view.played, D.songsPerHalf - 1);
+  return playShell(f, index, null, h('div', { class: 'd-playcol d-waiting' }, playTop(f, index), dots(half, view, index), beat(f), readyCard(half, index)));
+}
 
 // ------------------------------------------------------------------ Blitz
 
@@ -258,7 +324,7 @@ function blitzSong(d: SongDeps): () => void {
     const n = `${left} ${left === 1 ? 'try' : 'tries'} left`;
     if (tries.length) { box.input.placeholder = 'Try again'; box.setStatus(`“${tries[tries.length - 1].text}” isn’t it · ${n}`, 'wrong'); } else box.setStatus(n, 'info');
   };
-  const body = h('div', { class: 'd-playcol' }, playTop(f, s.index), offlineBar(), dots('blitz', f.view, s.index), beat(f),
+  const body = h('div', { class: 'd-playcol d-waiting' }, playTop(f, s.index), offlineBar(), dots('blitz', f.view, s.index), beat(f), readyCard('blitz', s.index),
     h('div', { class: 'd-ask d-ph' }, h('div', { class: 'd-sp d-stack' }, h('h2', {}, 'Name the song'), playingLine()), secondsBox()),
     h('div', { class: 'd-ph' }, timeBar()),
     h('div', { class: 'd-blitz-big d-pc', 'aria-hidden': 'true' }, h('h2', {}, 'Name the song'), h('b', { class: 'd-num', 'data-secs': '' }), countdownWave()),
@@ -276,9 +342,10 @@ function blitzSong(d: SongDeps): () => void {
   }, () => { over = true; box.setDisabled(true, 'Time’s up'); if (!busy) void giveUp(); });
   clock.paint();
 
-  playClip(d).then((at) => {
+  playClip(d, body).then((at) => {
     if (stopped) return;
     clock.start(at);
+    goLive(body);
     paintPlaying(body, true);
     box.setDisabled(false);
     triesLine();
@@ -375,7 +442,7 @@ function yearSong(d: SongDeps): () => void {
     lock.querySelector('span')!.textContent = year === null ? 'Lock in' : `Lock in ${year}`;
   }
 
-  const body = h('div', { class: 'd-playcol' }, playTop(f, s.index), offlineBar(), dots('closest_year', f.view, s.index), beat(f),
+  const body = h('div', { class: 'd-playcol d-waiting' }, playTop(f, s.index), offlineBar(), dots('closest_year', f.view, s.index), beat(f), readyCard('closest_year', s.index),
     h('div', { class: 'd-ask' }, h('div', { class: 'd-sp d-stack' }, h('h2', {}, 'Year + artist'), playingLine()), secondsBox()), timeBar(),
     h('section', { class: 'd-card d-c2 d-year', 'aria-label': 'Year' }, h('div', { class: 'd-row' }, h('b', { class: 'd-sp' }, 'Year'), hint), h('div', { class: 'd-year-row' }, down, out, up), h('div', { class: 'd-decades' }, ...chips)),
     h('section', { class: 'd-card d-c2 d-artist', 'aria-label': 'Artist' }, h('div', { class: 'd-row' }, h('b', { class: 'd-sp' }, 'Artist'), h('span', { class: 'd-mut d-14' }, `+${D.cyArtistPoints}`)), artistBox(artist)),
@@ -388,9 +455,10 @@ function yearSong(d: SongDeps): () => void {
   paintLock();
   const unpin = keepAboveKeyboard(foot);
 
-  playClip(d).then((at) => {
+  playClip(d, body).then((at) => {
     if (stopped) return;
     clock.start(at);
+    goLive(body);
     paintPlaying(body, true);
     paintLock();
   }, () => { if (!stopped) d.failed(); });

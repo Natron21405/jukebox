@@ -2,10 +2,11 @@ import { CONFIG } from '../../logic';
 import { HALF_NAME, marksOf, points, songKind, songLines, type SongKind } from '../../logic/daily/view';
 import type { Half, HalfView } from '../../logic/daily/play';
 import { dailyPlayer, ensureDailyPlayer, type DailyApi, type Fail } from '../../net/daily/client';
-import type { ScoreToBeat } from '../../net/daily/protocol';
+import type { ScoreToBeat, TodayView } from '../../net/daily/protocol';
 import type { KV } from '../../net';
 import { h, type Child } from '../dom';
 import { icon, logoMark, type IconName } from '../kit';
+import { loadSuggesters } from '../names';
 import { DAILY_HOW_HASH, HOME_HASH, ME_HASH, halfHash } from '../route';
 import type { TurnSound } from '../turns/kit';
 import type { ShareFn } from '../turns/share';
@@ -29,6 +30,8 @@ export interface DailyCtx {
   /** The game whose Play was just tapped. Phones only play sound after a tap, and a song's clock starts as it is handed
    *  out, so a play page opened without one (a reload, a typed address) goes back to the Daily page first. */
   armed?: Half | null;
+  /** Today as the Daily page last had it, for the first moments of a play page. Never trusted for more than looks. */
+  lastToday?: TodayView | null;
 }
 
 export interface DailyPage { stop(): Promise<void> }
@@ -87,9 +90,19 @@ export function playLink(c: DailyCtx, half: Half, text: string, o: ButtonOptions
   el.addEventListener('click', () => { if (sawHow(c)) arm(c, half); });
   return el;
 }
+/**
+ * Get what the first song needs before Play is tapped: a connection to the clips' host (setting one up is most of the
+ * wait on a phone) and the list of names for the suggestions, so neither has to share the line with the clip.
+ */
+export function warmUp() {
+  void loadSuggesters().catch(() => undefined);
+  document.head.querySelector('[data-warm]')?.remove(); // a new link connects again if the last connection has closed
+  document.head.append(h('link', { rel: 'preconnect', href: CONFIG.daily.clipHost, 'data-warm': '' }));
+}
 /** Call inside a tap: sound may start by itself from now on, and the play page may open. */
 export function arm(c: DailyCtx, half: Half) {
   c.armed = half;
+  warmUp();
   void c.sound.unlock().catch(() => undefined);
 }
 

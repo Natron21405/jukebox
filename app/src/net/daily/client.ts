@@ -262,10 +262,17 @@ export const dailyPlayer = (kv: KV) => {
 };
 
 /** The token for this browser, making a guest player the first time. */
+const making = new WeakMap<KV, Promise<Res<StoredDailyPlayer>>>();
 export async function ensureDailyPlayer(api: DailyApi, kv: KV): Promise<Res<StoredDailyPlayer>> {
-  const store = dailyPlayer(kv);
-  const have = store.get();
+  const have = dailyPlayer(kv).get();
   if (have) return { ok: true, ...have };
+  // Asked again while the first is on its way (the rules page starts it, then the play page): one player, not two.
+  let p = making.get(kv);
+  if (!p) { p = makePlayer(api, kv).finally(() => making.delete(kv)); making.set(kv, p); }
+  return p;
+}
+async function makePlayer(api: DailyApi, kv: KV): Promise<Res<StoredDailyPlayer>> {
+  const store = dailyPlayer(kv);
   const r = await api.hello();
   if (!r.ok) return r;
   const p = { token: r.token, playerId: r.playerId, lastName: '' };

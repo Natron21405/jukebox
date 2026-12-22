@@ -192,6 +192,20 @@ a.d-card { color: var(--text); text-decoration: none; }
 .d-playtop .d-chip::before { content: ''; width: 10px; height: 10px; border-radius: 5px; background: var(--accent); flex: none; }
 .d-playtop .d-chip .d-mut { font-weight: 500; font-variant-numeric: tabular-nums; }
 .d-playtop .d-lab { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.d-waiting > :not(.d-playtop, .d-dots, .d-beat, .d-banner, .d-ready) { display: none !important; }
+.d-ready { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; min-height: 280px; padding-bottom: 60px; }
+.d-ready > b { font-size: 40px; line-height: 48px; font-weight: 800; }
+.d-ready > p { font-size: 18px; }
+.d-ready > .d-15 { font-size: 15px; }
+.d-ready-bars { display: flex; align-items: center; gap: 8px; height: 72px; margin-bottom: 14px; }
+.d-ready-bars i { width: 10px; height: 100%; border-radius: 5px; background: var(--accent); transform: scaleY(.45); }
+.d-ready-bars i:nth-child(odd) { transform: scaleY(.25); }
+@media (prefers-reduced-motion: no-preference) {
+  .d-ready-bars i { animation: d-ready 900ms ease-in-out infinite alternate; }
+  .d-ready-bars i:nth-child(2) { animation-delay: -250ms; } .d-ready-bars i:nth-child(3) { animation-delay: -600ms; } .d-ready-bars i:nth-child(4) { animation-delay: -100ms; }
+  .d-ready-bars i:nth-child(5) { animation-delay: -750ms; } .d-ready-bars i:nth-child(6) { animation-delay: -400ms; } .d-ready-bars i:nth-child(7) { animation-delay: -850ms; }
+}
+@keyframes d-ready { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
 .d-ask { display: flex; align-items: flex-start; gap: 10px; }
 .d-ask h2 { font-size: 24px; line-height: 30px; font-weight: 700; }
 .d-playing { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 15px; color: var(--muted); white-space: nowrap; }
@@ -431,6 +445,7 @@ a.d-card { color: var(--text); text-decoration: none; }
 
   /* playing */
   .d-playcol { gap: 18px; }
+  .d-ready { padding-top: 60px; }
   .d-ask { align-items: center; }
   .d-ask h2 { font-size: 34px; line-height: 40px; }
   .d-ask .d-secs { font-size: 52px; line-height: 64px; padding: 6px 20px; }

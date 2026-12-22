@@ -13,6 +13,9 @@ export interface PublicRoomState {
   guesses: GuessRow[];
 }
 
+/** What watchRoom throws when the room is really gone (any other error is the network: worth another try). */
+export const ROOM_NOT_FOUND = 'room not found';
+
 const newer = (a: RoundRow, b: RoundRow) => a.game_no > b.game_no || (a.game_no === b.game_no && a.round_no > b.round_no);
 
 /** Pure: fold one realtime change into the state. Unknown or stale rows are ignored. */
@@ -98,8 +101,8 @@ export async function watchRoom(
     state = applyChange(state, c);
     onState(state);
   });
-  const first = await loadPublicState(backend, roomId);
-  if (!first) { await unsub(); throw new Error('room not found'); }
+  const first = await loadPublicState(backend, roomId).catch(async (e: unknown) => { await unsub(); throw e; });
+  if (!first) { await unsub(); throw new Error(ROOM_NOT_FOUND); }
   state = queued.reduce(applyChange, first);
   onState(state);
 

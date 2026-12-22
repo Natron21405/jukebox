@@ -4,7 +4,7 @@ import {
   type GameMode, type GameSetup, type GameSong,
 } from '../logic';
 import {
-  HostSession, clearOldHostStorage, createHostRoom, loadPublicState, setupStore, watchRoom,
+  HostSession, clearOldHostStorage, createHostRoom, loadPublicState, setupStore, watchRoom, ROOM_NOT_FOUND,
   type Backend, type KV, type PlayerRow, type PublicRoomState,
 } from '../net';
 import { h, show, withTimeout } from './dom';
@@ -387,7 +387,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     } catch (e) {
       await teardown();
       session = null; state = null;
-      if (e instanceof Error && e.message === 'room not found') {
+      if (e instanceof Error && e.message === ROOM_NOT_FOUND) {
         renderStarting('That room has ended. Start a new one.', true);
       } else {
         renderStarting('Could not reach the game server.', true);

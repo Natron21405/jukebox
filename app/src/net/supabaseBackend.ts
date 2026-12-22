@@ -18,14 +18,20 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     return data as T;
   };
 
-  const channelReady = (ch: RealtimeChannel, what: string) =>
+  /** `onReady` runs on every (re)join: supabase-js rejoins a channel by itself after a dropped connection. */
+  const channelReady = (ch: RealtimeChannel, what: string, onReady?: () => void) =>
     new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`${what}: subscribe timeout`)), 15000);
       ch.subscribe((status) => {
-        if (status === 'SUBSCRIBED') { clearTimeout(t); resolve(); }
+        if (status === 'SUBSCRIBED') { clearTimeout(t); onReady?.(); resolve(); }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(t); reject(new Error(`${what}: ${status}`)); }
       });
     });
+  /**
+   * Presence belongs to one connection and supabase-js does not announce it again after a reconnect, so without the
+   * track() on every rejoin, one wifi blip makes a phone (or the host) look gone for the rest of the game.
+   */
+  const announce = (ch: RealtimeChannel, payload: Record<string, unknown>) => () => { void ch.track({ ...payload, at: Date.now() }).catch(() => undefined); };
   const closer = (ch: RealtimeChannel) => async () => { await sb.removeChannel(ch); };
 
   return {
@@ -69,7 +75,7 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       on('rounds', `room_id=eq.${roomId}`);
       on('round_locks', `room_id=eq.${roomId}`);
       on('guesses', `room_id=eq.${roomId}`);
-      await channelReady(ch, 'subscribe');
+      try { await channelReady(ch, 'subscribe'); } catch (e) { await sb.removeChannel(ch).catch(() => undefined); throw e; }
       return closer(ch);
     },
 
@@ -77,8 +83,8 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       const ch = sb.channel(`presence:${code.toUpperCase()}`, { config: { presence: { key: playerId } } });
       const hostHere = () => Object.keys(ch.presenceState()).some((k) => k.startsWith(HOST_KEY));
       if (onHost) ch.on('presence', { event: 'sync' }, () => onHost(hostHere()));
-      await channelReady(ch, 'trackPresence');
-      await ch.track({ at: Date.now() });
+      // A slow or failed first join is not fatal: supabase-js keeps trying, and the heartbeat keeps the seat meanwhile.
+      await channelReady(ch, 'trackPresence', announce(ch, {})).catch(() => undefined);
       return closer(ch);
     },
     async watchPresence(code, onPresent) {
@@ -86,8 +92,7 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       // The host is present too (phones watch for it), so its own key is left out of the player list.
       const players = () => Object.keys(ch.presenceState()).filter((k) => !k.startsWith(HOST_KEY));
       ch.on('presence', { event: 'sync' }, () => onPresent(players()));
-      await channelReady(ch, 'watchPresence');
-      await ch.track({ host: true, at: Date.now() });
+      await channelReady(ch, 'watchPresence', announce(ch, { host: true }));
       onPresent(players());
       return closer(ch);
     },

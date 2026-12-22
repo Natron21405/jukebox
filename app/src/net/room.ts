@@ -104,11 +104,6 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
   // Host presence: unknown (null) until the presence channel first reports.
   let hostHere: boolean | null = null;
   const hostListeners = new Set<(here: boolean) => void>();
-  const untrack = await backend.trackPresence(seat.code, seat.playerId, (here) => {
-    if (stopped || here === hostHere) return;
-    hostHere = here;
-    for (const l of hostListeners) l(here);
-  });
   // Connection watch: a failed heartbeat or the browser going offline counts as cut off; while cut off we ping
   // every offlineProbeSeconds so the "Reconnecting…" screen goes away as soon as the line is back.
   let ok = true;
@@ -127,8 +122,17 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
   const onOffline = () => setOk(false);
   const onOnline = () => beat();
   if (typeof window !== 'undefined') { window.addEventListener('offline', onOffline); window.addEventListener('online', onOnline); }
+  // Back from the lock screen or another app (timers were frozen): say "still here" now, not at the next tick.
+  const onVisible = () => { if (document.visibilityState === 'visible') beat(); };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+  // The heartbeat starts before presence: on a slow line presence can take many seconds, and the seat must not lapse.
   beat();
   const timer = setInterval(beat, CONFIG.net.heartbeatSeconds * 1000);
+  const untrack = await backend.trackPresence(seat.code, seat.playerId, (here) => {
+    if (stopped || here === hostHere) return;
+    hostHere = here;
+    for (const l of hostListeners) l(here);
+  });
   return {
     seat,
     submit: (roundId, a) => backend.submitAnswer(seat.seatToken, roundId, a),
@@ -152,6 +156,7 @@ export async function startPhoneSession(backend: Backend, seat: StoredSeat): Pro
       listeners.clear();
       hostListeners.clear();
       if (typeof window !== 'undefined') { window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline); }
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
       await (untrack as () => Promise<void> | void)();
       await backend.seatPing(seat.seatToken, false).catch(() => undefined);
     },

@@ -175,22 +175,24 @@ export function createHostBlitz(root: HTMLElement, deps: HostGameDeps): HostGame
     const players = hs.players;
     const here = game ? new Set(game.expectedIds(hs)) : new Set(players.filter((p) => p.connected).map((p) => p.id));
     const grid = root.querySelector('.bz-roster .pgrid');
-    const shown = players.filter((p) => (here.has(p.id) || guesses.some((g) => g.player_id === p.id)) && (!contenders || contenders.includes(p.id)));
+    // Everyone stays on the list; the count is only of those playing (someone away is listed as away, never dropped).
+    const shown = players.filter((p) => !contenders || contenders.includes(p.id));
+    const playing = (p: { id: string }) => here.has(p.id) || guesses.some((g) => g.player_id === p.id);
     const rightTimes = guesses.filter((g) => g.verdict === 'right').map((g) => g.elapsed_ms ?? 0).sort((a, b) => a - b);
     const states = shown.map((p) => {
       const mine = guesses.filter((g) => g.player_id === p.id);
       const right = mine.find((g) => g.verdict === 'right');
       return { p, right, out: !right && mine.filter((g) => g.verdict === 'wrong').length >= CONFIG.blitz.maxTries };
     });
-    progressEl.textContent = `${states.filter((x) => x.right).length} of ${shown.length} got it`;
-    const sig = states.map((x) => `${x.p.id}:${x.p.name}:${x.right?.elapsed_ms ?? (x.out ? 'out' : '')}`).join('|');
+    progressEl.textContent = `${states.filter((x) => x.right).length} of ${shown.filter(playing).length} got it`;
+    const sig = states.map((x) => `${x.p.id}:${x.p.name}:${x.right?.elapsed_ms ?? (x.out ? 'out' : playing(x.p) ? '' : 'away')}`).join('|');
     if (!grid || grid.getAttribute('data-sig') === sig) return;
     grid.setAttribute('data-sig', sig);
     grid.replaceChildren(...states.map(({ p, right, out }) => {
       const chip = playerChip(p, !!right, true, right
         ? h('span', { class: 'away-word bz-time', 'data-time': String(right.elapsed_ms ?? '') },
           contenders ? `${ordinal(rightTimes.indexOf(right.elapsed_ms ?? 0) + 1)} · ${formatSeconds(right.elapsed_ms ?? 0)}` : formatSeconds(right.elapsed_ms ?? 0))
-        : out ? h('span', { class: 'away-word', 'data-out': '' }, 'Out') : null);
+        : out ? h('span', { class: 'away-word', 'data-out': '' }, 'Out') : playing(p) ? null : h('span', { class: 'away-word', 'data-away': '' }, 'away'));
       if (out) { chip.classList.add('bz-out'); chip.firstElementChild?.replaceWith(icon('miss', 28)); }
       return chip;
     }));

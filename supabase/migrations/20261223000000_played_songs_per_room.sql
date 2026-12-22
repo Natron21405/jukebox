@@ -5,7 +5,7 @@
 -- Now the database only remembers a room's own games. Songs from a host's earlier rooms are remembered in that host's
 -- browser (playedStore in app/src/net/storage.ts).
 -- Safe to run before the new site is deployed: the old site gets a shorter list and may repeat songs between rooms.
--- No rows are deleted here.
+-- The old shared list is wiped (Nathan, 2026-12-22), so every song is back in the pool for everyone.
 
 create or replace function public.host_get_state(p_room uuid, p_token text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -52,3 +52,6 @@ end $$;
 alter table public.play_history drop constraint if exists play_history_room_id_fkey;
 alter table public.play_history add constraint play_history_room_id_fkey
   foreign key (room_id) references public.rooms (id) on delete cascade;
+
+-- What is left of the shared list: songs from rooms that no longer exist. Open rooms keep their own games.
+delete from public.play_history where room_id is null;

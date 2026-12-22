@@ -22,6 +22,8 @@ export type DailyRequest =
   | { action: 'league-join'; token: string; code: string; playerName: string }
   | { action: 'league-board'; token: string; code: string }
   | { action: 'league-leave'; token: string; code: string }
+  /** Starter only: deletes the league for everyone (a starter cannot leave one with other players in it). */
+  | { action: 'league-close'; token: string; code: string }
   | { action: 'league-remove'; token: string; code: string; playerId: string }
   | { action: 'phone-link'; token: string }
   | { action: 'league-let-back'; token: string; code: string; playerId: string }

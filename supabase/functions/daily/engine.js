@@ -1502,12 +1502,21 @@ async function handleDaily(d, req) {
       if (!player) return fail("no-player");
       const league = await d.store.league(cleanCode(req.code));
       if (!league) return fail("no-league");
-      await d.store.deleteMember(league.code, player.id);
       if (league.starterId === player.id) {
-        const rest = (await d.store.members(league.code)).sort((a, b) => a.joinedAt - b.joinedAt);
-        if (rest.length) await d.store.setStarter(league.code, rest[0].playerId);
-        else await d.store.deleteLeague(league.code);
+        if ((await d.store.members(league.code)).some((m) => m.playerId !== player.id)) return fail("starter-closes");
+        await d.store.deleteLeague(league.code);
+        return { ok: true };
       }
+      await d.store.deleteMember(league.code, player.id);
+      return { ok: true };
+    }
+    case "league-close": {
+      const player = await playerOf(d, req.token);
+      if (!player) return fail("no-player");
+      const league = await d.store.league(cleanCode(req.code));
+      if (!league) return fail("no-league");
+      if (league.starterId !== player.id) return fail("not-starter");
+      await d.store.deleteLeague(league.code);
       return { ok: true };
     }
     case "league-remove": {

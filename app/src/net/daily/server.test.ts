@@ -196,7 +196,7 @@ describe('Daily server: leagues', () => {
     expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat', today: { rank: 1, of: 1 } }]);
   });
 
-  it('the starter can remove a player; a starter who leaves hands the league on', async () => {
+  it('the starter can remove a player; a starter cannot leave, only close', async () => {
     const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
     const [a, b, c] = [ok(await f.api.hello()), ok(await f.api.hello()), ok(await f.api.hello())];
     const { code } = ok(await f.api.createLeague(a.token, 'Work', 'Ann'));
@@ -206,10 +206,18 @@ describe('Daily server: leagues', () => {
     expect(await f.api.removeMember(b.token, code, c.playerId)).toEqual({ ok: false, reason: 'not-starter' });
     ok(await f.api.removeMember(a.token, code, c.playerId));
     expect(await f.api.board(c.token, code)).toEqual({ ok: false, reason: 'not-member' });
-    ok(await f.api.leaveLeague(a.token, code));
-    expect(ok(await f.api.myLeagues(b.token)).leagues[0]).toMatchObject({ starter: true, members: 1 });
+    expect(await f.api.leaveLeague(a.token, code)).toEqual({ ok: false, reason: 'starter-closes' });
+    expect(await f.api.closeLeague(b.token, code)).toEqual({ ok: false, reason: 'not-starter' });
     ok(await f.api.leaveLeague(b.token, code));
+    expect(ok(await f.api.myLeagues(a.token)).leagues[0]).toMatchObject({ starter: true, members: 1 });
+    ok(await f.api.joinLeague(b.token, code, 'Ben'));
+    ok(await f.api.closeLeague(a.token, code));
     expect(await f.api.peekLeague(code)).toEqual({ ok: false, reason: 'no-league' });
+    expect(ok(await f.api.myLeagues(b.token)).leagues).toEqual([]);
+    // A starter alone in the league: leaving closes it.
+    const solo = ok(await f.api.createLeague(a.token, 'Solo', 'Ann')).code;
+    ok(await f.api.leaveLeague(a.token, solo));
+    expect(await f.api.peekLeague(solo)).toEqual({ ok: false, reason: 'no-league' });
   });
 
   it('the starter renames the league; a player changes their name in all leagues, or gets a free name to try', async () => {
@@ -419,5 +427,21 @@ describe('Daily server: review round (blank year, new best, streaks, names, midn
     expect(await f.api.start(p.token, 'blitz', '2027-01-02')).toEqual({ ok: false, reason: 'day-over' });
     // Without a date it is today's Daily.
     expect(ok(await f.api.start(p.token, 'blitz')).date).toBe('2027-01-05');
+  });
+
+  it('a first-timer plays with no name and no league, then starts one with today already counted', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const t = ok(await f.api.today(p.token)).today;
+    expect(t.toBeat).toEqual({ blitz: null, closestYear: null });
+    await playBlitz(f.api, p.token, f.advance, [true, true, true, true, true]);
+    await playCy(f.api, p.token, f.advance, true);
+    const results = ok(await f.api.pastDay(p.token, '2027-01-04')).day;
+    expect(results.me?.summary.total).toBeGreaterThan(0);
+    expect(results.leagues).toEqual([]);
+    const { code } = ok(await f.api.createLeague(p.token, 'Family', 'Pat'));
+    const board = ok(await f.api.board(p.token, code)).board.boards;
+    expect(board.today.map((r) => [r.name, r.total])).toEqual([['Pat', results.me?.summary.total]]);
+    expect(ok(await f.api.myLeagues(p.token)).leagues[0].today).toEqual({ rank: 1, of: 1 });
   });
 });

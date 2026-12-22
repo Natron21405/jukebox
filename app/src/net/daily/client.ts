@@ -40,7 +40,9 @@ export interface DailyApi {
   peekLeague(code: string): Promise<Res<LeaguePeek>>;
   joinLeague(token: string, code: string, playerName: string): Promise<Res<{ kind: 'joined' | 'already' }>>;
   board(token: string, code: string): Promise<Res<{ board: LeagueBoardView }>>;
+  /** Fails 'starter-closes' for the starter of a league with others in it: they close it instead. */
   leaveLeague(token: string, code: string): Promise<Res<object>>;
+  closeLeague(token: string, code: string): Promise<Res<object>>;
   removeMember(token: string, code: string, playerId: string): Promise<Res<object>>;
   /** "Add another phone": a one-time code for this player's other phone. */
   phoneLink(token: string): Promise<Res<{ code: string; expiresAt: number }>>;
@@ -71,6 +73,7 @@ export function dailyApi(send: DailyTransport): DailyApi {
     joinLeague: (token, code, playerName) => call({ action: 'league-join', token, code, playerName }),
     board: (token, code) => call({ action: 'league-board', token, code }),
     leaveLeague: (token, code) => call({ action: 'league-leave', token, code }),
+    closeLeague: (token, code) => call({ action: 'league-close', token, code }),
     removeMember: (token, code, playerId) => call({ action: 'league-remove', token, code, playerId }),
     phoneLink: (token) => call({ action: 'phone-link', token }),
     letBack: (token, code, playerId) => call({ action: 'league-let-back', token, code, playerId }),

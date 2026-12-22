@@ -4,7 +4,7 @@ import type { Half } from '../logic/daily/play';
 import { cleanMatchCode } from '../logic/match/engine';
 import { cleanCode } from '../net/daily/server';
 
-export type HowTab = 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
+export type HowTab = 'about' | 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
 export type Route = { page: 'home' } | { page: 'host'; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
   | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' } | DailyRoute;
 
@@ -36,7 +36,8 @@ function safeDecode(s: string): string {
  *   #/host/family  Family songs: every game looks the same, with songs from the family's own bands (that room only; never linked)
  *   #/join         the join page (a phone), with an empty code box
  *   #/join/ABCD    the join page with the code filled in (this is what the QR code opens)
- *   #/how[/blitz|snippet|closest-year|timeline|host]  How to play: the rules of each game and how to host
+ *   #/how          How to play: what the game is and the ways to play it
+ *   #/how/blitz|snippet|closest-year|timeline|host  the rules of each game, and how to host
  *   #/turns        start a turn-based game (Duel or Group) played by message
  *   #/m/K7QF29XB   a turn-based match (the link players send each other)
  *   #/m/K7QF29XB/seat/TOKEN  a player's own rejoin link: takes their seat back on another phone or browser
@@ -110,8 +111,8 @@ export const HOME_HASH = '#/';
 export const HOST_HASH = '#/host';
 export const JOIN_HASH = '#/join';
 export const HOW_HASH = '#/how';
-/** The How to play tabs that can be opened by address; a bare #/how opens the first. */
-const HOW_TABS: readonly HowTab[] = ['blitz', 'snippet', 'closest-year', 'timeline', 'host'];
+/** The How to play tabs that can be opened by address; a bare #/how opens the first, the introduction. */
+const HOW_TABS: readonly HowTab[] = ['about', 'blitz', 'snippet', 'closest-year', 'timeline', 'host'];
 export const TURNS_HASH = '#/turns';
 export const TERMS_HASH = '#/terms';
 export const PRIVACY_HASH = '#/privacy';

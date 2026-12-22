@@ -132,6 +132,7 @@ export function mountDailyHow(root: HTMLElement, c: DailyCtx, then?: Half): Dail
   const blitzAt = (s: number) => blitzPoints(s * 1000, D.blitzSeconds);
   const top = CONFIG.blitz.maxPoints;
   const year = D.cyYearPoints;
+  const songMax = D.halfMax / D.songsPerHalf;
   const go = () => {
     markHow(c);
     if (then) { arm(c, then); c.go(halfHash(then)); } else if (history.length > 1) history.back(); else c.go(DAILY_HASH);
@@ -141,11 +142,12 @@ export function mountDailyHow(root: HTMLElement, c: DailyCtx, then?: Half): Dail
       col('d-main',
         h('div', { class: 'd-stack d-title' }, then ? label('Before your first Daily', 'd-pink') : null, h('h1', { class: 'd-h1' }, 'How the Daily works')),
         then ? null : h('p', { class: 'd-mut' }, 'Same 10 songs for everyone, new each day at midnight Central.'),
-        step(1, `Blitz · ${D.songsPerHalf} songs`, `Name the title. ${D.blitzSeconds} seconds, ${CONFIG.blitz.maxTries} tries. Faster is more.`,
-          `Name the song title before ${D.blitzSeconds} seconds run out. You get ${CONFIG.blitz.maxTries} tries. A right answer scores 1,000 down to 500, faster is more.`),
+        step(1, `Blitz · ${D.songsPerHalf} songs`, `Name the title. ${D.blitzSeconds} seconds, ${CONFIG.blitz.maxTries} tries. Faster is better.`,
+          `Name the song title before ${D.blitzSeconds} seconds run out. You get ${CONFIG.blitz.maxTries} tries. A right answer scores 1,000 down to 500, faster is better.`),
         step(2, `Closest Year · ${D.songsPerHalf} songs`, `Guess the year, type the artist. ${D.roundSeconds} seconds.`,
           `Guess the year it came out and type the artist. ${D.roundSeconds} seconds a song. Closer years score more, and the right artist adds ${D.cyArtistPoints}.`),
-        step(3, `One score out of ${points(D.halfMax * 2)}`, 'Play both, any order, once each.', `Each game is worth up to ${points(D.halfMax)}. Play them in any order, but only once each.`),
+        step(3, `One score out of ${points(D.halfMax * 2)}`, `Each song is worth up to ${points(songMax)} points. Play both games once each, in any order.`,
+          `Each song is worth up to ${points(songMax)} points, so each game is worth up to ${points(D.halfMax)}. Play both games once each, in any order.`),
         then ? null : step(4, 'Leagues and streaks', 'Your score shows in all your leagues. Play both games every day to keep your streak.',
           'Start a league or join one from a friend’s link. Your score shows in all your leagues. Play both games every day to keep your streak.'),
         h('div', { class: 'd-pc d-got' }, button(then ? 'Got it, let’s play' : 'Got it', { look: 'pri', onClick: go }))),

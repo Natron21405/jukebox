@@ -151,10 +151,17 @@ describe('leagues', () => {
     expect(names()).toHaveLength(6);
     await p.tap('[data-pick=blitz]');
     expect(names()[0]).toBe('Jodi');
+    // Everyone who named a song shows the average time per song named, not only a perfect five.
+    const notes = [...p.root.querySelectorAll('[data-board=today-blitz] .d-sub')].map((x) => x.textContent);
+    expect(notes.length).toBeGreaterThan(2);
+    for (const n of notes) expect(n).toMatch(/^[1-5] of 5 · avg \d+\.\d s$/);
     await p.tap('[data-pick=all]');
     expect(p.root.querySelector('[data-board=all-blitz]')).not.toBeNull();
     expect(p.q('.d-you').dataset.player).toBe('Sam');
-    await p.tap('[data-pick=today]'); await p.tap('[data-pick=overall]');
+    // Leaving and coming back starts on Today, Overall again.
+    await p.open('#/');
+    await p.open(`#/league/${seed.codes['Miller Family']}`);
+    expect(p.root.querySelector('[data-board=today-overall]')).not.toBeNull();
   });
 
   it('starts one with a first name and gives its link', async () => {

@@ -82,7 +82,17 @@ describe('How to play content', () => {
     document.body.append(root);
     mountHow(root, 'timeline');
     expect(root.querySelector('[data-guide=timeline] [data-practice]')).not.toBeNull();
-    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['Blitz', 'Snippet', 'Closest Year', 'Timeline', 'Hosting']);
+    expect([...root.querySelectorAll('.how-tab')].map((a) => a.textContent)).toEqual(['The game', 'Blitz', 'Snippet', 'Closest Year', 'Timeline', 'Hosting']);
+  });
+
+  it('How to play opens with what the game is, the ways to play and a card per game', () => {
+    const root = document.createElement('div');
+    mountHow(root, 'about');
+    expect(root.querySelector('h1')!.textContent).toBe('How to play');
+    expect(root.querySelector('.how-intro')!.textContent).toContain('music guessing game');
+    expect([...root.querySelectorAll('[data-ways] b')].map((b) => b.textContent)).toEqual(['The Daily', 'Live, together', 'By message']);
+    expect([...root.querySelectorAll('[data-games] b')].map((b) => b.textContent)).toEqual(['Blitz', 'Snippet', 'Closest Year', 'Timeline']);
+    expect([...root.querySelectorAll('.how-cards a')].map((a) => a.getAttribute('href'))).toEqual(['#/daily/how', '#/how/host', '#/turns', '#/how/blitz', '#/how/snippet', '#/how/closest-year', '#/how/timeline']);
   });
 
   it('Snippet has its own steps that follow the room (not the hosting steps)', () => {

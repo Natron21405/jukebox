@@ -29,7 +29,8 @@ describe('routes', () => {
     expect(parseRoute('')).toEqual({ page: 'home' });
     expect(parseRoute('#/')).toEqual({ page: 'home' });
     expect(parseRoute('#/whatever')).toEqual({ page: 'home' });
-    expect(parseRoute('#/how')).toEqual({ page: 'how', tab: 'blitz' }); // the first game
+    expect(parseRoute('#/how')).toEqual({ page: 'how', tab: 'about' }); // the introduction
+    expect(parseRoute('#/how/blitz')).toEqual({ page: 'how', tab: 'blitz' });
     expect(parseRoute('#/how/closest-year')).toEqual({ page: 'how', tab: 'closest-year' });
     expect(parseRoute('#/how/timeline')).toEqual({ page: 'how', tab: 'timeline' });
     expect(parseRoute('#/how/host')).toEqual({ page: 'how', tab: 'host' });

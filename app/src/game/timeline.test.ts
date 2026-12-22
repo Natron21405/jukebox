@@ -434,12 +434,14 @@ describe('Timeline over the fake net', () => {
   it('keeps waiting for a player who drops out of presence mid-round, until the timer ends it', async () => {
     const r = await rig(3);
     await r.game.begin();
+    r.tick(50_000); // the last ping is already this old when the round opens: not away yet
     const next = await r.game.nextRound();
     if (next.status !== 'started') throw new Error('expected a round');
     const song = byId.get(next.songId)!;
     const tl = await timelinesOf(r);
     r.tick(15_000);
     await r.fake.hostSetConnected(r.host.creds.roomId, r.host.creds.hostToken, r.ids.slice(0, 2));
+    expect((await r.host.state()).players.filter((p) => p.connected)).toHaveLength(2);
     for (let i = 0; i < 2; i++) await sendTimelineAnswer(r.phones[i], next.roundId, { slot: rightSlot(tl[i], song.year), artist: '', lock: true });
     expect(await r.game.checkAutoEnd()).toBeNull();
     expect(r.game.progress(await r.host.state())).toEqual({ locked: 2, expected: 3, everyone: false });

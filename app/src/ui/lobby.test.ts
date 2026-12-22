@@ -513,6 +513,32 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(p.root, '#code')).not.toBeNull();
   });
 
+  it('a shaky connection while joining never costs the seat: the phone keeps trying', async () => {
+    const { root: host, backend } = await startHost();
+    const real = backend.subscribe;
+    let fails = 1;
+    backend.subscribe = async (...a) => { if (fails-- > 0) throw new Error('subscribe: CHANNEL_ERROR'); return real(...a); };
+    const p = await startPhone(backend);
+    await submitJoin(p.root, roomCode(host), 'Ann');
+    expect(q(p.root, '[data-page=ended]')).toBeNull();
+    await new Promise((r) => setTimeout(r, CONFIG.net.retrySeconds * 1000 + 100));
+    await tick();
+    expect(q(p.root, '[data-count]')!.textContent).toBe('1 here'); // following the room again
+  });
+
+  it('phones list a player who dropped as away, not missing', async () => {
+    const { root: host, backend } = await startHost();
+    const code = roomCode(host);
+    const p = await startPhone(backend);
+    await submitJoin(p.root, code, 'Ann');
+    const bo = await backend.joinRoom({ code, name: 'Bo', seatToken: null, maxPlayers: 20, maxNameLength: 20 });
+    if (!bo.ok) throw new Error('join failed');
+    await backend.seatPing(bo.seat_token, false);
+    await tick();
+    expect(q(p.root, '[data-count]')!.textContent).toBe('1 here · 1 away');
+    expect(q(p.root, '[data-player=Bo]')!.textContent).toBe('Bo · away');
+  });
+
   it('a dropped connection shows "Reconnecting…" after a moment, and it goes away when the line is back', async () => {
     const before = { ...CONFIG.net };
     CONFIG.net.reconnectingAfterSeconds = 0.03;

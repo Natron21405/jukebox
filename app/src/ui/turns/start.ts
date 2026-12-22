@@ -1,4 +1,4 @@
-import { ALL_DECADES, ALL_GENRES, CONFIG, decadeLabel, GENRES, MODES, POPULARITY_LABELS, type GameMode, type Popularity } from '../../logic';
+import { ALL_DECADES, ALL_GENRES, CONFIG, decadeLabel, GENRES, MODES, POPULARITY_LABELS, POPULARITY_NOTES, type GameMode, type Popularity } from '../../logic';
 import { hasTurnRules, normalizeMatchSettings, turnMinutes, type MatchKind, type MatchSettings } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
 import type { KV } from '../../net';
@@ -139,10 +139,12 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
         save(); draw();
       },
     }, g.label)));
-    const pops = h('div', { class: 'tb-chips', role: 'group', 'aria-label': 'Songs' }, ...(['hits', 'everything', 'deep'] as Popularity[]).map((p) => h('button', {
+    // Hits / Everything / Deep cuts: one choice, so its own card with a three-way switch (not chips that read as more genres).
+    const pops = h('div', { class: 'tb-seg tb-seg3', role: 'group', 'aria-label': 'How well-known' }, ...(['hits', 'everything', 'deep'] as Popularity[]).map((p) => h('button', {
       type: 'button', 'aria-pressed': pressed(s.popularity === p), 'data-popularity': p,
       onclick: () => { s.popularity = p; save(); draw(); },
-    }, POPULARITY_LABELS[p])));
+    }, h('b', {}, POPULARITY_LABELS[p]))));
+    const popNote = h('p', { class: 'tb-pop-note', 'data-popularity-note': '' }, POPULARITY_NOTES[s.popularity]);
     // Decades / Genres heading with "Check all" (when any is off) or "Uncheck all" (when all are on). Unchecking all
     // leaves the group empty until one is picked; Start waits for that (a note under the chips says so).
     const chipHead = (label: string, allOn: boolean, attr: string, set: (all: boolean) => void) => h('div', { class: 'tb-chip-head' },
@@ -172,8 +174,8 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
           chipHead('Decades', s.decades.length === ALL_DECADES.length, 'decades', (all) => { s.decades = all ? [...ALL_DECADES] : []; }),
           decades, s.decades.length ? null : pickOne('decade'),
           chipHead('Genres', s.genres.length === ALL_GENRES.length, 'genres', (all) => { s.genres = all ? [...ALL_GENRES] : []; }),
-          genres, s.genres.length ? null : pickOne('genre'),
-          pops),
+          genres, s.genres.length ? null : pickOne('genre')),
+        card('How well-known', null, pops, popNote),
         card('Your name', null, name),
         msg,
       ],

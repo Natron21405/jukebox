@@ -36,6 +36,11 @@
 .tb-seg button b, .tb-game b { display: block; font-size: 18px; }
 .tb-seg button span, .tb-game span { display: block; font-size: 14px; color: var(--muted); line-height: 19px; }
 .tb-seg button[aria-pressed=true], .tb-game[aria-pressed=true] { border-color: var(--accent); background: var(--you); }
+.tb-seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tb-seg3 button { padding: 12px 4px; }
+.tb-seg3 button b { font-size: 16px; white-space: nowrap; }
+@media (max-width: 370px) { .tb-seg3 { gap: 6px; } .tb-seg3 button { padding: 12px 2px; } .tb-seg3 button b { font-size: 14px; } }
+.tb-pop-note { margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
 .tb-games { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tb-game { display: flex; flex-direction: column; gap: 6px; }
 .tb-game svg { color: var(--accent); }

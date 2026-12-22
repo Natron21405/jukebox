@@ -324,6 +324,10 @@ export const CONFIG = {
     maxLeagueMembers: 100,
     /** A league with no plays and no joins for this many days is deleted. */
     leagueIdleDays: 60,
+    /** A starter unseen this many days hands the league to the longest-standing member seen in that time (Nathan 2026-12-22). */
+    starterAwayDays: 14,
+    /** How often a player's last-seen time is saved (ms). */
+    seenEveryMs: 3_600_000,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */

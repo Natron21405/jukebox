@@ -305,10 +305,22 @@ var CONFIG = {
     maxLeagueMembers: 100,
     /** A league with no plays and no joins for this many days is deleted. */
     leagueIdleDays: 60,
+    /** A starter unseen this many days hands the league to the longest-standing member seen in that time (Nathan 2026-12-22). */
+    starterAwayDays: 14,
+    /** How often a player's last-seen time is saved (ms). */
+    seenEveryMs: 36e5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */
-    codeLength: 8
+    codeLength: 8,
+    /** Screens: how long to wait for a clip's sound before saying "Song didn't start" (under the grace plus a second). */
+    clipWaitMs: 6e3,
+    /** Screens: time up on the phone comes this much before the server stops taking answers, for the answer to travel. */
+    sendMarginMs: 800,
+    /** Screens: an answer the network lost is sent again this often. */
+    resendMs: 1500,
+    /** Screens: leagues shown in short lists before "Show N more". */
+    leaguesShown: 3
   }
 };
 

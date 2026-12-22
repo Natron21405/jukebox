@@ -34,6 +34,8 @@ export interface HalfSong {
   /** Points: Blitz 0 to 1,000, Closest Year 0 to 1,000 (CONFIG.daily.cyYearPoints + cyArtistPoints). */
   points: number;
   r: unknown;
+  /** Set while the clock is paused after a clip failed to start (pauseSong): the time already used, in ms. */
+  pausedMs?: number;
 }
 
 export interface HalfState {
@@ -104,7 +106,7 @@ function close(h: HalfState, index: number, out: { r: unknown; points: number; d
 export function tickHalf(h: HalfState, half: Half, songs: readonly MatchSong[], now: number): boolean {
   if (done(h)) return false;
   const cur = h.songs[h.next];
-  if (!cur || cur.final) return false;
+  if (!cur || cur.final || cur.pausedMs !== undefined) return false;
   if (now - cur.startedAt <= limitMs(half) + CONFIG.daily.loadGraceMs) return false;
   close(h, h.next, RULES[half].timeout({ prev: cur.r, song: songs[h.next], settings: DAILY_SETTINGS, data: h.data }), cur.startedAt + limitMs(half));
   return true;
@@ -134,6 +136,7 @@ export function startHalf(h: HalfState, half: Half, songs: readonly MatchSong[],
     cur = { startedAt: now, answeredAt: null, final: false, points: 0, r: null };
     h.songs[h.next] = cur;
   }
+  if (cur.pausedMs !== undefined) { cur.startedAt = now - cur.pausedMs; delete cur.pausedMs; } // the clock runs again
   return {
     ok: true,
     song: {
@@ -177,7 +180,7 @@ export function answerHalf(
   }
   if (index !== h.next) return { ok: false, reason: done(h) ? 'done' : 'wrong-song' };
   const cur = h.songs[index];
-  if (!cur || cur.final) return { ok: false, reason: 'not-started' };
+  if (!cur || cur.final || cur.pausedMs !== undefined) return { ok: false, reason: 'not-started' };
   const rules = RULES[half];
   const song = songs[index];
   const limit = limitMs(half);
@@ -206,6 +209,21 @@ export function retrySong(h: HalfState, index: number, now: number): { ok: true 
   if (now - cur.startedAt > CONFIG.daily.retryWithinMs) return { ok: false, reason: 'too-late' };
   h.retries += 1;
   cur.startedAt = now;
+  return { ok: true };
+}
+
+/**
+ * The clip did not start: the clock stops until the player starts the song again (startHalf), keeping the time the
+ * phone says it had used (never more than the server's). Same allowance and limits as retrySong (it uses it up).
+ */
+export function pauseSong(h: HalfState, index: number, now: number, usedMs: unknown): { ok: true } | { ok: false; reason: RetryFail } {
+  const cur = h.songs[index];
+  if (cur && cur.pausedMs !== undefined && index === h.next) return { ok: true }; // already paused (a resent call)
+  const startedAt = cur?.startedAt ?? now;
+  const r = retrySong(h, index, now);
+  if (!r.ok) return r;
+  const used = typeof usedMs === 'number' && Number.isFinite(usedMs) ? usedMs : 0;
+  cur!.pausedMs = Math.round(Math.min(Math.max(0, used), now - startedAt));
   return { ok: true };
 }
 

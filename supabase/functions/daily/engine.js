@@ -305,10 +305,22 @@ var CONFIG = {
     maxLeagueMembers: 100,
     /** A league with no plays and no joins for this many days is deleted. */
     leagueIdleDays: 60,
+    /** A starter unseen this many days hands the league to the longest-standing member seen in that time (Nathan 2026-12-22). */
+    starterAwayDays: 14,
+    /** How often a player's last-seen time is saved (ms). */
+    seenEveryMs: 36e5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */
-    codeLength: 8
+    codeLength: 8,
+    /** Screens: how long to wait for a clip's sound before saying "Song didn't start" (under the grace plus a second). */
+    clipWaitMs: 6e3,
+    /** Screens: time up on the phone comes this much before the server stops taking answers, for the answer to travel. */
+    sendMarginMs: 800,
+    /** Screens: an answer the network lost is sent again this often. */
+    resendMs: 1500,
+    /** Screens: leagues shown in short lists before "Show N more". */
+    leaguesShown: 3
   }
 };
 
@@ -868,7 +880,7 @@ function close(h, index, out, now) {
 function tickHalf(h, half, songs, now) {
   if (done(h)) return false;
   const cur = h.songs[h.next];
-  if (!cur || cur.final) return false;
+  if (!cur || cur.final || cur.pausedMs !== void 0) return false;
   if (now - cur.startedAt <= limitMs(half) + CONFIG.daily.loadGraceMs) return false;
   close(h, h.next, RULES[half].timeout({ prev: cur.r, song: songs[h.next], settings: DAILY_SETTINGS, data: h.data }), cur.startedAt + limitMs(half));
   return true;
@@ -880,6 +892,10 @@ function startHalf(h, half, songs, now) {
   if (!cur) {
     cur = { startedAt: now, answeredAt: null, final: false, points: 0, r: null };
     h.songs[h.next] = cur;
+  }
+  if (cur.pausedMs !== void 0) {
+    cur.startedAt = now - cur.pausedMs;
+    delete cur.pausedMs;
   }
   return {
     ok: true,
@@ -906,7 +922,7 @@ function answerHalf(h, half, songs, index, input, reportedMs, now) {
   }
   if (index !== h.next) return { ok: false, reason: done(h) ? "done" : "wrong-song" };
   const cur = h.songs[index];
-  if (!cur || cur.final) return { ok: false, reason: "not-started" };
+  if (!cur || cur.final || cur.pausedMs !== void 0) return { ok: false, reason: "not-started" };
   const rules = RULES[half];
   const song = songs[index];
   const limit = limitMs(half);
@@ -932,6 +948,16 @@ function retrySong(h, index, now) {
   if (now - cur.startedAt > CONFIG.daily.retryWithinMs) return { ok: false, reason: "too-late" };
   h.retries += 1;
   cur.startedAt = now;
+  return { ok: true };
+}
+function pauseSong(h, index, now, usedMs) {
+  const cur = h.songs[index];
+  if (cur && cur.pausedMs !== void 0 && index === h.next) return { ok: true };
+  const startedAt = cur?.startedAt ?? now;
+  const r = retrySong(h, index, now);
+  if (!r.ok) return r;
+  const used = typeof usedMs === "number" && Number.isFinite(usedMs) ? usedMs : 0;
+  cur.pausedMs = Math.round(Math.min(Math.max(0, used), now - startedAt));
   return { ok: true };
 }
 var rawPoints = (h) => h.songs.reduce((t, s) => t + (s?.final ? s.points : 0), 0);
@@ -1152,7 +1178,24 @@ function checkPlayerName(name) {
 }
 async function playerOf(d, token) {
   const t = tokenOf(token);
-  return t ? d.store.playerByToken(await hashToken(t)) : null;
+  const p = t ? await d.store.playerByToken(await hashToken(t)) : null;
+  const now = d.now();
+  if (p && now - p.seenAt >= D.seenEveryMs) {
+    await d.store.touchPlayer(p.id, now);
+    p.seenAt = now;
+  }
+  return p;
+}
+async function checkStarter(d, league, members) {
+  const since = d.now() - D.starterAwayDays * 864e5;
+  const starterSeen = (await d.store.seen([league.starterId])).get(league.starterId) ?? 0;
+  if (starterSeen >= since) return league;
+  const list = (members ?? await d.store.members(league.code)).filter((m) => m.playerId !== league.starterId).sort((a, b) => a.joinedAt - b.joinedAt);
+  const seen = await d.store.seen(list.map((m) => m.playerId));
+  const next = list.find((m) => (seen.get(m.playerId) ?? 0) >= since);
+  if (!next) return league;
+  await d.store.setStarter(league.code, next.playerId);
+  return { ...league, starterId: next.playerId };
 }
 async function daySongs(d, date) {
   const day = await d.store.day(date);
@@ -1194,10 +1237,11 @@ async function withPlay(d, playerId, songs, act) {
 var NO_BEAT = { blitz: null, closestYear: null };
 var NO_NEW_BEST = { day: false, blitz: false, closestYear: false };
 function todayView(songs, date, p, toBeat = NO_BEAT, newBest = NO_NEW_BEST) {
-  if (!songs) return { date, number: null, me: null, toBeat };
-  if (!p) return { date, number: songs.number, me: null, toBeat };
+  if (!songs) return { date, name: null, number: null, me: null, toBeat };
+  if (!p) return { date, name: null, number: songs.number, me: null, toBeat };
   return {
     date,
+    name: null,
     number: songs.number,
     toBeat,
     me: { blitz: halfView("blitz", p.blitz, songs.blitz), closest_year: halfView("closest_year", p.closest_year, songs.closest_year), summary: summarize(p), newBest }
@@ -1207,11 +1251,12 @@ var answerable = (date, now) => {
   const today = dailyDate(now);
   return isDate(date) && (date === today || date === addDays(today, -1));
 };
-async function placesOn(d, playerId, date, leagues) {
+async function placesOn(d, playerId, date, leagues, tops) {
   const out = [];
   for (const l of leagues) {
     const members = await d.store.members(l.code);
     const rows = (await d.store.days(members.map((m) => m.playerId), date)).filter((r) => r.day === date && (r.blitz !== null || r.closestYear !== null));
+    if (tops && rows.length) tops.set(l.code, Math.max(...rows.map((r) => r.total)));
     const mine = rows.find((r) => r.playerId === playerId);
     if (!mine) continue;
     const rank2 = 1 + rows.filter((r) => compareDays(r, mine) < 0).length;
@@ -1259,8 +1304,13 @@ function freeIn(used, name) {
 async function freeName(d, code, name) {
   return freeIn(new Set((await d.store.members(code)).map((m) => nameKey(m.name))), name);
 }
-async function joinLeague(d, code, playerId, rawName) {
-  const name = cleanName(textOf(rawName));
+function nameFor(player, raw) {
+  const given = cleanName(textOf(raw));
+  return given || player.name || "";
+}
+async function joinLeague(d, code, player, name) {
+  const playerId = player.id;
+  if (!name) return "no-name";
   const problem = checkPlayerName(name);
   if (problem) return problem;
   const mine = await d.store.leaguesOf(playerId);
@@ -1270,6 +1320,10 @@ async function joinLeague(d, code, playerId, rawName) {
   if (members.length >= D.maxLeagueMembers) return "full";
   const r = await d.store.insertMember({ leagueCode: code, playerId, name, joinedAt: d.now() }, nameKey(name));
   if (r === "taken") return "taken";
+  if (!player.name) {
+    await d.store.setPlayerName(playerId, name);
+    player.name = name;
+  }
   await d.store.touchLeagues(playerId, d.now());
   return "joined";
 }
@@ -1290,11 +1344,12 @@ async function handleDaily(d, req) {
       const date = dailyDate(now);
       const songs = await daySongs(d, date);
       const player = await playerOf(d, req.token);
-      if (!songs || !player) return { ok: true, today: todayView(songs, date, null) };
+      if (!songs || !player) return { ok: true, today: { ...todayView(songs, date, null), name: player?.name ?? null } };
       const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
       const p = row?.play ?? emptyPlay();
       tickPlay(p, songs, now);
-      return { ok: true, today: todayView(songs, date, p, toBeat, newBestOf(player.stats, date)) };
+      const view = todayView(songs, date, p, toBeat, newBestOf(player.stats, date));
+      return { ok: true, today: { ...view, name: player.name, me: view.me && { ...view.me, streak: currentStreak(player.stats, date) } } };
     }
     case "start": {
       if (!isHalf(req.half)) return fail("bad-request");
@@ -1389,6 +1444,7 @@ async function handleDaily(d, req) {
         ok: true,
         profile: {
           playerId: player.id,
+          name: player.name,
           days: st.days,
           average: averagesOf(st).day,
           averages: averagesOf(st),
@@ -1417,10 +1473,14 @@ async function handleDaily(d, req) {
       const player = await playerOf(d, req.token);
       if (!player) return fail("no-player");
       const mine = await d.store.leaguesOf(player.id);
-      const places = await placesOn(d, player.id, dailyDate(d.now()), mine.map((l) => l.league));
+      const since = d.now() - D.starterAwayDays * 864e5;
+      const starterSeen = await d.store.seen(mine.map((l) => l.league.starterId));
+      for (const l of mine) if ((starterSeen.get(l.league.starterId) ?? 0) < since) l.league = await checkStarter(d, l.league);
+      const tops = /* @__PURE__ */ new Map();
+      const places = await placesOn(d, player.id, dailyDate(d.now()), mine.map((l) => l.league), tops);
       const leagues = mine.map((l) => {
         const p = places.find((x) => x.code === l.league.code);
-        return { code: l.league.code, name: l.league.name, members: l.members, starter: l.league.starterId === player.id, myName: l.myName, today: p ? { rank: p.rank, of: p.of } : null };
+        return { code: l.league.code, name: l.league.name, members: l.members, starter: l.league.starterId === player.id, myName: l.myName, today: p ? { rank: p.rank, of: p.of } : null, top: tops.get(l.league.code) ?? null };
       });
       return { ok: true, leagues };
     }
@@ -1442,16 +1502,14 @@ async function handleDaily(d, req) {
       const name = cleanName(textOf(req.name));
       const problem = checkPlayerName(name);
       if (problem) return fail(problem);
-      const mine = await d.store.leaguesOf(player.id);
-      const used = /* @__PURE__ */ new Set();
-      for (const l of mine) for (const m of await d.store.members(l.league.code)) if (m.playerId !== player.id) used.add(nameKey(m.name));
-      if (used.has(nameKey(name))) return { ok: false, reason: "taken", suggestion: freeIn(used, name) };
+      await d.store.setPlayerName(player.id, name);
       const renamed = [], taken = [];
-      for (const l of mine) {
+      for (const l of await d.store.leaguesOf(player.id)) {
         const r = await d.store.renameMember(l.league.code, player.id, name, nameKey(name));
-        (r === "ok" ? renamed : taken).push(l.league.code);
+        if (r === "ok") renamed.push(l.league.code);
+        else taken.push({ code: l.league.code, name: l.league.name, myName: l.myName });
       }
-      return { ok: true, renamed, taken };
+      return { ok: true, name, renamed, taken };
     }
     case "league-create": {
       const player = await playerOf(d, req.token);
@@ -1459,7 +1517,9 @@ async function handleDaily(d, req) {
       const name = cleanName(textOf(req.name));
       if (!name) return fail("empty-league-name");
       if (name.length > D.leagueNameMax) return fail("league-name-too-long");
-      const problem = checkPlayerName(cleanName(textOf(req.playerName)));
+      const playerName = nameFor(player, req.playerName);
+      if (!playerName) return fail("no-name");
+      const problem = checkPlayerName(playerName);
       if (problem) return fail(problem);
       if ((await d.store.leaguesOf(player.id)).length >= D.maxLeaguesPerPlayer) return fail("too-many-leagues");
       const now = d.now();
@@ -1467,7 +1527,7 @@ async function handleDaily(d, req) {
       for (let i = 0; i < 5; i++) {
         const code = newCode(d.rng);
         if (!await d.store.insertLeague({ code, name, starterId: player.id, createdAt: now, lastActiveAt: now })) continue;
-        const j = await joinLeague(d, code, player.id, req.playerName);
+        const j = await joinLeague(d, code, player, playerName);
         if (j !== "joined") {
           await d.store.deleteLeague(code);
           return fail(j);
@@ -1484,24 +1544,27 @@ async function handleDaily(d, req) {
       const ids = members.map((m) => m.playerId);
       const [stats, rows] = await Promise.all([d.store.stats(ids), d.store.days(ids, today)]);
       const b = leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today });
-      return { ok: true, name: league.name, members: members.length, today: b.today, todayBlitz: b.todayBlitz, todayClosestYear: b.todayClosestYear, notYet: b.notYet.length };
+      const starterName = members.find((m) => m.playerId === league.starterId)?.name ?? null;
+      return { ok: true, name: league.name, starterName, members: members.length, today: b.today, todayBlitz: b.todayBlitz, todayClosestYear: b.todayClosestYear, notYet: b.notYet.length };
     }
     case "league-join": {
       const player = await playerOf(d, req.token);
       if (!player) return fail("no-player");
       const league = await d.store.league(cleanCode(req.code));
       if (!league) return fail("no-league");
-      const r = await joinLeague(d, league.code, player.id, req.playerName);
-      if (r === "taken") return { ok: false, reason: "taken", suggestion: await freeName(d, league.code, cleanName(textOf(req.playerName))) };
+      const name = nameFor(player, req.playerName);
+      const r = await joinLeague(d, league.code, player, name);
+      if (r === "taken") return { ok: false, reason: "taken", suggestion: await freeName(d, league.code, name) };
       return r === "joined" || r === "already" ? { ok: true, kind: r } : fail(r);
     }
     case "league-board": {
       const player = await playerOf(d, req.token);
       if (!player) return fail("no-player");
-      const league = await d.store.league(cleanCode(req.code));
-      if (!league) return fail("no-league");
-      const members = await d.store.members(league.code);
+      const found = await d.store.league(cleanCode(req.code));
+      if (!found) return fail("no-league");
+      const members = await d.store.members(found.code);
       if (!members.some((m) => m.playerId === player.id)) return fail("not-member");
+      const league = await checkStarter(d, found, members);
       const today = dailyDate(d.now());
       const ids = members.map((m) => m.playerId);
       const [stats, rows] = await Promise.all([d.store.stats(ids), d.store.days(ids, weekStart(today))]);
@@ -1562,6 +1625,41 @@ async function handleDaily(d, req) {
       if (league.starterId !== player.id) return fail("not-starter");
       if (!(await d.store.members(league.code)).some((m) => m.playerId === req.playerId)) return fail("not-member");
       return makeLink(d, textOf(req.playerId), player.id);
+    }
+    case "clip-failed": {
+      if (!isHalf(req.half)) return fail("bad-request");
+      const player = await playerOf(d, req.token);
+      if (!player) return fail("no-player");
+      if (!answerable(req.date, d.now())) return fail("day-over");
+      const songs = await daySongs(d, req.date);
+      if (!songs) return fail("no-daily");
+      const half = req.half;
+      return withPlay(d, player.id, songs, (p, now) => {
+        const h = p[half];
+        if (!h) return fail("not-started");
+        const r = pauseSong(h, typeof req.index === "number" ? req.index : -1, now, req.elapsedMs);
+        return r.ok ? { ok: true, retriesLeft: Math.max(0, D.retriesPerHalf - h.retries) } : fail(r.reason);
+      });
+    }
+    case "link-peek": {
+      const link = await d.store.peekLink(cleanCode(req.code), d.now());
+      if (!link) return fail("no-link");
+      const who = await d.store.player(link.playerId);
+      if (!who) return fail("no-link");
+      const mine = await d.store.leaguesOf(link.playerId);
+      let letBackBy = null;
+      if (link.madeBy !== link.playerId) {
+        const l = mine.find((x) => x.league.starterId === link.madeBy);
+        const starter = l ? (await d.store.members(l.league.code)).find((m) => m.playerId === link.madeBy) : void 0;
+        letBackBy = l && starter ? { name: starter.name, league: l.league.name } : null;
+      }
+      return {
+        ok: true,
+        name: who.name,
+        streak: currentStreak(who.stats, dailyDate(d.now())),
+        leagues: mine.map((l) => l.league.name).sort((a, b) => a.localeCompare(b)),
+        letBackBy
+      };
     }
     case "phone-claim": {
       const link = await d.store.takeLink(cleanCode(req.code), d.now());

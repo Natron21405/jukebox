@@ -193,7 +193,7 @@ describe('Daily server: leagues', () => {
     expect(b2.todayClosestYear).toEqual([]);
     expect(b2.todayBlitz[0]).toMatchObject({ named: 5, timeMs: 5 * 2500, exact: null });
     expect(board.boards.todayClosestYear[0]).toMatchObject({ name: 'Nat', exact: 5, yearsOff: 0, named: null });
-    expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat', today: { rank: 1, of: 1 } }]);
+    expect(ok(await f.api.myLeagues(nat.token)).leagues).toEqual([{ code, name: 'Miller Family', members: 2, starter: true, myName: 'Nat', today: { rank: 1, of: 1 }, top: 4790 }]);
   });
 
   it('the starter can remove a player; a starter cannot leave, only close', async () => {
@@ -230,14 +230,14 @@ describe('Daily server: leagues', () => {
     expect(await f.api.renameLeague(b.token, one, 'Mine')).toEqual({ ok: false, reason: 'not-starter' });
     ok(await f.api.renameLeague(a.token, one, '  Miller   Family '));
     expect(ok(await f.api.peekLeague(one)).name).toBe('Miller Family');
-    // Ann is taken (in both): refused everywhere, with a name free in all my leagues.
-    expect(await f.api.renameMe(b.token, 'ann')).toEqual({ ok: false, reason: 'taken', suggestion: 'ann2' });
-    ok(await f.api.joinLeague(a.token, one, 'x')); // already in: no change
+    // Main name changes; leagues where it is taken keep the current name there.
     const c = ok(await f.api.hello());
-    ok(await f.api.joinLeague(c.token, two, 'Ann2'));
-    expect(await f.api.renameMe(b.token, 'Ann')).toEqual({ ok: false, reason: 'taken', suggestion: 'Ann3' });
-    expect(ok(await f.api.renameMe(b.token, 'Sam'))).toMatchObject({ renamed: [one, two], taken: [] });
-    expect(ok(await f.api.myLeagues(b.token)).leagues.map((l) => l.myName)).toEqual(['Sam', 'Sam']);
+    ok(await f.api.joinLeague(c.token, two, 'Max'));
+    const r = ok(await f.api.renameMe(b.token, 'max'));
+    expect(r).toEqual({ ok: true, name: 'max', renamed: [one], taken: [{ code: two, name: 'Two', myName: 'Sam' }] });
+    expect(ok(await f.api.profile(b.token)).profile.name).toBe('max');
+    expect(ok(await f.api.myLeagues(b.token)).leagues.map((l) => l.myName)).toEqual(['max', 'Sam']);
+    ok(await f.api.renameMe(b.token, 'Sam'));
     expect(await f.api.renameMe(b.token, 'x'.repeat(21))).toEqual({ ok: false, reason: 'too-long' });
   });
 
@@ -443,5 +443,80 @@ describe('Daily server: review round (blank year, new best, streaks, names, midn
     const board = ok(await f.api.board(p.token, code)).board.boards;
     expect(board.today.map((r) => [r.name, r.total])).toEqual([['Pat', results.me?.summary.total]]);
     expect(ok(await f.api.myLeagues(p.token)).leagues[0].today).toEqual({ rank: 1, of: 1 });
+  });
+
+  it('one main name: set by the first league, used to join, a league-only name where it is taken', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b] = [ok(await f.api.hello()), ok(await f.api.hello())];
+    expect(ok(await f.api.today(b.token)).today.name).toBeNull();
+    expect(await f.api.createLeague(b.token, 'No name yet')).toEqual({ ok: false, reason: 'no-name' });
+    const one = ok(await f.api.createLeague(a.token, 'One', 'Sam')).code;
+    const two = ok(await f.api.createLeague(a.token, 'Two')).code; // joins as the main name
+    ok(await f.api.joinLeague(b.token, one, 'Jo'));
+    expect(ok(await f.api.today(b.token)).today.name).toBe('Jo');
+    expect(ok(await f.api.joinLeague(b.token, two)).kind).toBe('joined'); // no name needed now
+    const c = ok(await f.api.hello());
+    ok(await f.api.joinLeague(c.token, one, 'Kim'));
+    expect(await f.api.joinLeague(c.token, two, 'Sam')).toEqual({ ok: false, reason: 'taken', suggestion: 'Sam2' });
+    const d = ok(await f.api.hello());
+    ok(await f.api.createLeague(d.token, 'Three', 'Jo'));
+    expect(await f.api.joinLeague(d.token, one)).toEqual({ ok: false, reason: 'taken', suggestion: 'Jo2' });
+    ok(await f.api.joinLeague(d.token, one, 'Jo M')); // league-only name; the main name stays
+    expect(ok(await f.api.profile(d.token)).profile.name).toBe('Jo');
+    expect(ok(await f.api.myLeagues(d.token)).leagues.map((l) => [l.name, l.myName])).toEqual([['Three', 'Jo'], ['One', 'Jo M']]);
+    expect(ok(await f.api.peekLeague(one)).starterName).toBe('Sam');
+  });
+
+  it('a starter unseen for 14 days hands the league to the longest-standing member seen since', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b, c] = [ok(await f.api.hello()), ok(await f.api.hello()), ok(await f.api.hello())];
+    const code = ok(await f.api.createLeague(a.token, 'Fam', 'Ann')).code;
+    ok(await f.api.joinLeague(b.token, code, 'Ben'));
+    f.advance(1000);
+    ok(await f.api.joinLeague(c.token, code, 'Cy'));
+    f.advance(13 * DAY);
+    expect(ok(await f.api.board(c.token, code)).board.members.find((m) => m.starter)?.name).toBe('Ann');
+    f.advance(2 * DAY); // Ann now unseen 15 days; Ben unseen since joining, Cy seen 2 days ago
+    const board = ok(await f.api.board(c.token, code)).board;
+    expect(board.starter).toBe(true);
+    expect(board.members.find((m) => m.starter)?.name).toBe('Cy');
+    expect(ok(await f.api.myLeagues(a.token)).leagues[0].starter).toBe(false); // Ann stays as a member
+  });
+
+  it('clip failed: the clock stops until the song is started again, keeping the time used', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const p = ok(await f.api.hello());
+    const s = ok(await f.api.start(p.token, 'blitz'));
+    f.advance(4000);
+    expect(ok(await f.api.clipFailed(p.token, s.date, 'blitz', 0, 1500))).toEqual({ ok: true, retriesLeft: 0 });
+    f.advance(10 * 60_000); // paused: no time runs, the song does not time out
+    expect(await f.api.answer(p.token, s.date, 'blitz', 0, { text: 'x' }, 100)).toEqual({ ok: false, reason: 'not-started' });
+    const again = ok(await f.api.start(p.token, 'blitz'));
+    expect(again.song).toMatchObject({ index: 0, elapsedMs: 1500, retriesLeft: 0 });
+    expect(await f.api.retry(p.token, s.date, 'blitz', 0)).toEqual({ ok: false, reason: 'no-retries' });
+    // Only in the first 15 s, before any try:
+    f.advance(20_000);
+    const q = ok(await f.api.hello());
+    const s2 = ok(await f.api.start(q.token, 'blitz'));
+    f.advance(16_000);
+    expect(await f.api.clipFailed(q.token, s2.date, 'blitz', 0, 100)).toEqual({ ok: false, reason: 'too-late' });
+  });
+
+  it('a phone link can be looked at without using it; today has the streak and main name', async () => {
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: NOON_JAN4 });
+    const [a, b] = [ok(await f.api.hello()), ok(await f.api.hello())];
+    const code = ok(await f.api.createLeague(a.token, 'Fam', 'Ann')).code;
+    ok(await f.api.joinLeague(b.token, code, 'Ben'));
+    await playBlitz(f.api, b.token, f.advance, [true, true, true, true, true]);
+    await playCy(f.api, b.token, f.advance, true);
+    const t = ok(await f.api.today(b.token)).today;
+    expect(t.name).toBe('Ben');
+    expect(t.me?.streak).toBe(1);
+    const own = ok(await f.api.phoneLink(b.token));
+    expect(ok(await f.api.peekLink(own.code))).toEqual({ ok: true, name: 'Ben', streak: 1, leagues: ['Fam'], letBackBy: null });
+    const back = ok(await f.api.letBack(a.token, code, b.playerId));
+    expect(ok(await f.api.peekLink(back.code)).letBackBy).toEqual({ name: 'Ann', league: 'Fam' });
+    expect(ok(await f.api.claimPhone(back.code)).playerId).toBe(b.playerId); // still usable after peeking
+    expect(await f.api.peekLink(back.code)).toEqual({ ok: false, reason: 'no-link' });
   });
 });

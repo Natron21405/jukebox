@@ -1,6 +1,6 @@
 import { CONFIG } from '../../logic/config';
 import {
-  addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, pauseSong, retrySong, startHalf,
+  addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, pauseSong, pickBackupDay, retrySong, startHalf,
   averagesOf, compareDays, currentStreak, newBestOf, statsOf, summarize, tickHalf, weekStart,
   type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
 } from '../../logic/daily';
@@ -31,6 +31,10 @@ export interface LinkRow { code: string; playerId: string; madeBy: string; expir
 export interface DailyStore {
   /** The day file for a date, or null. */
   day(date: string): Promise<DayRecord | null>;
+  /** Up to `limit` random songs (with a clip) never used in any Daily. */
+  unusedSongs(limit: number): Promise<Song[]>;
+  /** Save a backup day as the next Daily number; does nothing if the date already has a day. */
+  insertBackupDay(date: string, blitz: string[], closestYear: string[]): Promise<void>;
   /** Songs from the server's private copy of songs.json. */
   songs(ids: readonly string[]): Promise<Song[]>;
 
@@ -150,9 +154,23 @@ async function checkStarter(d: DailyDeps, league: LeagueRow, members?: MemberRow
   return { ...league, starterId: next.playerId };
 }
 
+/**
+ * No Daily uploaded for today: pick one from songs never used in a Daily and save it, so everyone gets the same 10
+ * (Nathan 2026-12-22). Two phones racing both try; the first save wins and both read it back.
+ */
+async function backupDay(d: DailyDeps, date: string): Promise<DayRecord | null> {
+  const pool = await d.store.unusedSongs(D.backup.poolSize);
+  const sunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+  const pick = pickBackupDay(pool, sunday, d.rng);
+  if (!pick) return null;
+  await d.store.insertBackupDay(date, pick.blitz, pick.closestYear);
+  return d.store.day(date);
+}
+
 /** A day's songs in play order, or null if the day is missing or one of its songs is gone. */
-async function daySongs(d: DailyDeps, date: string): Promise<DaySongs | null> {
-  const day = await d.store.day(date);
+async function daySongs(d: DailyDeps, date: string, backupIfMissing = false): Promise<DaySongs | null> {
+  let day = await d.store.day(date);
+  if (!day && backupIfMissing && date === dailyDate(d.now())) day = await backupDay(d, date);
   if (!day) return null;
   const songs = new Map((await d.store.songs([...day.blitz, ...day.closestYear])).map((s) => [s.id, s]));
   const list = (ids: string[]) => ids.map((id) => { const s = songs.get(id); return s ? dailySong(s) : null; });
@@ -317,7 +335,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
     case 'today': {
       const now = d.now();
       const date = dailyDate(now);
-      const songs = await daySongs(d, date);
+      const songs = await daySongs(d, date, true);
       const player = await playerOf(d, req.token);
       if (!songs || !player) return { ok: true, today: { ...todayView(songs, date, null), name: player?.name ?? null } };
       const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
@@ -341,7 +359,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
         if (!h || h.doneAt !== null) return fail('day-over');
         date = req.date;
       }
-      const songs = await daySongs(d, date);
+      const songs = await daySongs(d, date, date === today);
       if (!songs) return fail('no-daily');
       return withPlay(d, player.id, songs, (p, now) => {
         const h = p[half] ?? (p[half] = newHalf(half));

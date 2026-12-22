@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { seededRng, type GameSong } from '../logic';
 import {
-  HostSession, createFakeBackend, createHostRoom, joinGame, memoryKV, startPhoneSession, type FakeBackend, type PhoneSession,
+  HostSession, createFakeBackend, createHostRoom, joinGame, memoryKV, playedStore, startPhoneSession, type FakeBackend, type PhoneSession,
 } from '../net';
 import { ClosestYearGame, type NextRound } from './closestYear';
 
@@ -94,6 +94,42 @@ describe('reset played songs', () => {
     const more = await playSongs(game, 6);
     expect([...more].sort()).toEqual([...g1].sort());
     expect(await game.nextRound()).toEqual({ status: 'exhausted', resetWouldHelp: false });
+  });
+});
+
+describe('separate hosts', () => {
+  const session = async (fake: FakeBackend, kv: ReturnType<typeof memoryKV>) => new HostSession(fake, await createHostRoom(fake, 'closest_year'), playedStore(kv));
+
+  it('one device remembers its earlier rooms; another host is not affected, not even by a reset', async () => {
+    const fake = createFakeBackend();
+    const mine = memoryKV(), theirs = memoryKV();
+    const first = await session(fake, mine);
+    await first.startRound(ALL[0]);
+    await first.deleteRoom(true); // the game ended and its tab closed
+
+    const other = await session(fake, theirs);
+    await other.startRound(ALL[1]);
+    expect((await other.state()).played_earlier).toEqual([]);
+
+    const second = await session(fake, mine);
+    await second.startRound(ALL[2]);
+    expect(await second.state()).toMatchObject({ played_this_game: [ALL[2]], played_earlier: [ALL[0]] });
+
+    await other.resetPlayed();
+    expect((await second.state()).played_earlier).toEqual([ALL[0]]);
+    await second.resetPlayed();
+    expect((await second.state()).played_earlier).toEqual([]);
+    expect(playedStore(mine).load()).toEqual([ALL[2]]); // this game's songs stay remembered
+    expect(playedStore(theirs).load()).toEqual([ALL[1]]);
+  });
+
+  it('survives broken or blocked storage', () => {
+    const kv = memoryKV();
+    kv.setItem('jukebox.played', '{not json');
+    expect(playedStore(kv).load()).toEqual([]);
+    const blocked = playedStore({ getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); }, removeItem: () => undefined });
+    blocked.add('x');
+    expect(blocked.load()).toEqual([]);
   });
 });
 

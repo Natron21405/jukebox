@@ -324,7 +324,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
       const r = latest(roomId);
       const game = room.row.game_no;
       const here = history.filter((h) => h.roomId === roomId && h.game === game).map((h) => h.songId);
-      const earlier = history.filter((h) => h.roomId !== roomId || h.game !== game).map((h) => h.songId);
+      const earlier = history.filter((h) => h.roomId === roomId && h.game !== game).map((h) => h.songId);
       return clone({
         room: room.row,
         players: roomPlayers(roomId),
@@ -458,7 +458,7 @@ export function createFakeBackend(start = Date.UTC(2026, 0, 1)): FakeBackend {
     },
     async hostResetPlayed(roomId, token) {
       const room = host(roomId, token);
-      const keep = history.filter((h) => h.roomId === roomId && h.game === room.row.game_no);
+      const keep = history.filter((h) => h.roomId !== roomId || h.game === room.row.game_no);
       const removed = history.length - keep.length;
       history.splice(0, history.length, ...keep);
       return removed;

@@ -45,10 +45,21 @@ const ICONS = {
   mic: '<rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7"/>',
   chevronLeft: '<path d="M15 6l-6 6 6 6"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+  // The Daily and leagues (Daily design canvas): streak flame, share, score to beat, midnight, profile, let back in, etc.
+  flame: '<path d="M12 3c1 3 5 5 5 10a5 5 0 01-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z" fill="currentColor" stroke="none"/>',
+  share: '<path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 20h8"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  offline: '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16.1a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+  diamond: '<path d="M12 3l9 9-9 9-9-9z"/>',
 } as const;
 export type IconName = keyof typeof ICONS | 'play' | 'joined' | 'slotPlus' | 'slotChosen' | 'pausedDisc';
 
-const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, arrowLeft: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2, gauge: 2.4, timeline: 2, bolt: 1.6, stopwatch: 2.2, mic: 2.2, chevronLeft: 2.6 };
+const STROKE: Partial<Record<IconName, number>> = { link: 2.2, correct: 2.4, close: 2.4, miss: 2.4, clock: 2, waiting: 2, tick: 2.6, arrowRight: 2.6, arrowLeft: 2.6, chevronDown: 3, pause: 2.2, skip: 2.2, kick: 2, replay: 2.6, enter: 2.4, x: 2.6, home: 2.2, lock: 2.2, alert: 2.2, chevronUp: 3, ended: 1.8, phone: 2.2, speaker: 2.2, screen: 2.2, gauge: 2.4, timeline: 2, bolt: 1.6, stopwatch: 2.2, mic: 2.2, chevronLeft: 2.6, flame: 2.2, share: 2.2, trophy: 2.2, calendar: 2.2, user: 2.2, key: 2.2, offline: 2.2, gear: 2, pencil: 2.2, diamond: 2.6 };
 
 function svgFrom(markup: string): SVGElement {
   const t = document.createElement('template');

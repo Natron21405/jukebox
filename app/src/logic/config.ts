@@ -328,6 +328,14 @@ export const CONFIG = {
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */
     codeLength: 8,
+    /** Screens: how long to wait for a clip's sound before saying "Song didn't start" (under the grace plus a second). */
+    clipWaitMs: 6000,
+    /** Screens: time up on the phone comes this much before the server stops taking answers, for the answer to travel. */
+    sendMarginMs: 800,
+    /** Screens: an answer the network lost is sent again this often. */
+    resendMs: 1500,
+    /** Screens: leagues shown in short lists before "Show N more". */
+    leaguesShown: 3,
   },
 };
 

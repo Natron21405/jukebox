@@ -5,6 +5,7 @@ import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import type { KV } from '../storage';
+import { directTransport } from './direct';
 import type { DailyRequest, DailyResponse, LeagueBoardView, LeaguePeek, LeagueSummary, LinkPeek, PastDayView, ProfileView, RenameTaken, TodayView } from './protocol';
 import { handleDaily, type DailyStore, type DayRecord, type LeagueRow, type LinkRow, type MemberRow, type ResultRow } from './server';
 
@@ -90,13 +91,19 @@ export function dailyApi(send: DailyTransport): DailyApi {
   };
 }
 
-/** The real thing: the Supabase Edge Function `daily` (deployed from supabase/functions/daily). */
+/**
+ * The real thing: page loads and song starts from the database, the rest from the Supabase Edge Function `daily`
+ * (deployed from supabase/functions/daily). See direct.ts.
+ */
 export function supabaseDailyApi(client: SupabaseClient): DailyApi {
-  return dailyApi(async (req) => {
-    const { data, error } = await client.functions.invoke('daily', { body: req });
-    if (error || !data) return { ok: false, reason: 'network' };
-    return data as DailyResponse;
-  });
+  return dailyApi(directTransport(
+    async (fn, args) => { const { data, error } = await client.rpc(fn, args); return error ? null : data; },
+    async (req) => {
+      const { data, error } = await client.functions.invoke('daily', { body: req });
+      if (error || !data) return { ok: false, reason: 'network' };
+      return data as DailyResponse;
+    },
+  ));
 }
 
 // ------------------------------------------------------------------ in memory

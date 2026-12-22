@@ -265,6 +265,50 @@ var CONFIG = {
     titleFillerWords: ["the", "a", "an", "of", "to", "in", "on", "at", "for", "and", "or", "with", "from", "by", "o"],
     /** A surname alone is accepted only if it has at least this many letters. */
     minSurnameLength: 4
+  },
+  /** The Daily: one hand-picked Blitz Daily and one Closest Year Daily a day, the same for everyone, compared in leagues. */
+  daily: {
+    /** A new Daily starts at midnight in this time zone, for everyone. */
+    timeZone: "America/Chicago",
+    /** Songs in each half (a day file must have exactly this many). */
+    songsPerHalf: 5,
+    /** Blitz Daily: seconds each song plays, and players name the title. */
+    blitzSeconds: 30,
+    /** Closest Year Daily: seconds to answer each song. */
+    roundSeconds: 40,
+    /**
+     * Server timing. The server times each song from when it hands out the clip. The phone's timer only starts once the
+     * sound does, so the server allows this much for the clip to load and the answer to travel. An answer later than the
+     * song's time plus this scores 0; a Blitz answer is credited at no less than the server's time minus this.
+     * (Duels allow 120 s of grace and trust the phone's time; that must not carry over to a scored board.)
+     */
+    loadGraceMs: 5e3,
+    /** A clip that will not load can be started again (its clock restarts) this many times per half, before any try. */
+    retriesPerHalf: 1,
+    /** ...and only this soon after the song was handed out (later, the clip had time to play). */
+    retryWithinMs: 15e3,
+    /** Each half is worth up to this much; Closest Year's 0 to 7 points a song are scaled to it. */
+    halfMax: 5e3,
+    /**
+     * Closest Year Daily points a song (Nathan, 2026-12-21): by years off, [exact, 1, 2, ... 7], 8 or more off 0; the
+     * right artist adds cyArtistPoints, so a perfect song is 1,000 and a half up to 5,000. Always this scale in the Daily
+     * (party games and Duels move to the same numbers in their own change; Duels already started keep the old scale).
+     */
+    cyYearPoints: [750, 600, 450, 350, 250, 150, 100, 50],
+    cyArtistPoints: 250,
+    /** Spot check: a run is flagged for Nathan when this many Blitz titles were named faster than flagFastMs. */
+    flagFastCount: 3,
+    flagFastMs: 1500,
+    /** Leagues. */
+    leagueNameMax: 40,
+    maxLeaguesPerPlayer: 20,
+    maxLeagueMembers: 100,
+    /** A league with no plays and no joins for this many days is deleted. */
+    leagueIdleDays: 60,
+    /** "Add another phone" and "Let Sam back in" links work once, for this long. */
+    linkHours: 24,
+    /** Codes for leagues and phone links: same length and letters as match codes. */
+    codeLength: 8
   }
 };
 

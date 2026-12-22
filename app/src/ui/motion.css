@@ -4,25 +4,25 @@
 #app { overflow-x: clip; } /* a screen sliding in from the side must not make the page scroll sideways */
 
 /* ---------- Buttons: brighter under the mouse, a small dip when pressed ---------- */
-:is(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .pill-btn, .step-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday) {
+:is(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .pill-btn, .step-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday, a.how-card) {
   transition: scale 160ms cubic-bezier(.2, .8, .3, 1), background-color 140ms, border-color 140ms, color 140ms;
 }
 :is(.btn, .hbtn, .pbtn, .d-btn, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .pill-btn, .step-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button):active:not(:disabled, [aria-disabled=true]) { scale: .96; transition-duration: 60ms; }
-:is(.d-door, .more-card, .game-card, a.d-homeyday, a.d-yday):active { scale: .98; transition-duration: 60ms; }
+:is(.d-door, .more-card, .game-card, a.d-homeyday, a.d-yday, a.how-card):active { scale: .98; transition-duration: 60ms; }
 /* A tap on the very edge must still land after the button dips: keep the full size tappable. (:where, so a button that is
    placed absolutely stays where it is.) */
-:where(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .step-btn, .pill-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday):active { position: relative; }
-:is(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .step-btn, .pill-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday):active::after { content: ''; position: absolute; inset: -3%; border-radius: inherit; }
+:where(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .step-btn, .pill-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday, a.how-card):active { position: relative; }
+:is(.btn, .hbtn, .pbtn, .d-btn, .d-door, .d-pillbtn, .d-iconbtn, .d-me, .menu-btn, .more-card, .game-card, .step-btn, .pill-btn, .opt-chip, .decade-btn, .decade-chip, .d-decades button, a.d-homeyday, a.d-yday, a.how-card):active::after { content: ''; position: absolute; inset: -3%; border-radius: inherit; }
 
-:is(.d-door, .d-league-row, .more-card, .game-card, .d-place-row, .d-railrow, .d-homeyday, .d-yday) > .ic:last-child { transition: translate 160ms cubic-bezier(.2, .8, .3, 1), color 140ms; }
+:is(.d-door, .d-league-row, .more-card, .game-card, .d-place-row, .d-railrow, .how-card, .d-homeyday, .d-yday) > .ic:last-child { transition: translate 160ms cubic-bezier(.2, .8, .3, 1), color 140ms; }
 
 @media (hover: hover) {
   :is(.btn.primary, .hbtn.primary, .pbtn.primary, .d-pri):hover:not(:disabled) { background: #F79BDD; }
   :is(.btn:not(.primary, .ghost, .danger), .hbtn:not(.primary, .quiet), .pbtn.secondary, .d-plain, .d-iconbtn, .d-decades button[aria-pressed=false], .step-btn):hover:not(:disabled) { background: #483F55; }
   :is(.d-ghost, .d-danger-ghost):hover:not(:disabled) { background: var(--surface); }
-  :is(.d-door, .d-pillbtn, .d-me):hover { background: #322B3F; }
+  :is(.d-door, .d-pillbtn, .d-me, a.how-card):hover { background: #322B3F; }
   a:is(.d-homeyday, .d-yday):hover { background: var(--surface); }
-  :is(.d-door, .d-league-row, .d-place-row, .more-card, .d-homeyday, .d-yday):hover > .ic:last-child { translate: 4px 0; color: var(--accent); }
+  :is(.d-door, .d-league-row, .d-place-row, .more-card, .how-card, .d-homeyday, .d-yday):hover > .ic:last-child { translate: 4px 0; color: var(--accent); }
 }
 
 /* ---------- Sound bars: they move only while a song plays ---------- */
@@ -72,5 +72,5 @@ main[data-hot] :is(.timer-bar > span, .d-time > i, .countdown-wave > .lit) { bac
 
 @media (prefers-reduced-motion: reduce) {
   :is(button, a):active { scale: none !important; }
-  :is(.d-door, .d-league-row, .d-place-row, .more-card, .d-homeyday, .d-yday):hover > .ic:last-child { translate: none; }
+  :is(.d-door, .d-league-row, .d-place-row, .more-card, .how-card, .d-homeyday, .d-yday):hover > .ic:last-child { translate: none; }
 }

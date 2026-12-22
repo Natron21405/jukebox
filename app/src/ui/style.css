@@ -404,7 +404,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-best-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .ph-best-why { font-size: 14px; color: var(--muted); text-align: right; }
 .ph-best-body { display: flex; align-items: center; gap: 16px; }
-.ph-best-pts { flex: none; width: 56px; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ph-best-pts { flex: none; min-width: 56px; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .ph-best-song { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ph-best-title { font-size: 18px; line-height: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph-best-meta { font-size: 16px; line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,5 +1,5 @@
 import { CONFIG, createHold, decadeChips, stepYear, yearRangeOf, type Suggester } from '../../logic';
-import { HALF_NAME, points, songKind, soFar } from '../../logic/daily/view';
+import { HALF_NAME, points, songKind, soFar, yearScale } from '../../logic/daily/view';
 import type { AnswerOutcome, DailyStartedSong, Half, HalfView } from '../../logic/daily/play';
 import { bzResultOf } from '../../logic/match/blitz';
 import type { CyResult } from '../../logic/match/closestYear';
@@ -422,7 +422,7 @@ function yearSong(d: SongDeps): () => void {
       h('div', { class: 'd-verdict', role: 'status', 'data-verdict': kind, 'data-off': off ?? '' },
         h('span', { class: `d-word d-k-${kind}` }, icon(kind === 'right' ? 'correct' : kind === 'close' ? 'diamond' : 'miss', 26), word),
         num(o.points > 0 ? `+${points(o.points)}` : 0),
-        h('p', { class: 'd-mut' }, `Year ${points(o.points - artistPts)} + artist ${artistPts}`)),
+        o.points > 0 ? h('p', { class: 'd-mut' }, `Year ${points(o.points - artistPts)} + artist ${artistPts}`) : null),
       songCard(o, 'The song', true, mine !== null && off! > 0 ? ruler(real, mine) : null),
     ];
   }
@@ -430,15 +430,16 @@ function yearSong(d: SongDeps): () => void {
   return stop;
 }
 
-/** The real year and yours on a line, closer together the closer you were. */
+/** The real year and yours on a line of decades, each where it belongs. */
 function ruler(real: number, mine: number): HTMLElement {
-  const gap = Math.min(80, 8 + Math.abs(real - mine) * 4); // % of the line; far misses share the widest one
-  const left = 50 - gap / 2;
-  const realAt = real < mine ? left : left + gap;
-  const mineAt = real < mine ? left + gap : left;
-  return h('div', { class: 'd-ruler', 'aria-hidden': 'true' }, h('b', { class: 'd-ruler-line' }), h('b', { class: 'd-ruler-gap', style: `left:${left}%;width:${gap}%` }),
-    h('span', { class: 'd-ok', style: `left:${realAt}%;top:0` }, real), h('i', { class: 'd-real', style: `left:${realAt}%` }),
-    h('i', { class: 'd-mine', style: `left:${mineAt}%` }), h('span', { class: 'd-mut', style: `left:${mineAt}%;top:44px` }, `you · ${mine}`));
+  const { from, to, ticks } = yearScale(real, mine, yearRangeOf({}).max);
+  const at = (y: number) => ((y - from) / (to - from)) * 100;
+  const left = Math.min(at(real), at(mine));
+  return h('div', { class: 'd-ruler', 'aria-hidden': 'true', 'data-from': from, 'data-to': to }, h('b', { class: 'd-ruler-line' }),
+    ...ticks.flatMap((y) => [h('b', { class: 'd-ruler-tick', style: `left:${at(y)}%` }), h('span', { class: 'd-ruler-year', style: `left:${at(y)}%` }, y)]),
+    h('b', { class: 'd-ruler-gap', style: `left:${left}%;width:${Math.abs(at(real) - at(mine))}%` }),
+    h('span', { class: 'd-ok d-ruler-real', style: `left:${at(real)}%` }, real), h('i', { class: 'd-real', style: `left:${at(real)}%` }),
+    h('i', { class: 'd-mine', style: `left:${at(mine)}%` }), h('span', { class: 'd-ruler-you', style: `left:${at(mine)}%` }, `you · ${mine}`));
 }
 
 /** iPhones lay the keyboard over the page: lift Lock in by whatever it covers. */

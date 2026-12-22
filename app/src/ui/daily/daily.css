@@ -229,9 +229,13 @@ a.d-card { color: var(--text); text-decoration: none; }
 .d-song .d-title-text { font-size: 22px; line-height: 28px; font-weight: 700; overflow-wrap: anywhere; }
 .d-song .d-ok { color: var(--correct); font-weight: 700; }
 .d-song .apple-credit { position: static; font-size: 12px; margin-top: 4px; }
-.d-ruler { position: relative; height: 64px; margin: 4px 24px 0; }
+.d-ruler { position: relative; height: 84px; margin: 6px 26px 0; }
 .d-ruler-line, .d-ruler-gap { position: absolute; top: 30px; height: 4px; border-radius: 2px; }
-.d-ruler-line { left: 0; right: 0; background: var(--inset); }
+.d-ruler-line { left: 0; right: 0; background: var(--line); }
+.d-ruler-tick { position: absolute; top: 25px; width: 2px; height: 14px; margin-left: -1px; background: var(--line); }
+.d-ruler .d-ruler-real { top: 0; }
+.d-ruler .d-ruler-year { top: 42px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.d-ruler .d-ruler-you { top: 62px; }
 .d-ruler-gap { background: var(--close); }
 .d-ruler span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .d-ruler i { position: absolute; top: 25px; width: 14px; height: 14px; border-radius: 7px; transform: translateX(-50%); }
@@ -282,6 +286,7 @@ a.d-card { color: var(--text); text-decoration: none; }
 .d-boardhead { display: flex; gap: 10px; padding: 0 12px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .d-boardhead .d-hot-col { color: var(--accent); }
 .d-cell { flex: none; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.d-w-key, .d-w-sum { width: 60px; }
 .d-week { display: flex; gap: 2px; flex: none; }
 .d-week i { width: 6px; height: 14px; border-radius: 2px; background: var(--line); }
 .d-week i.on { background: var(--accent); }

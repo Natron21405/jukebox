@@ -59,7 +59,7 @@ export function mountProfile(root: HTMLElement, c: DailyCtx): DailyPage {
           h('section', { class: 'd-card d-c2' }, label('Average score'), h('div', { class: 'd-avgs' }, stat(p.averages.day, 'Overall'), stat(p.averages.blitz, 'Blitz'), stat(p.averages.closestYear, 'Closest Year'))),
           blitz || closestYear ? h('div', { class: 'd-list d-best2' }, best('Best Blitz', 'blitz', 'blitz', blitz), best('Best Closest Year', 'closest-year', 'closest_year', closestYear)) : null,
           sevenDays(p.recent),
-          h('section', { class: 'd-card d-c2 d-device' }, icon('link', 20), h('span', { class: 'd-sp d-stack' }, h('b', {}, 'Add another device'), h('span', { class: 'd-sub' }, 'Same name, leagues and streak')),
+          h('section', { class: 'd-card d-c2 d-device' }, icon('link', 20), h('span', { class: 'd-sp d-stack' }, h('b', {}, 'Add another device'), h('span', { class: 'd-sub' }, 'Play with this account on another phone or computer')),
             button('Make a link', { size: 'sm', href: `${ME_HASH}/device`, action: 'add-device' }))))));
     };
     paint();
@@ -129,7 +129,7 @@ export function mountDevice(root: HTMLElement, c: DailyCtx): DailyPage {
     const r = await c.api.phoneLink(token);
     if (!alive) return;
     if (!r.ok) { show(root, cantReach(c, () => void load())); return; }
-    show(root, shell(c, { name: 'device', back: PROFILE }, h('h1', { class: 'd-h1' }, 'Add another device'), h('p', { class: 'd-mut' }, 'Open this link on the other phone or computer.'),
+    show(root, shell(c, { name: 'device', back: PROFILE }, h('h1', { class: 'd-h1' }, 'Add another device'), h('p', { class: 'd-mut' }, 'Open this link on your other phone or computer to play there with this same account.'),
       ...linkCard(c, { label: 'One-time link', hash: `${ME_HASH}/${dashCode(r.code)}`, text: 'My One Track Mind link:', note: 'Works once, for 24 hours' }),
       h('p', { class: 'd-mut d-14 d-center' }, 'Lost a device? A league starter can “Let back in”.')));
   }

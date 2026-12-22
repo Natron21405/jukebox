@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HalfView } from './play';
-import { byName, halfNote, leaguePlace, marksOf, newBestLabel, points, ranOut, shareLines, songLines, streakWeek, weekLabel } from './view';
+import { byName, halfNote, leaguePlace, marksOf, newBestLabel, points, ranOut, shareLines, songLines, streakWeek, weekLabel, yearScale } from './view';
 
 const song = { title: 'Paper Lantern', artists: ['The Fake Band'], year: 1984 };
 const half = (...s: Array<{ points: number; r: unknown }>): HalfView => ({ started: true, done: true, played: s.length, score: s.reduce((t, x) => t + x.points, 0), songs: s.map((x, index) => ({ index, song, ...x })) } as unknown as HalfView);
@@ -17,6 +17,13 @@ describe('what the Daily pages say', () => {
   it('explains a song that ran out on its own, not one that was answered', () => {
     expect(ranOut('closest_year', half(cy(1984, 0, 750), cy(null, null, 0)))).toBe(2);
     expect(ranOut('closest_year', half(cy(1950, 34, 0)))).toBeNull();
+  });
+  it('puts a guess and the real year on whole decades, never less than 20 years', () => {
+    expect(yearScale(1984, 1986, 2026)).toEqual({ from: 1980, to: 2000, ticks: [1980, 1990, 2000] });
+    expect(yearScale(1983, 1981, 2026)).toEqual({ from: 1970, to: 1990, ticks: [1970, 1980, 1990] });
+    expect(yearScale(2024, 2025, 2026)).toEqual({ from: 2010, to: 2030, ticks: [2010, 2020, 2030] }); // not on into the future
+    expect(yearScale(1964, 1995, 2026)).toEqual({ from: 1960, to: 2000, ticks: [1960, 1970, 1980, 1990, 2000] });
+    expect(yearScale(1950, 2026, 2026).ticks).toEqual([1950, 1970, 1990, 2010, 2030]);
   });
   it('writes the share text with the game address only', () => {
     const v = half(cy(1984, 0, 750));

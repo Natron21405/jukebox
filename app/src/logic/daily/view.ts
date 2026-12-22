@@ -60,6 +60,21 @@ export function halfNote(half: Half, v: HalfView): string {
 /** "8.4 s" */
 export const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
 
+/**
+ * The line of years under a Closest Year answer: whole decades around both years, at least 20 years long, so that one
+ * year is about as wide from song to song. `ticks` are the years written under it (at most five).
+ */
+export function yearScale(real: number, mine: number, lastYear: number): { from: number; to: number; ticks: number[] } {
+  const lo = Math.min(real, mine), hi = Math.max(real, mine);
+  const end = Math.ceil(Math.max(hi, lastYear) / 10) * 10;
+  let from = Math.floor(lo / 10) * 10, to = Math.max(from + 10, Math.ceil(hi / 10) * 10);
+  if (to - from < 20) { if (to + 10 <= end && hi - from >= to - lo) to += 10; else from -= 10; } // room on the nearer side
+  const step = [10, 20, 30].find((n) => (to - from) / n <= 4) ?? 50;
+  const ticks: number[] = [];
+  for (let y = from; y <= to; y += step) ticks.push(y);
+  return { from, to, ticks };
+}
+
 /** A song in a list: its title line and the line under it. `why`: say how a missed Blitz song was missed. */
 export function songLines(half: Half, s: PlayedSong, why: boolean): { title: string; sub: string } {
   const artist = s.song.artists.join(', ');
@@ -116,7 +131,7 @@ export interface BoardRow {
   score: number | null;
   /** Today only. */
   streak: number;
-  /** Under the name on a phone: "4 of 5", "2 exact", "Blitz only". */
+  /** Under the name on a phone: "4 of 5 · avg 8.4 s" (the time per song named), "2 exact", "Blitz only". */
   note: string;
   blitz: number | null;
   closestYear: number | null;
@@ -145,7 +160,7 @@ export function boardRows(b: Boards, members: ReadonlyArray<{ playerId: string; 
     } else {
       ranked = (game === 'blitz' ? b.todayBlitz : b.todayClosestYear).map((r) => ({
         ...blank(r), ...extra(r.playerId), rank: r.rank, score: r.score,
-        note: game === 'blitz' ? `${r.named ?? 0} of ${CONFIG.daily.songsPerHalf}${r.named === CONFIG.daily.songsPerHalf && r.timeMs !== null ? ` · ${Math.round(r.timeMs / 1000)} s` : ''}` : `${r.exact ?? 0} exact`,
+        note: game === 'blitz' ? `${r.named ?? 0} of ${CONFIG.daily.songsPerHalf}${r.named && r.timeMs !== null ? ` · avg ${seconds(r.timeMs / r.named)}` : ''}` : `${r.exact ?? 0} exact`,
       }));
     }
   } else if (tab === 'week') {

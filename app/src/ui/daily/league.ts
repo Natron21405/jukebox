@@ -46,7 +46,7 @@ async function loadSide(c: DailyCtx, token: string | null): Promise<Side> {
 
 // ------------------------------------------------------------------ the board
 
-/** Which board was open, kept while moving between leagues. */
+/** Which board is open. Every visit to a league starts on Today, Overall (Nathan, 2026-12-22). */
 const view: { tab: BoardTab; game: BoardGame } = { tab: 'today', game: 'overall' };
 
 function boardPage(root: HTMLElement, c: DailyCtx, b: LeagueBoardView, side: Side, repaint: () => void, token: string): HTMLElement {
@@ -133,6 +133,7 @@ function boardTable(b: LeagueBoardView, rows: BoardRow[]): HTMLElement {
 
 export function mountLeague(root: HTMLElement, c: DailyCtx, code: string, which: 'board' | 'invite' | 'settings'): DailyPage {
   let alive = true;
+  view.tab = 'today'; view.game = 'overall';
   async function load() {
     if (!code) { show(root, gone(c)); return; } // not a code at all: a cut-off or mistyped link
     const token = myToken(c);

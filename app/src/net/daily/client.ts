@@ -134,6 +134,16 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
     putDay: (d) => { days.set(d.date, clone(d)); },
     rawResult: (p, d) => clone(results.get(`${p}|${d}`) ?? null),
     async day(date) { return clone(days.get(date) ?? null); },
+    async unusedSongs(limit) {
+      const used = new Set([...days.values()].flatMap((d) => [...d.blitz, ...d.closestYear]));
+      return [...songs.values()].filter((x) => !used.has(x.id) && x.previewUrl).slice(0, limit).map(clone);
+    },
+    async uncountedDays() { return new Set([...days.values()].filter((x) => x.counts === false).map((x) => x.date)); },
+    async insertBackupDay(date, blitz, closestYear) {
+      if (days.has(date)) return;
+      const number = Math.max(0, ...[...days.values()].map((x) => x.number)) + 1;
+      days.set(date, { date, number, blitz: [...blitz], closestYear: [...closestYear] });
+    },
     async songs(ids) { return ids.flatMap((id) => (songs.has(id) ? [clone(songs.get(id)!)] : [])); },
     async playerByToken(hash) { const id = tokens.get(hash); return id && players.has(id) ? { id, stats: clone(players.get(id)!), name: names.get(id) ?? null, seenAt: seen.get(id) ?? 0 } : null; },
     async insertPlayer(id, hash, now) { players.set(id, noStats()); tokens.set(hash, id); seen.set(id, now); },

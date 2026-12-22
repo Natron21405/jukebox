@@ -1,6 +1,6 @@
 import { CONFIG } from '../../logic/config';
 import {
-  addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, pauseSong, retrySong, startHalf,
+  addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, pauseSong, pickBackupDay, retrySong, startHalf,
   averagesOf, compareDays, currentStreak, newBestOf, statsOf, summarize, tickHalf, weekStart,
   type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
 } from '../../logic/daily';
@@ -20,7 +20,8 @@ import type { ScoreToBeat, LeaguePlace, PastDayView, BestDayView, BestHalfView, 
  * Day songs are never sent before they are played: `start` gives only the clip, an answer reveals that one song.
  */
 
-export interface DayRecord { date: string; number: number; blitz: string[]; closestYear: string[] }
+/** counts: false marks a test day (Daily #0): shown today, never counted (stats, weeks, bests, streaks). Default true. */
+export interface DayRecord { date: string; number: number; blitz: string[]; closestYear: string[]; counts?: boolean }
 /** name: the main name (null until the first league); seenAt: last use, saved at most every CONFIG.daily.seenEveryMs. */
 export interface PlayerRow { id: string; stats: PlayerStats; name: string | null; seenAt: number }
 export interface ResultRow { playerId: string; day: string; play: DayPlay; summary: DaySummary; version: number }
@@ -31,6 +32,12 @@ export interface LinkRow { code: string; playerId: string; madeBy: string; expir
 export interface DailyStore {
   /** The day file for a date, or null. */
   day(date: string): Promise<DayRecord | null>;
+  /** Up to `limit` random songs (with a clip) never used in any Daily. */
+  unusedSongs(limit: number): Promise<Song[]>;
+  /** Save a backup day as the next Daily number; does nothing if the date already has a day. */
+  insertBackupDay(date: string, blitz: string[], closestYear: string[]): Promise<void>;
+  /** Dates of test days (counts = false). */
+  uncountedDays(): Promise<Set<string>>;
   /** Songs from the server's private copy of songs.json. */
   songs(ids: readonly string[]): Promise<Song[]>;
 
@@ -150,15 +157,29 @@ async function checkStarter(d: DailyDeps, league: LeagueRow, members?: MemberRow
   return { ...league, starterId: next.playerId };
 }
 
+/**
+ * No Daily uploaded for today: pick one from songs never used in a Daily and save it, so everyone gets the same 10
+ * (Nathan 2026-12-22). Two phones racing both try; the first save wins and both read it back.
+ */
+async function backupDay(d: DailyDeps, date: string): Promise<DayRecord | null> {
+  const pool = await d.store.unusedSongs(D.backup.poolSize);
+  const sunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+  const pick = pickBackupDay(pool, sunday, d.rng);
+  if (!pick) return null;
+  await d.store.insertBackupDay(date, pick.blitz, pick.closestYear);
+  return d.store.day(date);
+}
+
 /** A day's songs in play order, or null if the day is missing or one of its songs is gone. */
-async function daySongs(d: DailyDeps, date: string): Promise<DaySongs | null> {
-  const day = await d.store.day(date);
+async function daySongs(d: DailyDeps, date: string, backupIfMissing = false): Promise<DaySongs | null> {
+  let day = await d.store.day(date);
+  if (!day && backupIfMissing && date === dailyDate(d.now())) day = await backupDay(d, date);
   if (!day) return null;
   const songs = new Map((await d.store.songs([...day.blitz, ...day.closestYear])).map((s) => [s.id, s]));
   const list = (ids: string[]) => ids.map((id) => { const s = songs.get(id); return s ? dailySong(s) : null; });
   const blitz = list(day.blitz), closest_year = list(day.closestYear);
   if ([...blitz, ...closest_year].some((s) => !s) || blitz.length !== D.songsPerHalf || closest_year.length !== D.songsPerHalf) return null;
-  return { date: day.date, number: day.number, blitz: blitz as MatchSong[], closest_year: closest_year as MatchSong[] };
+  return { date: day.date, number: day.number, counts: day.counts !== false, blitz: blitz as MatchSong[], closest_year: closest_year as MatchSong[] };
 }
 
 /** Bring a play up to date (songs whose time ran out close as misses). */
@@ -187,7 +208,8 @@ async function withPlay(
     const summary = summarize(p);
     if (!(await d.store.saveResult({ playerId, day: songs.date, play: p, summary }, row ? row.version : null, now))) continue;
     if (summary.blitz !== doneBefore.blitz || summary.closestYear !== doneBefore.closestYear) {
-      await d.store.setStats(playerId, statsOf(await d.store.days([playerId], null)));
+      const uncounted = await d.store.uncountedDays();
+      await d.store.setStats(playerId, statsOf((await d.store.days([playerId], null)).filter((r) => !uncounted.has(r.day))));
       await d.store.touchLeagues(playerId, now);
     }
     return out;
@@ -200,10 +222,10 @@ const NO_BEAT: TodayView['toBeat'] = { blitz: null, closestYear: null };
 const NO_NEW_BEST = { day: false, blitz: false, closestYear: false };
 
 function todayView(songs: DaySongs | null, date: string, p: DayPlay | null, toBeat = NO_BEAT, newBest = NO_NEW_BEST): TodayView {
-  if (!songs) return { date, name: null, number: null, me: null, toBeat };
-  if (!p) return { date, name: null, number: songs.number, me: null, toBeat };
+  if (!songs) return { date, name: null, number: null, counts: true, me: null, toBeat };
+  if (!p) return { date, name: null, number: songs.number, counts: songs.counts, me: null, toBeat };
   return {
-    date, name: null, number: songs.number, toBeat,
+    date, name: null, number: songs.number, counts: songs.counts, toBeat,
     me: { blitz: halfView('blitz', p.blitz, songs.blitz), closest_year: halfView('closest_year', p.closest_year, songs.closest_year), summary: summarize(p), newBest },
   };
 }
@@ -317,7 +339,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
     case 'today': {
       const now = d.now();
       const date = dailyDate(now);
-      const songs = await daySongs(d, date);
+      const songs = await daySongs(d, date, true);
       const player = await playerOf(d, req.token);
       if (!songs || !player) return { ok: true, today: { ...todayView(songs, date, null), name: player?.name ?? null } };
       const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
@@ -341,7 +363,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
         if (!h || h.doneAt !== null) return fail('day-over');
         date = req.date;
       }
-      const songs = await daySongs(d, date);
+      const songs = await daySongs(d, date, date === today);
       if (!songs) return fail('no-daily');
       return withPlay(d, player.id, songs, (p, now) => {
         const h = p[half] ?? (p[half] = newHalf(half));
@@ -418,9 +440,10 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const today = dailyDate(d.now());
       const since = addDays(today, -6);
       const [day, blitz, closestYear, mine] = await Promise.all([dayBest(), half('blitz', B.blitz), half('closest_year', B.closestYear), d.store.days([player.id], since)]);
+      const uncounted = await d.store.uncountedDays();
       const recent = Array.from({ length: 7 }, (_, i) => {
         const date = addDays(since, i);
-        const r = mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
+        const r = uncounted.has(date) ? undefined : mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
         return { date, blitz: r ? r.blitz : null, closestYear: r ? r.closestYear : null, total: r ? r.total : null };
       });
       return {
@@ -556,7 +579,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
         board: {
           code: league.code, name: league.name, me: player.id, starter: league.starterId === player.id,
           members: members.map((m) => ({ playerId: m.playerId, name: m.name, starter: m.playerId === league.starterId })),
-          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today }),
+          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today, uncounted: await d.store.uncountedDays() }),
         },
       };
     }

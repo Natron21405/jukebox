@@ -42,7 +42,10 @@ export interface TodayView {
   date: string;
   /** The player's main name (null until they start or join a league). */
   name: string | null;
+  /** Daily number; 0 is the test day. */
   number: number | null;
+  /** False on a test day: scores show on today's boards but never count (weeks, All time, bests, streaks). */
+  counts: boolean;
   /** This player's halves, or null without a (known) token. `newBest`: today's score beat every earlier day. */
   me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary; newBest: NewBest; /** Current streak (today only). */ streak?: number } | null;
   /**

@@ -307,6 +307,8 @@ var CONFIG = {
     leagueIdleDays: 60,
     /** A starter unseen this many days hands the league to the longest-standing member seen in that time (Nathan 2026-12-22). */
     starterAwayDays: 14,
+    /** Backup Daily when no day was uploaded (play.ts pickBackupDay): popularity rules, and how many unused songs to draw from. */
+    backup: { blitzPopMin: 0.7, closestYearPopMin: 0.4, sundayPopBelow: 0.5, poolSize: 400 },
     /** How often a player's last-seen time is saved (ms). */
     seenEveryMs: 36e5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
@@ -988,6 +990,41 @@ function halfView(half, h, songs) {
   const list = h.songs.flatMap((s, i) => s?.final && songs[i] ? [{ index: i, points: s.points, r: s.r, song: revealSong(songs[i]) }] : []);
   return { started: true, done: h.doneAt !== null, played: list.length, score: h.doneAt !== null ? halfScore(half, h) : null, songs: list };
 }
+function pickBackupDay(pool, sunday, rng) {
+  const F = CONFIG.daily.backup;
+  const usable = pool.filter((s) => typeof s.previewUrl === "string" && /^https:\/\//.test(s.previewUrl) && s.artists?.length);
+  const shuffled = [...usable];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const titleCount = /* @__PURE__ */ new Map();
+  for (const s of usable) titleCount.set(normTitle(s.title), (titleCount.get(normTitle(s.title)) ?? 0) + 1);
+  const pop = (s) => s.pop ?? 0.5;
+  const fitsBlitz = (s) => !/[([\]]/.test(s.title) && titleCount.get(normTitle(s.title)) === 1;
+  const fits = (s, half) => sunday ? pop(s) < F.sundayPopBelow : pop(s) >= (half === "blitz" ? F.blitzPopMin : F.closestYearPopMin);
+  const artists = /* @__PURE__ */ new Set();
+  const taken = /* @__PURE__ */ new Set();
+  const take = (tiers) => {
+    const out = [];
+    for (const want of tiers) {
+      for (const s of shuffled) {
+        if (out.length >= CONFIG.daily.songsPerHalf) break;
+        const a = s.artists[0].toLowerCase();
+        if (taken.has(s.id) || artists.has(a) || !want(s)) continue;
+        out.push(s.id);
+        taken.add(s.id);
+        artists.add(a);
+      }
+    }
+    return out;
+  };
+  const blitz = take([(s) => fitsBlitz(s) && fits(s, "blitz"), fitsBlitz, () => true]);
+  const closestYear = take([(s) => fits(s, "cy"), () => true]);
+  const n = CONFIG.daily.songsPerHalf;
+  return blitz.length === n && closestYear.length === n ? { blitz, closestYear } : null;
+}
+var normTitle = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // app/src/logic/daily/boards.ts
 function newBestOf(s, today) {
@@ -1056,6 +1093,7 @@ function compareDays(a, b) {
 }
 function leagueBoards(a) {
   const { members, stats, rows, today } = a;
+  const uncounted = a.uncounted ?? /* @__PURE__ */ new Set();
   const start = weekStart(today);
   const none = noStats();
   const st = (id) => stats.get(id) ?? none;
@@ -1094,7 +1132,7 @@ function leagueBoards(a) {
   const weekDays = Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
   const scoreOf = (r, k) => !r ? null : k === "day" ? r.total : k === "blitz" ? r.blitz : r.closestYear;
   const weekBoard = (k) => rank(members.map((m) => {
-    const days = weekDays.map((d) => scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
+    const days = weekDays.map((d) => uncounted.has(d) ? null : scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
     return { playerId: m.playerId, name: m.name, total: days.reduce((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
   }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
   const allTimeBoard = (k) => rank(members.flatMap((m) => {
@@ -1199,8 +1237,17 @@ async function checkStarter(d, league, members) {
   await d.store.setStarter(league.code, next.playerId);
   return { ...league, starterId: next.playerId };
 }
-async function daySongs(d, date) {
-  const day = await d.store.day(date);
+async function backupDay(d, date) {
+  const pool = await d.store.unusedSongs(D.backup.poolSize);
+  const sunday = (/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay() === 0;
+  const pick = pickBackupDay(pool, sunday, d.rng);
+  if (!pick) return null;
+  await d.store.insertBackupDay(date, pick.blitz, pick.closestYear);
+  return d.store.day(date);
+}
+async function daySongs(d, date, backupIfMissing = false) {
+  let day = await d.store.day(date);
+  if (!day && backupIfMissing && date === dailyDate(d.now())) day = await backupDay(d, date);
   if (!day) return null;
   const songs = new Map((await d.store.songs([...day.blitz, ...day.closestYear])).map((s) => [s.id, s]));
   const list = (ids) => ids.map((id) => {
@@ -1209,7 +1256,7 @@ async function daySongs(d, date) {
   });
   const blitz = list(day.blitz), closest_year = list(day.closestYear);
   if ([...blitz, ...closest_year].some((s) => !s) || blitz.length !== D.songsPerHalf || closest_year.length !== D.songsPerHalf) return null;
-  return { date: day.date, number: day.number, blitz, closest_year };
+  return { date: day.date, number: day.number, counts: day.counts !== false, blitz, closest_year };
 }
 function tickPlay(p, songs, now) {
   let changed = false;
@@ -1229,7 +1276,8 @@ async function withPlay(d, playerId, songs, act) {
     const summary = summarize(p);
     if (!await d.store.saveResult({ playerId, day: songs.date, play: p, summary }, row ? row.version : null, now)) continue;
     if (summary.blitz !== doneBefore.blitz || summary.closestYear !== doneBefore.closestYear) {
-      await d.store.setStats(playerId, statsOf(await d.store.days([playerId], null)));
+      const uncounted = await d.store.uncountedDays();
+      await d.store.setStats(playerId, statsOf((await d.store.days([playerId], null)).filter((r) => !uncounted.has(r.day))));
       await d.store.touchLeagues(playerId, now);
     }
     return out;
@@ -1239,12 +1287,13 @@ async function withPlay(d, playerId, songs, act) {
 var NO_BEAT = { blitz: null, closestYear: null };
 var NO_NEW_BEST = { day: false, blitz: false, closestYear: false };
 function todayView(songs, date, p, toBeat = NO_BEAT, newBest = NO_NEW_BEST) {
-  if (!songs) return { date, name: null, number: null, me: null, toBeat };
-  if (!p) return { date, name: null, number: songs.number, me: null, toBeat };
+  if (!songs) return { date, name: null, number: null, counts: true, me: null, toBeat };
+  if (!p) return { date, name: null, number: songs.number, counts: songs.counts, me: null, toBeat };
   return {
     date,
     name: null,
     number: songs.number,
+    counts: songs.counts,
     toBeat,
     me: { blitz: halfView("blitz", p.blitz, songs.blitz), closest_year: halfView("closest_year", p.closest_year, songs.closest_year), summary: summarize(p), newBest }
   };
@@ -1344,7 +1393,7 @@ async function handleDaily(d, req) {
     case "today": {
       const now = d.now();
       const date = dailyDate(now);
-      const songs = await daySongs(d, date);
+      const songs = await daySongs(d, date, true);
       const player = await playerOf(d, req.token);
       if (!songs || !player) return { ok: true, today: { ...todayView(songs, date, null), name: player?.name ?? null } };
       const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
@@ -1366,7 +1415,7 @@ async function handleDaily(d, req) {
         if (!h || h.doneAt !== null) return fail("day-over");
         date = req.date;
       }
-      const songs = await daySongs(d, date);
+      const songs = await daySongs(d, date, date === today);
       if (!songs) return fail("no-daily");
       return withPlay(d, player.id, songs, (p, now) => {
         const h = p[half] ?? (p[half] = newHalf(half));
@@ -1437,9 +1486,10 @@ async function handleDaily(d, req) {
       const today = dailyDate(d.now());
       const since = addDays(today, -6);
       const [day, blitz, closestYear, mine] = await Promise.all([dayBest(), half("blitz", B.blitz), half("closest_year", B.closestYear), d.store.days([player.id], since)]);
+      const uncounted = await d.store.uncountedDays();
       const recent = Array.from({ length: 7 }, (_, i) => {
         const date = addDays(since, i);
-        const r = mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
+        const r = uncounted.has(date) ? void 0 : mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
         return { date, blitz: r ? r.blitz : null, closestYear: r ? r.closestYear : null, total: r ? r.total : null };
       });
       return {
@@ -1578,7 +1628,7 @@ async function handleDaily(d, req) {
           me: player.id,
           starter: league.starterId === player.id,
           members: members.map((m) => ({ playerId: m.playerId, name: m.name, starter: m.playerId === league.starterId })),
-          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today })
+          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today, uncounted: await d.store.uncountedDays() })
         }
       };
     }

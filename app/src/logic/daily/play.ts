@@ -52,7 +52,8 @@ export interface HalfState {
 export interface DayPlay { blitz: HalfState | null; closest_year: HalfState | null }
 
 /** The songs of one day, as the server loads them (never sent to a phone before it is answered). */
-export interface DaySongs { date: string; number: number; blitz: MatchSong[]; closest_year: MatchSong[] }
+/** counts: false for a test day (e.g. Daily #0): it shows on today's boards but never in weeks, All time, bests or streaks. */
+export interface DaySongs { date: string; number: number; counts: boolean; blitz: MatchSong[]; closest_year: MatchSong[] }
 
 /** The fixed settings every Daily uses (CONFIG.daily), in the shape the turn rules read. */
 export const DAILY_SETTINGS: MatchSettings = {
@@ -286,3 +287,45 @@ export function halfView(half: Half, h: HalfState | null, songs: readonly MatchS
   const list = h.songs.flatMap((s, i) => (s?.final && songs[i] ? [{ index: i, points: s.points, r: s.r, song: revealSong(songs[i]) }] : []));
   return { started: true, done: h.doneAt !== null, played: list.length, score: h.doneAt !== null ? halfScore(half, h) : null, songs: list };
 }
+
+// ------------------------------------------------------------------ backup day
+
+/**
+ * A backup Daily for a date nobody uploaded (Nathan 2026-12-22): 5 Blitz + 5 Closest Year songs picked at random from
+ * songs never used in a Daily. Like the hand-picked days it leans popular, and Sunday is deep cuts; 10 different
+ * artists, Blitz titles without brackets and not shared with another song in the pool. Falls back to any unused song
+ * when a pool runs short. Null when there are not 10 usable songs at all.
+ */
+export function pickBackupDay(pool: readonly Song[], sunday: boolean, rng: () => number): { blitz: string[]; closestYear: string[] } | null {
+  const F = CONFIG.daily.backup;
+  const usable = pool.filter((s) => typeof s.previewUrl === 'string' && /^https:\/\//.test(s.previewUrl) && s.artists?.length);
+  const shuffled = [...usable];
+  for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+  const titleCount = new Map<string, number>();
+  for (const s of usable) titleCount.set(normTitle(s.title), (titleCount.get(normTitle(s.title)) ?? 0) + 1);
+  const pop = (s: Song) => s.pop ?? 0.5;
+  const fitsBlitz = (s: Song) => !/[([\]]/.test(s.title) && titleCount.get(normTitle(s.title)) === 1;
+  const fits = (s: Song, half: 'blitz' | 'cy') =>
+    sunday ? pop(s) < F.sundayPopBelow : pop(s) >= (half === 'blitz' ? F.blitzPopMin : F.closestYearPopMin);
+  const artists = new Set<string>();
+  const taken = new Set<string>();
+  // Each tier is tried in turn until the half is full: the rules first, then looser ones.
+  const take = (tiers: Array<(s: Song) => boolean>) => {
+    const out: string[] = [];
+    for (const want of tiers) {
+      for (const s of shuffled) {
+        if (out.length >= CONFIG.daily.songsPerHalf) break;
+        const a = s.artists[0].toLowerCase();
+        if (taken.has(s.id) || artists.has(a) || !want(s)) continue;
+        out.push(s.id); taken.add(s.id); artists.add(a);
+      }
+    }
+    return out;
+  };
+  const blitz = take([(s) => fitsBlitz(s) && fits(s, 'blitz'), fitsBlitz, () => true]);
+  const closestYear = take([(s) => fits(s, 'cy'), () => true]);
+  const n = CONFIG.daily.songsPerHalf;
+  return blitz.length === n && closestYear.length === n ? { blitz, closestYear } : null;
+}
+
+const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

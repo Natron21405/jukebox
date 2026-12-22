@@ -32,7 +32,7 @@ function sideColumn(s: Side, code: string | null): HTMLElement {
     ...byName(s.leagues).map((l) => h('a', { class: `d-side-row${l.code === code ? ' on' : ''}`, href: leagueHash(l.code), 'aria-current': l.code === code ? 'page' : undefined },
       h('b', { class: 'd-sp d-ell' }, l.name), h('span', { class: 'd-place' }, leaguePlace(l, playedBoth(s.today))))),
     ...(s.leagues.length ? [] : [h('p', { class: 'd-mut d-side-row' }, 'None yet'), h('a', { class: 'd-side-row d-new-link', href: NEW_LEAGUE_HASH }, '+ Start a league')]),
-    s.today?.number ? h('a', { class: 'd-card d-c2 d-sidedaily', href: some ? RESULTS_HASH : DAILY_HASH }, label('Today’s Daily'),
+    s.today && s.today.number !== null ? h('a', { class: 'd-card d-c2 d-sidedaily', href: some ? RESULTS_HASH : DAILY_HASH }, label('Today’s Daily'),
       some ? row('', num(me!.summary.total), h('span', { class: 'd-sp' }), me!.streak ? flame(me!.streak) : null) : null,
       h('div', { class: 'd-status' }, chip('Blitz', !!me?.blitz.done), chip('Closest Year', !!me?.closest_year.done)),
       h('span', { class: 'd-more-songs' }, some ? 'See results' : 'Play', icon('chevronRight', 16))) : null);

@@ -61,6 +61,33 @@ export const setupStore = (kv: KV) => ({
 });
 
 /**
+ * The songs this browser's games have played (ids only), so the next game hosted here does not repeat them. Kept on the
+ * host's own device: one group's games never use up another group's songs.
+ */
+export const PLAYED_KEY = 'jukebox.played';
+export interface PlayedStore { load(): string[]; add(id: string): void; set(ids: readonly string[]): void }
+export const playedStore = (kv: KV): PlayedStore => {
+  let raw: string | null = null;
+  let ids: string[] = [];
+  // Read on every look (another tab may have played songs), parsed only when it changed: the host looks every second.
+  const load = (): string[] => {
+    let now: string | null = null;
+    try { now = kv.getItem(PLAYED_KEY); } catch { return ids; }
+    if (now === raw) return ids;
+    raw = now;
+    try {
+      const v = now ? JSON.parse(now) as unknown : [];
+      ids = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch { ids = []; }
+    return ids;
+  };
+  const set = (next: readonly string[]) => {
+    try { kv.setItem(PLAYED_KEY, JSON.stringify([...new Set(next)])); } catch { /* storage full or blocked: just not remembered */ }
+  };
+  return { load, set, add: (id) => { const have = load(); if (!have.includes(id)) set([...have, id]); } };
+};
+
+/**
  * The host page keeps no room: a game lives in the open tab. Earlier versions saved the host's room credentials here,
  * which brought old games back by surprise, so those leftovers are wiped.
  */

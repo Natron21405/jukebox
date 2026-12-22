@@ -4,7 +4,7 @@ import {
   type GameMode, type GameSetup, type GameSong,
 } from '../logic';
 import {
-  HostSession, clearOldHostStorage, createHostRoom, loadPublicState, setupStore, watchRoom, ROOM_NOT_FOUND,
+  HostSession, clearOldHostStorage, createHostRoom, loadPublicState, playedStore, setupStore, watchRoom, ROOM_NOT_FOUND,
   type Backend, type KV, type PlayerRow, type PublicRoomState,
 } from '../net';
 import { h, show, withTimeout } from './dom';
@@ -355,7 +355,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   // ------------------------------------------------------------------ lifecycle
   async function open(creds: { code: string; roomId: string; hostToken: string }) {
     await teardown(); // nothing from an earlier room may keep listening
-    session = new HostSession(backend, creds);
+    session = new HostSession(backend, creds, playedStore(kv));
     eachGame((g) => g.stop());
     const gameDeps = {
       session, player: deps.player ?? htmlClipPlayer(), now: deps.now, rng: deps.rng,

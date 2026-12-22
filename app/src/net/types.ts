@@ -168,6 +168,7 @@ export interface HostState {
   answers: AnswerRow[];
   locked_player_ids: string[];
   played_this_game: string[];
+  /** Songs from earlier games: this room's (database) plus this device's (added by HostSession). */
   played_earlier: string[];
 }
 

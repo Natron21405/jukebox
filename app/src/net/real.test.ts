@@ -6,8 +6,8 @@ import { createSupabaseBackend } from './supabaseBackend';
 // Integration test against the real project. OPT-IN: it only runs with RUN_REAL_TESTS=1 (and the browser env vars),
 // so a plain `npm test` never touches the real project.
 // It only uses rows it creates: throwaway rooms (deleted afterwards) and test-only song ids ('test-...').
-// Anything global is skipped: the played-songs history is shared by all games, so `resetPlayed` (which deletes the
-// history of every other room) is NOT run here; it is covered by the fake backend contract.
+// `resetPlayed` is skipped here (until migration 20261223000000 is live it deletes every other room's history); it is
+// covered by the fake backend contract.
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 const enabled = Boolean(url && key) && process.env.RUN_REAL_TESTS === '1';

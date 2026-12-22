@@ -23,10 +23,10 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
     for (const a of apps.splice(0)) await a.stop();
     document.body.replaceChildren();
   });
-  async function open(kv: KV = memoryKV(), start: 'pick' | 'again' = 'pick', backend = createFakeBackend()) {
+  async function open(kv: KV = memoryKV(), backend = createFakeBackend()) {
     const root = document.createElement('div');
     document.body.append(root);
-    apps.push(await mountHost(root, { tutorial: false, backend, kv, pageUrl: () => PAGE, loadPool: async () => POOL, start }));
+    apps.push(await mountHost(root, { tutorial: false, backend, kv, pageUrl: () => PAGE, loadPool: async () => POOL }));
     await tick();
     return root;
   }
@@ -134,16 +134,19 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
     expect(q(root, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds + 1)); // its own, kept for the visit
   });
 
-  it('remembers the last setup in this browser; Host again opens that game’s Setup page as it was', async () => {
+  it('remembers each game’s last setup in this browser; a new visit opens Choose a game and the game comes back as it was', async () => {
     const kv = memoryKV();
     const backend = createFakeBackend();
-    const first = await open(kv, 'pick', backend);
+    const first = await open(kv, backend);
     hostFromSetup(first, { mode: 'blitz', blitzSongs: 9, nameTarget: 'artist', audio: 'phones', blitzSeconds: 25 });
     await tick();
     expect(q(first, '[data-room-code]')).not.toBeNull();
     expect(q(first, '[data-facts]')!.textContent).toBe('· Artist · 9 songs · 25 s per song');
 
-    const again = await open(kv, 'again', backend);
+    const again = await open(kv, backend);
+    expect(view(again).getAttribute('data-view')).toBe('pick'); // no shortcut back into the last game
+    expect(again.querySelectorAll('.game-card[aria-checked=true]').length).toBe(0);
+    chooseGame(again, 'blitz');
     expect(view(again).getAttribute('data-view')).toBe('main');
     expect(view(again).getAttribute('data-game')).toBe('blitz');
     expect(q(again, '[data-setting=blitzSongs] .stepper-value')!.textContent).toBe('9');
@@ -159,16 +162,12 @@ describe('host setup pages: Choose a game, each game’s Setup page and More opt
     expect(q(fresh, '[data-setting=rounds] .stepper-value')!.textContent).toBe(String(CONFIG.closestYear.rounds));
   });
 
-  it('Host again with nothing remembered opens Choose a game', async () => {
-    const root = await open(memoryKV(), 'again');
-    expect(view(root).getAttribute('data-view')).toBe('pick');
-  });
-
   it('a game without screens yet opens the lobby, but Start says it is not ready', async () => {
     const backend = createFakeBackend();
     const kv = memoryKV();
     setupStore(kv).save(rememberSetup(null, defaultSetup('snippet')));
-    const root = await open(kv, 'again', backend);
+    const root = await open(kv, backend);
+    chooseGame(root, 'snippet');
     q(root, '[data-action=create]')!.click();
     await tick();
     const code = q(root, '[data-room-code]')!.getAttribute('data-room-code')!;

@@ -39,7 +39,7 @@ export async function mountHostPreview(root: HTMLElement, count: number) {
   let last = Date.now();
   const clock = setInterval(() => { const n = Date.now(); backend.advance(n - last); last = n; }, 200);
   // The setup pages remember choices in this browser like the real page (#/dev-host/N?again opens Host again).
-  const app = await mountHost(root, { backend, kv: browserKV(), pageUrl: () => location.href, loadPool: async () => POOL, player: silent, start: location.hash.includes('again') ? 'again' : 'pick' });
+  const app = await mountHost(root, { backend, kv: browserKV(), pageUrl: () => location.href, loadPool: async () => POOL, player: silent });
   // The setup pages come first: the bots join once Host game has made the room.
   let code = '';
   while (!code) {

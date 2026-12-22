@@ -30,7 +30,7 @@ export function checkDay(file, day, songsById) {
   if (!day || typeof day !== 'object') return ['not a JSON object'];
   if (day.v !== 1) out.push(`v must be 1 (got ${JSON.stringify(day.v)})`);
   if (day.date !== date || !DATE.test(day.date)) out.push(`date ${JSON.stringify(day.date)} does not match the file name`);
-  if (!Number.isInteger(day.number) || day.number < 1) out.push('number must be a whole number from 1');
+  if (!Number.isInteger(day.number) || day.number < 0) out.push('number must be a whole number from 0 (0 is the test day)');
   const seen = new Set();
   for (const half of ['blitz', 'closestYear']) {
     const list = day[half];

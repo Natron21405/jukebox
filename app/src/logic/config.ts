@@ -326,6 +326,8 @@ export const CONFIG = {
     leagueIdleDays: 60,
     /** A starter unseen this many days hands the league to the longest-standing member seen in that time (Nathan 2026-12-22). */
     starterAwayDays: 14,
+    /** Backup Daily when no day was uploaded (play.ts pickBackupDay): popularity rules, and how many unused songs to draw from. */
+    backup: { blitzPopMin: 0.7, closestYearPopMin: 0.4, sundayPopBelow: 0.5, poolSize: 400 },
     /** How often a player's last-seen time is saved (ms). */
     seenEveryMs: 3_600_000,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */

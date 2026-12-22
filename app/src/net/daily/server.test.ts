@@ -110,8 +110,7 @@ describe('Daily server: playing', () => {
     expect(ok(await f.api.answer(p.token, s.date, 'blitz', 0, { text: 'Paper Lantern 0' }, 14_000)).outcome.final).toBe(true);
     expect(ok(await f.api.today(p.token)).today.number).toBe(2);
     f.advance(2 * DAY);
-    expect(ok(await f.api.today(p.token)).today.number).toBeNull();
-    expect(await f.api.start(p.token, 'blitz')).toEqual({ ok: false, reason: 'no-daily' });
+    expect(ok(await f.api.today(p.token)).today.number).toBe(3); // no upload: a backup Daily
     expect(await f.api.answer(p.token, '2027-01-04', 'blitz', 1, { text: 'x' }, 1)).toEqual({ ok: false, reason: 'day-over' });
   });
 
@@ -518,5 +517,53 @@ describe('Daily server: review round (blank year, new best, streaks, names, midn
     expect(ok(await f.api.peekLink(back.code)).letBackBy).toEqual({ name: 'Ann', league: 'Fam' });
     expect(ok(await f.api.claimPhone(back.code)).playerId).toBe(b.playerId); // still usable after peeking
     expect(await f.api.peekLink(back.code)).toEqual({ ok: false, reason: 'no-link' });
+  });
+
+  it('no Daily uploaded for today: a backup of unused songs is saved once, the same for everyone', async () => {
+    const lateDay = Date.UTC(2027, 0, 6, 18, 0, 0); // Jan 6: DAYS end on Jan 5
+    const f = fakeDailyServer({ songs: SONGS, days: DAYS, now: lateDay });
+    const [a, b] = [ok(await f.api.hello()), ok(await f.api.hello())];
+    const t = ok(await f.api.today(a.token)).today;
+    expect(t).toMatchObject({ date: '2027-01-06', number: 3 });
+    expect(JSON.stringify(t)).not.toMatch(/Paper Lantern|Fake Band|test-0/); // still nothing before play
+    const sa = ok(await f.api.start(a.token, 'blitz'));
+    const sb = ok(await f.api.start(b.token, 'blitz'));
+    expect(sb.song.clipUrl).toBe(sa.song.clipUrl);
+    const used = new Set(DAYS.flatMap((d) => [...d.blitz, ...d.closestYear]));
+    const n = SONGS.findIndex((s) => s.previewUrl === sa.song.clipUrl);
+    expect(used.has(SONGS[n].id)).toBe(false);
+    // The next day gets new songs, never this day's again.
+    f.advance(DAY);
+    expect(ok(await f.api.today(a.token)).today.number).toBe(4);
+    const next = ok(await f.api.start(a.token, 'blitz'));
+    expect(next.song.clipUrl).not.toBe(sa.song.clipUrl);
+  });
+
+  it('a test day (#0) shows on today\'s board but never counts', async () => {
+    const days = [{ ...DAYS[0], number: 0, counts: false }, { ...DAYS[1], number: 1 }];
+    const f = fakeDailyServer({ songs: SONGS, days, now: NOON_JAN4 });
+    const [a, b] = [ok(await f.api.hello()), ok(await f.api.hello())];
+    const code = ok(await f.api.createLeague(a.token, 'Fam', 'Ann')).code;
+    ok(await f.api.joinLeague(b.token, code, 'Ben'));
+    expect(ok(await f.api.today(a.token)).today).toMatchObject({ number: 0, counts: false });
+    await playBlitz(f.api, a.token, f.advance, [true, true, true, true, true]);
+    await playCy(f.api, a.token, f.advance, true);
+    const board = ok(await f.api.board(b.token, code)).board.boards;
+    expect(board.today.map((r) => r.name)).toEqual(['Ann']); // shows today
+    expect(board.week).toEqual([]);
+    expect(board.allTime).toEqual([]);
+    expect(ok(await f.api.today(b.token)).today.toBeat.blitz?.name).toBe('Ann');
+    const pr = ok(await f.api.profile(a.token)).profile;
+    expect(pr).toMatchObject({ days: 0, streak: 0, best: { day: null, blitz: null, closestYear: null } });
+    expect(pr.recent.every((r) => r.total === null)).toBe(true);
+    expect(ok(await f.api.today(a.token)).today.me?.newBest).toEqual({ day: false, blitz: false, closestYear: false });
+    expect(ok(await f.api.pastDay(a.token, '2027-01-04')).day.number).toBe(0);
+    // The next day is #1 and counts as the first.
+    f.advance(DAY);
+    expect(ok(await f.api.today(a.token)).today).toMatchObject({ number: 1, counts: true });
+    await playBlitz(f.api, a.token, f.advance, [true, true, true, true, true]);
+    await playCy(f.api, a.token, f.advance, true);
+    expect(ok(await f.api.profile(a.token)).profile).toMatchObject({ days: 1, streak: 1 });
+    expect(ok(await f.api.board(b.token, code)).board.boards.week.map((r) => r.days.filter((x) => x !== null).length)).toEqual([1]);
   });
 });

@@ -47,8 +47,17 @@ async function all(q: (from: number, to: number) => PromiseLike<{ data: Row[] | 
 
 const store = {
   async day(date: string) {
-    const r = must(await db.from('daily_days').select('date, number, blitz, closest_year').eq('date', date).maybeSingle()) as Row | null;
-    return r ? { date: r.date, number: r.number, blitz: r.blitz, closestYear: r.closest_year } : null;
+    const r = must(await db.from('daily_days').select('date, number, blitz, closest_year, counts').eq('date', date).maybeSingle()) as Row | null;
+    return r ? { date: r.date, number: r.number, blitz: r.blitz, closestYear: r.closest_year, counts: r.counts !== false } : null;
+  },
+  async uncountedDays() {
+    return new Set((must(await db.from('daily_days').select('date').eq('counts', false)) as Row[]).map((r) => r.date as string));
+  },
+  async unusedSongs(limit: number) {
+    return (must(await db.rpc('daily_unused_songs', { p_limit: limit })) as Row[]).map((r) => r.data);
+  },
+  async insertBackupDay(date: string, blitz: string[], closestYear: string[]) {
+    must(await db.rpc('daily_insert_backup_day', { p_date: date, p_blitz: blitz, p_closest_year: closestYear }));
   },
   async songs(ids: readonly string[]) {
     if (!ids.length) return [];

@@ -1093,6 +1093,7 @@ function compareDays(a, b) {
 }
 function leagueBoards(a) {
   const { members, stats, rows, today } = a;
+  const uncounted = a.uncounted ?? /* @__PURE__ */ new Set();
   const start = weekStart(today);
   const none = noStats();
   const st = (id) => stats.get(id) ?? none;
@@ -1131,7 +1132,7 @@ function leagueBoards(a) {
   const weekDays = Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
   const scoreOf = (r, k) => !r ? null : k === "day" ? r.total : k === "blitz" ? r.blitz : r.closestYear;
   const weekBoard = (k) => rank(members.map((m) => {
-    const days = weekDays.map((d) => scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
+    const days = weekDays.map((d) => uncounted.has(d) ? null : scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
     return { playerId: m.playerId, name: m.name, total: days.reduce((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
   }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
   const allTimeBoard = (k) => rank(members.flatMap((m) => {
@@ -1255,7 +1256,7 @@ async function daySongs(d, date, backupIfMissing = false) {
   });
   const blitz = list(day.blitz), closest_year = list(day.closestYear);
   if ([...blitz, ...closest_year].some((s) => !s) || blitz.length !== D.songsPerHalf || closest_year.length !== D.songsPerHalf) return null;
-  return { date: day.date, number: day.number, blitz, closest_year };
+  return { date: day.date, number: day.number, counts: day.counts !== false, blitz, closest_year };
 }
 function tickPlay(p, songs, now) {
   let changed = false;
@@ -1275,7 +1276,8 @@ async function withPlay(d, playerId, songs, act) {
     const summary = summarize(p);
     if (!await d.store.saveResult({ playerId, day: songs.date, play: p, summary }, row ? row.version : null, now)) continue;
     if (summary.blitz !== doneBefore.blitz || summary.closestYear !== doneBefore.closestYear) {
-      await d.store.setStats(playerId, statsOf(await d.store.days([playerId], null)));
+      const uncounted = await d.store.uncountedDays();
+      await d.store.setStats(playerId, statsOf((await d.store.days([playerId], null)).filter((r) => !uncounted.has(r.day))));
       await d.store.touchLeagues(playerId, now);
     }
     return out;
@@ -1285,12 +1287,13 @@ async function withPlay(d, playerId, songs, act) {
 var NO_BEAT = { blitz: null, closestYear: null };
 var NO_NEW_BEST = { day: false, blitz: false, closestYear: false };
 function todayView(songs, date, p, toBeat = NO_BEAT, newBest = NO_NEW_BEST) {
-  if (!songs) return { date, name: null, number: null, me: null, toBeat };
-  if (!p) return { date, name: null, number: songs.number, me: null, toBeat };
+  if (!songs) return { date, name: null, number: null, counts: true, me: null, toBeat };
+  if (!p) return { date, name: null, number: songs.number, counts: songs.counts, me: null, toBeat };
   return {
     date,
     name: null,
     number: songs.number,
+    counts: songs.counts,
     toBeat,
     me: { blitz: halfView("blitz", p.blitz, songs.blitz), closest_year: halfView("closest_year", p.closest_year, songs.closest_year), summary: summarize(p), newBest }
   };
@@ -1483,9 +1486,10 @@ async function handleDaily(d, req) {
       const today = dailyDate(d.now());
       const since = addDays(today, -6);
       const [day, blitz, closestYear, mine] = await Promise.all([dayBest(), half("blitz", B.blitz), half("closest_year", B.closestYear), d.store.days([player.id], since)]);
+      const uncounted = await d.store.uncountedDays();
       const recent = Array.from({ length: 7 }, (_, i) => {
         const date = addDays(since, i);
-        const r = mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
+        const r = uncounted.has(date) ? void 0 : mine.find((x) => x.day === date && (x.blitz !== null || x.closestYear !== null));
         return { date, blitz: r ? r.blitz : null, closestYear: r ? r.closestYear : null, total: r ? r.total : null };
       });
       return {
@@ -1624,7 +1628,7 @@ async function handleDaily(d, req) {
           me: player.id,
           starter: league.starterId === player.id,
           members: members.map((m) => ({ playerId: m.playerId, name: m.name, starter: m.playerId === league.starterId })),
-          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today })
+          boards: leagueBoards({ members: members.map((m) => ({ playerId: m.playerId, name: m.name })), stats, rows, today, uncounted: await d.store.uncountedDays() })
         }
       };
     }

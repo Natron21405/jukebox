@@ -52,7 +52,8 @@ export interface HalfState {
 export interface DayPlay { blitz: HalfState | null; closest_year: HalfState | null }
 
 /** The songs of one day, as the server loads them (never sent to a phone before it is answered). */
-export interface DaySongs { date: string; number: number; blitz: MatchSong[]; closest_year: MatchSong[] }
+/** counts: false for a test day (e.g. Daily #0): it shows on today's boards but never in weeks, All time, bests or streaks. */
+export interface DaySongs { date: string; number: number; counts: boolean; blitz: MatchSong[]; closest_year: MatchSong[] }
 
 /** The fixed settings every Daily uses (CONFIG.daily), in the shape the turn rules read. */
 export const DAILY_SETTINGS: MatchSettings = {

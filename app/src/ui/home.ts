@@ -57,7 +57,7 @@ export function mountHome(root: HTMLElement, c: DailyCtx, matches?: MatchApi): D
           : button('Play today’s Daily', { look: 'pri', ic: 'play', href: DAILY_HASH, action: 'play-daily' });
     return h('section', { class: 'd-card d-hot d-daily', 'aria-label': 'Today’s Daily' },
       row('', label('Today’s Daily', 'd-pink'), streak > 0 ? flame(streak) : null, h('span', { class: 'd-sp' }),
-        h('span', { class: 'd-mut d-14 d-num' }, `${today?.number ? `#${today.number} · ` : ''}${shortDay(date)}`)),
+        h('span', { class: 'd-mut d-14 d-num' }, `${today && today.number !== null ? `#${today.number} · ` : ''}${shortDay(date)}`)),
       main, none ? null : h('div', { class: 'd-status' }, status('blitz'), status('closest_year')));
   }
 

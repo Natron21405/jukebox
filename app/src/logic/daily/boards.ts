@@ -157,8 +157,10 @@ export function compareDays(a: Pick<DayRow, 'total' | 'yearsOff' | 'blitzMs'>, b
   return b.total - a.total || inf(a.yearsOff) - inf(b.yearsOff) || inf(a.blitzMs) - inf(b.blitzMs);
 }
 
-export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap<string, PlayerStats>; rows: readonly DayRow[]; today: string }): Boards {
+/** uncounted: test days (scores that don't count); they show on Today but not in This week. All time comes from stats. */
+export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap<string, PlayerStats>; rows: readonly DayRow[]; today: string; uncounted?: ReadonlySet<string> }): Boards {
   const { members, stats, rows, today } = a;
+  const uncounted = a.uncounted ?? new Set<string>();
   const start = weekStart(today);
   const none = noStats();
   const st = (id: string) => stats.get(id) ?? none;
@@ -188,7 +190,7 @@ export function leagueBoards(a: { members: readonly Member[]; stats: ReadonlyMap
   type Pick3 = 'day' | 'blitz' | 'closestYear';
   const scoreOf = (r: DayRow | undefined, k: Pick3) => (!r ? null : k === 'day' ? r.total : k === 'blitz' ? r.blitz : r.closestYear);
   const weekBoard = (k: Pick3) => rank(members.map((m) => {
-    const days = weekDays.map((d) => scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k));
+    const days = weekDays.map((d) => (uncounted.has(d) ? null : scoreOf(byPlayerDay.get(`${m.playerId}|${d}`), k)));
     return { playerId: m.playerId, name: m.name, total: days.reduce<number>((t, v) => t + (v ?? 0), 0), days, streak: currentStreak(st(m.playerId), today) };
   }).filter((r) => r.days.some((d) => d !== null)).sort((x, y) => y.total - x.total || x.name.localeCompare(y.name)), (x, y) => x.total === y.total);
 

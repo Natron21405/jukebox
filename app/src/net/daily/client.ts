@@ -138,6 +138,7 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
       const used = new Set([...days.values()].flatMap((d) => [...d.blitz, ...d.closestYear]));
       return [...songs.values()].filter((x) => !used.has(x.id) && x.previewUrl).slice(0, limit).map(clone);
     },
+    async uncountedDays() { return new Set([...days.values()].filter((x) => x.counts === false).map((x) => x.date)); },
     async insertBackupDay(date, blitz, closestYear) {
       if (days.has(date)) return;
       const number = Math.max(0, ...[...days.values()].map((x) => x.number)) + 1;

@@ -320,7 +320,9 @@ var CONFIG = {
     /** Screens: an answer the network lost is sent again this often. */
     resendMs: 1500,
     /** Screens: leagues shown in short lists before "Show N more". */
-    leaguesShown: 3
+    leaguesShown: 3,
+    /** Screens: how often an open results page checks whether a new Daily is out. */
+    dayCheckMs: 2e4
   }
 };
 

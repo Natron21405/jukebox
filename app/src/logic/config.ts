@@ -340,6 +340,8 @@ export const CONFIG = {
     resendMs: 1500,
     /** Screens: leagues shown in short lists before "Show N more". */
     leaguesShown: 3,
+    /** Screens: how often an open results page checks whether a new Daily is out. */
+    dayCheckMs: 20_000,
   },
 };
 

@@ -66,8 +66,8 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'daily') return dailyRoute(parts.slice(1));
   if (parts[0] === 'league') {
     if (parts[1] === 'new') return { page: 'league', view: 'new' };
-    const code = cleanCode(safeDecode(parts[1] ?? ''));
-    if (!code) return { page: 'home' };
+    if (!parts[1]) return { page: 'home' };
+    const code = cleanCode(safeDecode(parts[1])); // '' for a cut-off link: the page says the league is gone
     return { page: 'league', view: parts[2] === 'invite' || parts[2] === 'settings' ? parts[2] : 'board', code };
   }
   if (parts[0] === 'back') return { page: 'me', view: 'claim', code: cleanCode(safeDecode(parts[1] ?? '')) };

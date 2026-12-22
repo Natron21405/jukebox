@@ -6,6 +6,7 @@ import { fakeTurnSongs } from '../../net/match/testSongs';
 import { silentTurnSound } from './kit';
 import { mountMatch } from './match';
 import { mountStart } from './start';
+import { testCtx } from '../daily/testCtx';
 import { mountHome } from '../home';
 
 /**
@@ -146,7 +147,7 @@ describe('Duel through the phone screens', () => {
     await sam.stop?.();
     const home = document.createElement('div');
     document.body.append(home);
-    mountHome(home, sam.kv, f.api);
+    mountHome(home, testCtx(sam.kv), f.api);
     await until(() => home.querySelectorAll('[data-your-games] .yg-row[data-tone]').length === 2 && home.querySelector('[data-tone=go]'), 'Your games');
     expect(home.querySelector('[data-tone=go]')!.getAttribute('data-match')).toBe(again);
   });
@@ -236,7 +237,7 @@ describe('Duel through the phone screens', () => {
     // Your games: the finished game has Hide; hiding takes it off the list but keeps the seat.
     const home = document.createElement('div');
     document.body.append(home);
-    mountHome(home, nathan.kv, f.api);
+    mountHome(home, testCtx(nathan.kv), f.api);
     const hide = await until(() => home.querySelector<HTMLButtonElement>(`[data-match-item="${code}"] [data-action=hide-game]`), 'Hide');
     expect(home.querySelector(`[data-match="${code}"]`)!.textContent).toContain('You gave up');
     hide.click();

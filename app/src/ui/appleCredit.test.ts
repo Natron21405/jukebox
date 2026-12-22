@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import { appleCredit, appleMusicUrl, revealTop } from './hostScreens';
+import { testCtx } from './daily/testCtx';
 import { mountHome } from './home';
 import { CONTACT_URL, LEGAL_UPDATED, mountLegal } from './legalPage';
 
@@ -25,7 +26,7 @@ describe('Apple attribution and legal line', () => {
   it('puts the kids note on the home page', () => {
     const root = document.createElement('div');
     document.body.append(root);
-    mountHome(root);
+    mountHome(root, testCtx());
     const legal = root.querySelector('[data-legal]')!.textContent!;
     expect(legal).toContain('Under 13');
     expect(legal).toContain('parent');

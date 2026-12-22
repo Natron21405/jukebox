@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { noStats, type DayRow, type PlayerStats } from '../../logic/daily/boards';
+import { noStats, type DayRow, type NewBest, type PlayerStats } from '../../logic/daily/boards';
 import type { AnswerOutcome, DailyStartedSong, DaySummary, Half, HalfView } from '../../logic/daily/play';
 import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
@@ -13,7 +13,7 @@ import { handleDaily, type DailyStore, type DayRecord, type LeagueRow, type Link
  * `daily`; the fake runs the same server code over in-memory tables (tests and, later, the dev pages).
  * Screens are built in a later step; this is only what they will call.
  */
-export type Fail = { ok: false; reason: string };
+export type Fail = { ok: false; reason: string; suggestion?: string };
 export type Res<T> = ({ ok: true } & T) | Fail;
 
 export interface DailyApi {
@@ -21,8 +21,9 @@ export interface DailyApi {
   /** A new guest player: keep the token (dailyPlayer(kv).setToken). */
   hello(): Promise<Res<{ token: string; playerId: string }>>;
   today(token: string | null): Promise<Res<{ today: TodayView }>>;
-  start(token: string, half: Half): Promise<Res<{ date: string; song: DailyStartedSong }>>;
-  answer(token: string, date: string, half: Half, index: number, input: unknown, elapsedMs: number | null): Promise<Res<{ outcome: AnswerOutcome; half: HalfView; summary: DaySummary }>>;
+  /** Play the next song. `date`: finish a Daily started before midnight (yesterday); omit for today's. */
+  start(token: string, half: Half, date?: string): Promise<Res<{ date: string; song: DailyStartedSong }>>;
+  answer(token: string, date: string, half: Half, index: number, input: unknown, elapsedMs: number | null): Promise<Res<{ outcome: AnswerOutcome; half: HalfView; summary: DaySummary; newBest: NewBest }>>;
   /** The clip would not load: start the song again (once per half, before any try). */
   retry(token: string, date: string, half: Half, index: number): Promise<Res<{ date: string; song: DailyStartedSong }>>;
   /** Your profile: days played, average, streaks, and your best day, best Blitz and best Closest Year with their songs. */
@@ -57,7 +58,7 @@ export function dailyApi(send: DailyTransport): DailyApi {
     time: () => call({ action: 'time' }),
     hello: () => call({ action: 'hello' }),
     today: (token) => call({ action: 'today', token }),
-    start: (token, half) => call({ action: 'start', token, half }),
+    start: (token, half, date) => call({ action: 'start', token, half, ...(date ? { date } : {}) }),
     answer: (token, date, half, index, input, elapsedMs) => call({ action: 'answer', token, date, half, index, input, elapsedMs }),
     retry: (token, date, half, index) => call({ action: 'retry', token, date, half, index }),
     pastDay: (token, date) => call({ action: 'past-day', token, ...(date ? { date } : {}) }),

@@ -1,12 +1,12 @@
 import { CONFIG } from '../../logic/config';
 import {
   addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, retrySong, startHalf,
-  averagesOf, compareDays, currentStreak, statsOf, summarize, tickHalf, weekStart,
+  averagesOf, compareDays, currentStreak, newBestOf, statsOf, summarize, tickHalf, weekStart,
   type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
 } from '../../logic/daily';
 import { cleanName } from '../../logic/match/engine';
 import type { MatchSong } from '../../logic/match/types';
-import { nameKey } from '../../logic/names';
+import { nameKey, suggestName } from '../../logic/names';
 import { randomIndex, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import type { ScoreToBeat, LeaguePlace, PastDayView, BestDayView, BestHalfView, DailyRequest, DailyResponse, LeagueSummary, TodayView } from './protocol';
@@ -170,12 +170,14 @@ async function withPlay(
 
 const NO_BEAT: TodayView['toBeat'] = { blitz: null, closestYear: null };
 
-function todayView(songs: DaySongs | null, date: string, p: DayPlay | null, toBeat = NO_BEAT): TodayView {
+const NO_NEW_BEST = { day: false, blitz: false, closestYear: false };
+
+function todayView(songs: DaySongs | null, date: string, p: DayPlay | null, toBeat = NO_BEAT, newBest = NO_NEW_BEST): TodayView {
   if (!songs) return { date, number: null, me: null, toBeat };
   if (!p) return { date, number: songs.number, me: null, toBeat };
   return {
     date, number: songs.number, toBeat,
-    me: { blitz: halfView('blitz', p.blitz, songs.blitz), closest_year: halfView('closest_year', p.closest_year, songs.closest_year), summary: summarize(p) },
+    me: { blitz: halfView('blitz', p.blitz, songs.blitz), closest_year: halfView('closest_year', p.closest_year, songs.closest_year), summary: summarize(p), newBest },
   };
 }
 
@@ -235,6 +237,17 @@ async function makeLink(d: DailyDeps, playerId: string, madeBy: string): Promise
   return fail('busy');
 }
 
+/** A free name close to `name` ("Sam" taken: "Sam2", then "Sam3"...), given the used name keys. */
+function freeIn(used: Set<string>, name: string): string {
+  let n = suggestName(name);
+  for (let i = 0; i < 200 && used.has(nameKey(n)); i++) n = suggestName(n);
+  return n;
+}
+
+async function freeName(d: DailyDeps, code: string, name: string): Promise<string> {
+  return freeIn(new Set((await d.store.members(code)).map((m) => nameKey(m.name))), name);
+}
+
 async function joinLeague(d: DailyDeps, code: string, playerId: string, rawName: unknown): Promise<'joined' | 'already' | string> {
   const name = cleanName(textOf(rawName));
   const problem = checkPlayerName(name);
@@ -273,17 +286,25 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const [row, toBeat] = await Promise.all([d.store.result(player.id, date), scoresToBeat(d, player.id, date)]);
       const p = row?.play ?? emptyPlay();
       tickPlay(p, songs, now); // shown up to date; the next play call saves it
-      return { ok: true, today: todayView(songs, date, p, toBeat) };
+      return { ok: true, today: todayView(songs, date, p, toBeat, newBestOf(player.stats, date)) };
     }
 
     case 'start': {
       if (!isHalf(req.half)) return fail('bad-request');
       const player = await playerOf(d, req.token);
       if (!player) return fail('no-player');
-      const date = dailyDate(d.now());
+      const half: Half = req.half;
+      const today = dailyDate(d.now());
+      // Midnight mid-game: a Daily started yesterday can be finished (same songs), never started fresh.
+      let date = today;
+      if (req.date !== undefined && req.date !== today) {
+        if (!isDate(req.date) || req.date !== addDays(today, -1)) return fail('day-over');
+        const h = (await d.store.result(player.id, req.date))?.play[half];
+        if (!h || h.doneAt !== null) return fail('day-over');
+        date = req.date;
+      }
       const songs = await daySongs(d, date);
       if (!songs) return fail('no-daily');
-      const half: Half = req.half;
       return withPlay(d, player.id, songs, (p, now) => {
         const h = p[half] ?? (p[half] = newHalf(half));
         const r = startHalf(h, half, songs[half], now);
@@ -299,12 +320,17 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const songs = await daySongs(d, req.date);
       if (!songs) return fail('no-daily');
       const half: Half = req.half;
-      return withPlay(d, player.id, songs, (p, now) => {
+      const out = await withPlay(d, player.id, songs, (p, now) => {
         const h = p[half];
         if (!h) return fail('not-started');
         const r = answerHalf(h, half, songs[half], typeof req.index === 'number' ? req.index : -1, req.input, req.elapsedMs, now);
-        return r.ok ? { ok: true, outcome: r.outcome, half: halfView(half, h, songs[half]), summary: summarize(p) } : fail(r.reason);
+        return r.ok ? { ok: true, outcome: r.outcome, half: halfView(half, h, songs[half]), summary: summarize(p), newBest: NO_NEW_BEST } : fail(r.reason);
       });
+      if (out.ok && 'outcome' in out && out.outcome.halfDone) {
+        const fresh = await playerOf(d, req.token); // stats were just recomputed
+        if (fresh) out.newBest = newBestOf(fresh.stats, req.date);
+      }
+      return out;
     }
 
     case 'retry': {
@@ -376,7 +402,8 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const date = req.date === undefined ? addDays(today, -1) : req.date;
       if (!isDate(date) || date > today) return fail('bad-date'); // a phone only ever sees songs it has answered
       const [songs, row] = await Promise.all([daySongs(d, date), d.store.result(player.id, date)]);
-      const base = todayView(songs, date, row ? row.play : null);
+      // New-best badges only for today: an older day's flags would shift as later days are played.
+      const base = todayView(songs, date, row ? row.play : null, NO_BEAT, date === today ? newBestOf(player.stats, date) : NO_NEW_BEST);
       const played = !!row && (row.summary.blitz !== null || row.summary.closestYear !== null);
       const leagues = played ? (await d.store.leaguesOf(player.id)).map((l) => l.league) : [];
       const view: PastDayView = { ...base, leagues: await placesOn(d, player.id, date, leagues) };
@@ -414,8 +441,13 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const name = cleanName(textOf(req.name));
       const problem = checkPlayerName(name);
       if (problem) return fail(problem);
+      const mine = await d.store.leaguesOf(player.id);
+      // All or nothing: a name someone else uses in any of my leagues is refused, with one that is free in all of them.
+      const used = new Set<string>();
+      for (const l of mine) for (const m of await d.store.members(l.league.code)) if (m.playerId !== player.id) used.add(nameKey(m.name));
+      if (used.has(nameKey(name))) return { ok: false, reason: 'taken', suggestion: freeIn(used, name) };
       const renamed: string[] = [], taken: string[] = [];
-      for (const l of await d.store.leaguesOf(player.id)) {
+      for (const l of mine) {
         const r = await d.store.renameMember(l.league.code, player.id, name, nameKey(name));
         (r === 'ok' ? renamed : taken).push(l.league.code);
       }
@@ -460,6 +492,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       const league = await d.store.league(cleanCode(req.code));
       if (!league) return fail('no-league');
       const r = await joinLeague(d, league.code, player.id, req.playerName);
+      if (r === 'taken') return { ok: false, reason: 'taken', suggestion: await freeName(d, league.code, cleanName(textOf(req.playerName))) };
       return r === 'joined' || r === 'already' ? { ok: true, kind: r } : fail(r);
     }
 

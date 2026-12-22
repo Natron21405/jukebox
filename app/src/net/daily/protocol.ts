@@ -1,4 +1,4 @@
-import type { Boards } from '../../logic/daily/boards';
+import type { Boards, NewBest } from '../../logic/daily/boards';
 import type { AnswerOutcome, DailyStartedSong, DaySummary, Half, HalfView } from '../../logic/daily/play';
 
 /**
@@ -9,7 +9,7 @@ export type DailyRequest =
   | { action: 'time' }
   | { action: 'hello' }
   | { action: 'today'; token?: string | null }
-  | { action: 'start'; token: string; half: Half }
+  | { action: 'start'; token: string; half: Half; date?: string }
   | { action: 'answer'; token: string; date: string; half: Half; index: number; input: unknown; elapsedMs: number | null }
   | { action: 'retry'; token: string; date: string; half: Half; index: number }
   | { action: 'profile'; token: string }
@@ -27,14 +27,15 @@ export type DailyRequest =
   | { action: 'league-let-back'; token: string; code: string; playerId: string }
   | { action: 'phone-claim'; code: string };
 
-export type DailyFail = { ok: false; reason: string };
+/** A refusal. `suggestion`: a free name to offer when the name is taken in a league. */
+export type DailyFail = { ok: false; reason: string; suggestion?: string };
 
 /** Today's Daily as one player sees it. `number` is null when no Daily is set for today. */
 export interface TodayView {
   date: string;
   number: number | null;
-  /** This player's halves, or null without a (known) token. */
-  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
+  /** This player's halves, or null without a (known) token. `newBest`: today's score beat every earlier day. */
+  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary; newBest: NewBest } | null;
   /**
    * The score to beat while playing: today's highest score for each game among everyone in all of this player's
    * leagues, not counting the player. Null for a game nobody else has finished today (and without a token).
@@ -74,7 +75,7 @@ export interface ProfileView {
 export interface PastDayView {
   date: string;
   number: number | null;
-  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary } | null;
+  me: { blitz: HalfView; closest_year: HalfView; summary: DaySummary; newBest: NewBest } | null;
   leagues: LeaguePlace[];
 }
 
@@ -120,7 +121,7 @@ export type DailyResponse =
   | { ok: true; token: string; playerId: string }
   | { ok: true; today: TodayView }
   | { ok: true; date: string; song: DailyStartedSong }
-  | { ok: true; outcome: AnswerOutcome; half: HalfView; summary: DaySummary }
+  | { ok: true; outcome: AnswerOutcome; half: HalfView; summary: DaySummary; newBest: NewBest }
   | { ok: true; profile: ProfileView }
   | { ok: true; day: PastDayView }
   | { ok: true; leagues: LeagueSummary[] }

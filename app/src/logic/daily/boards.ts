@@ -21,12 +21,22 @@ export interface DayRow {
 }
 
 /** Kept on the player row, recomputed from all their days whenever a half finishes. */
+/** "New best!" on results: today beat every earlier day (only once there is an earlier day for that score). */
+export interface NewBest { day: boolean; blitz: boolean; closestYear: boolean }
+export function newBestOf(s: Pick<PlayerStats, 'best' | 'days' | 'halves'>, today: string): NewBest {
+  return {
+    day: s.best.day?.date === today && s.days > 1,
+    blitz: s.best.blitz?.date === today && s.halves.blitz.days > 1,
+    closestYear: s.best.closestYear?.date === today && s.halves.closestYear.days > 1,
+  };
+}
+
 export interface PlayerStats {
   /** Days with at least one half finished. */
   days: number;
   /** Sum of those days' totals (the All time average is total / days). */
   total: number;
-  /** Days in a row up to lastDay. */
+  /** Days in a row up to lastDay, counting only days with BOTH Dailies finished (Nathan, 2026-12-21). */
   streak: number;
   bestStreak: number;
   lastDay: string | null;
@@ -80,15 +90,16 @@ export const counted = (r: Pick<DayRow, 'blitz' | 'closestYear'>) => r.blitz !==
 export function statsOf(rows: readonly DayRow[]): PlayerStats {
   const days = [...new Set(rows.filter(counted).map((r) => r.day))].sort();
   const total = rows.filter(counted).reduce((t, r) => t + r.total, 0);
+  const full = [...new Set(rows.filter((r) => r.blitz !== null && r.closestYear !== null).map((r) => r.day))].sort();
   let streak = 0, best = 0;
-  for (let i = 0; i < days.length; i++) {
-    streak = i > 0 && daysBetween(days[i - 1], days[i]) === 1 ? streak + 1 : 1;
+  for (let i = 0; i < full.length; i++) {
+    streak = i > 0 && daysBetween(full[i - 1], full[i]) === 1 ? streak + 1 : 1;
     best = Math.max(best, streak);
   }
-  return { days: days.length, total, streak, bestStreak: best, lastDay: days.length ? days[days.length - 1] : null, best: bestsOf(rows), halves: halvesOf(rows) };
+  return { days: days.length, total, streak, bestStreak: best, lastDay: full.length ? full[full.length - 1] : null, best: bestsOf(rows), halves: halvesOf(rows) };
 }
 
-/** The streak to show today: it still stands if the last day played was today or yesterday. */
+/** The streak to show today: it still stands if the last day with both Dailies was today or yesterday. */
 export const currentStreak = (s: Pick<PlayerStats, 'streak' | 'lastDay'>, today: string) =>
   s.lastDay !== null && daysBetween(s.lastDay, today) <= 1 ? s.streak : 0;
 

@@ -3,7 +3,8 @@
 // Day files are NEVER committed (the repo is public): keep them in the git-ignored data/work/daily/days/ folder.
 // Checks every file first (format, check text against songs.json, numbers with no gaps, no song used twice, every song
 // in the server's songs table) and uploads nothing if anything is wrong. A day that is already live (today or earlier,
-// US Central) is never changed. Prints dates, numbers and counts only.
+// US Central) is never changed. Every song's clip must exist and really play (tools/daily-clips.mjs: streamed muted in a
+// headless browser, never saved); one that does not stops the upload. Prints dates, numbers, counts and song ids only.
 //   node tools/upload-days.mjs                    check and upload data/work/daily/days/*.json
 //   node tools/upload-days.mjs --dir <folder>     another folder
 //   node tools/upload-days.mjs --dry-run          check only
@@ -14,6 +15,7 @@ import pg from 'pg';
 import { loadEnv } from './env.mjs';
 import { ROOT } from './lib.mjs';
 import { checkDays, readDayFiles } from './daily-days.mjs';
+import { checkClips } from './daily-clips.mjs';
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const dir = path.resolve(arg('--dir', path.join(ROOT, 'data', 'work', 'daily', 'days')));
@@ -55,6 +57,14 @@ try {
     const have = new Set((await c.query('select id from public.songs where id = any($1::text[])', [ids])).rows.map((r) => r.id));
     const missing = ids.filter((id) => !have.has(id));
     if (missing.length) problems.push(`${missing.length} song(s) are not in the server's songs table yet: run node tools/upload-songs.mjs first (${missing.slice(0, 5).join(', ')})`);
+    // Every clip must play, checked against the address players will get (the server's songs table).
+    if (!problems.length) {
+      const rows = (await c.query(`select id, data->>'previewUrl' as url from public.songs where id = any($1::text[])`, [ids])).rows;
+      console.log(`checking ${rows.length} clips play...`);
+      const bad = await checkClips(rows.map((r) => ({ id: r.id, url: r.url })));
+      const dayOf = (id) => fresh.find((f) => [...f.day.blitz, ...f.day.closestYear].some((x) => x.id === id))?.date;
+      for (const b of bad) problems.push(`${dayOf(b.id)}: clip for ${b.id} ${b.reason}; swap that song`);
+    }
   }
 
   if (problems.length) {

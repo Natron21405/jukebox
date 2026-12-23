@@ -23,7 +23,7 @@ describe('home page', () => {
     expect(root.querySelector('[data-action=go-turns]')!.getAttribute('href')).toBe('#/turns');
     expect(root.querySelector('[data-action=play-daily]')!.getAttribute('href')).toBe('#/daily');
     expect(host.textContent).toContain('Host a game');
-    expect(root.textContent).toContain('Music guessing games for everyone.');
+    expect(root.textContent).toContain('Name the song. Guess the year. Beat your friends.');
     expect(root.querySelector('[data-action=host-again]')).toBeNull();
     expect(root.textContent).not.toMatch(/\bTV\b|big screen|play on your own/i);
     await app.stop();

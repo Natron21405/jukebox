@@ -95,7 +95,7 @@ describe('Duel through the phone screens', () => {
     expect(sendFirst.textContent).toContain('STEP 1 OF 2');
     q<HTMLButtonElement>(nathan.root, '[data-action=send]')!.click();
     await until(() => q(nathan.root, '[data-turns=turn]'), 'Nathan’s turn after sending');
-    expect(nathan.shared[0]).toMatch(/^I challenge you to a One Track Mind Closest Year duel\. https/);
+    expect(nathan.shared[0]).toMatch(/^I challenge you to a One Track Mind Closest Year duel\. Tap the link to play\. https/);
     expect(nathan.shared[0]).toContain(`#/m/${code}`);
     expect(q(nathan.root, '[data-turns=turn]')!.textContent).toContain('5 songs');
     // Shown once: a reload goes straight to his turn.
@@ -133,7 +133,7 @@ describe('Duel through the phone screens', () => {
     expect(wait.textContent).toContain('Waiting on Nathan');
     q<HTMLButtonElement>(sam.root, '[data-action=send]')!.click();
     await until(() => sam.shared.length, 'Sam’s share');
-    expect(sam.shared[0]).toContain('Your turn in our One Track Mind Closest Year duel');
+    expect(sam.shared[0]).toContain('Your turn in our One Track Mind Closest Year duel. Tap the link to play.');
     // Nathan plays his turn after Sam: that ends it. The final: this game's scores, the songs, two ways to rematch.
     await open(nathan, f, code);
     expect(q(nathan.root, '[data-turns=send-first]')).toBeNull();
@@ -142,6 +142,9 @@ describe('Duel through the phone screens', () => {
     await open(sam, f, code);
     const fin = await until(() => q(sam.root, '[data-turns=final]'), 'the final');
     expect(fin.getAttribute('data-end')).toBe('done');
+    q<HTMLButtonElement>(sam.root, '[data-turns=final] [data-action=send]')!.click();
+    await until(() => sam.shared.length > 1, 'the results share');
+    expect(sam.shared[1]).toMatch(/^Final in our One Track Mind Closest Year duel: .*\. Tap the link to see the scores\. https/);
     expect(q(sam.root, '.tb-songs')!.querySelectorAll('.tb-song').length).toBe(5);
     expect(q(sam.root, '[data-action=rematch-new]')).not.toBeNull();
     await open(nathan, f, code);

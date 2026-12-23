@@ -70,7 +70,7 @@ describe('Group: who can see the scores', () => {
     expect(first.textContent).toContain('group chat first');
     q(priya.root, '[data-action=send]').click();
     await until(() => priya.root.querySelector('[data-turns=turn]'), 'Priya’s turn');
-    expect(shared[0]).toBe('Play our One Track Mind Closest Year game with us. Tap to join.');
+    expect(shared[0]).toBe('Play our One Track Mind Closest Year game with us. Tap the link to play.');
     expect(priya.root.querySelector('[data-notice]')!.textContent).toContain('Link copied');
     await priya.stop();
     // Sam joins from the link and plays all 3 before Priya has played any.

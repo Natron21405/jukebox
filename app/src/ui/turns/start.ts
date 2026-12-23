@@ -1,5 +1,5 @@
 import { ALL_DECADES, ALL_GENRES, CONFIG, decadeLabel, GENRES, MODES, POPULARITY_LABELS, POPULARITY_NOTES, type GameMode, type Popularity } from '../../logic';
-import { hasTurnRules, nameList, normalizeMatchSettings, turnMinutes, type MatchKind, type MatchSettings } from '../../logic/match';
+import { hasTurnRules, nameList, normalizeMatchSettings, type MatchKind, type MatchSettings } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
 import type { KV } from '../../net';
 import { h } from '../dom';
@@ -188,7 +188,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
     const pickOne = (what: string) => h('p', { class: 'tb-pick-one', 'data-pick-one': what }, `Pick at least one ${what}.`);
     const summary = h('div', { class: 'tb-summary', 'data-summary': '' });
     function paintSummary() {
-      summary.textContent = `About ${turnMinutes(s.perSet, c.game === 'blitz' ? s.blitzSeconds : c.game === 'snippet' ? 25 : s.roundSeconds)} min to play · ${c.kind === 'duel' ? 'no time limit' : `open ${T.turnHours} h for friends to join`}`;
+      summary.textContent = c.kind === 'duel' ? 'No time limit' : `Open ${T.turnHours} h for friends to join`;
     }
     // A chip or button tap redraws the page; keep the scroll spot so the player is not thrown back to the top.
     const scrollTop = root.querySelector<HTMLElement>('.ph-body')?.scrollTop ?? 0;

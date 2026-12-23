@@ -9,7 +9,6 @@ import type { MatchSettings, MatchView, PlayerView } from './types';
  * the Your games summary. Pure; never a song, artist or year.
  */
 
-export const kindLabel = (kind: MatchView['kind']) => (kind === 'duel' ? 'Duel' : 'Group');
 
 /**
  * Every choice the starter made, for the join screen, so a friend sees the song mix before taking the challenge:
@@ -39,8 +38,8 @@ export const lengthText = (s: Pick<MatchSettings, 'sets' | 'perSet'>) => (s.sets
 export const hasSets = (v: Pick<MatchView, 'settings'>) => v.settings.sets > 1;
 
 /** "Closest Year · Duel · 10 songs". */
-export function matchFacts(v: Pick<MatchView, 'game' | 'kind' | 'settings'>): string {
-  return `${MODE_LABELS[v.game]} · ${kindLabel(v.kind)} · ${lengthText(v.settings)}`;
+export function matchFacts(v: Pick<MatchView, 'game' | 'settings'>): string {
+  return `${MODE_LABELS[v.game]} · ${lengthText(v.settings)}`;
 }
 
 const inPlay = (v: MatchView) => v.players.filter((p) => p.outAt === null);
@@ -163,11 +162,6 @@ export function seatUrl(pageUrl: string, code: string, token: string): string {
   u.search = '';
   u.hash = `#/m/${code}/seat/${encodeURIComponent(token)}`;
   return u.toString();
-}
-
-/** Minutes a game (or an old match's set) takes to play, roughly, for the start page ("About 7 min to play"). */
-export function turnMinutes(perSet: number, secondsPerSong: number): number {
-  return Math.max(1, Math.round((perSet * (secondsPerSong + 15)) / 60));
 }
 
 export const MAX_GROUP = CONFIG.maxPlayers;

@@ -70,7 +70,7 @@ describe('Duel through the phone screens', () => {
     expect(nathan.root.textContent).not.toMatch(/\bsets?\b/i);
     for (let i = 0; i < 5; i++) q<HTMLButtonElement>(nathan.root, '[data-step=songs-down]')!.click();
     expect(q(nathan.root, '[data-value=songs]')!.textContent).toBe('5');
-    expect(q(nathan.root, '[data-summary]')!.textContent).toContain('no time limit');
+    expect(q(nathan.root, '[data-summary]')!.textContent).toContain('No time limit');
     // No name yet: no Start bar at all (a greyed "Type your name to start" bar read as a box to tap). Typing shows it.
     const startBtn = q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!;
     expect(startBtn.hidden).toBe(true);

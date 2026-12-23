@@ -1,6 +1,6 @@
 import { CONFIG, MODE_LABELS, ordinal, suggestName } from '../../logic';
 import {
-  formatMatchCode, hasSets, matchFacts, matchSettingsRows, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
+  formatMatchCode, hasSets, matchFacts, matchSettingsRows, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, waitingOn,
   type MatchView, type PlayedSong, type StartedSong,
 } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
@@ -266,7 +266,6 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const set = setNoOf(v, me.next);
     const mid = me.next % v.settings.perSet !== 0;
     const left = timeLeftText(v);
-    const secs = v.game === 'blitz' ? v.settings.blitzSeconds : v.game === 'snippet' ? 25 : v.settings.roundSeconds;
     const multi = hasSets(v);
     const label = mid ? `Carry on · song ${(me.next % v.settings.perSet) + 1} of ${v.settings.perSet}` : multi ? `Play set ${set}` : 'Play';
     const btn = bigButton(label, { 'data-action': 'play-set' }, 'primary', () => {
@@ -280,8 +279,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       body: [
         heroMessage(icon('note', 48, 'ic-accent'), mid ? 'Carry on' : 'Your turn', [
           multi
-            ? `${MODE_LABELS[v.game]} · set ${set} of ${v.settings.sets} · ${v.settings.perSet} songs, about ${turnMinutes(v.settings.perSet, secs)} min`
-            : `${MODE_LABELS[v.game]} · ${v.total} songs, about ${turnMinutes(v.total, secs)} min`,
+            ? `${MODE_LABELS[v.game]} · set ${set} of ${v.settings.sets} · ${v.settings.perSet} songs`
+            : `${MODE_LABELS[v.game]} · ${v.total} songs`,
           left ? h('span', { class: 'tb-left' }, ` · ${left}`) : null,
         ]),
         me.current ? h('p', { class: 'tb-running', 'data-running': '' }, icon('clock', 20),

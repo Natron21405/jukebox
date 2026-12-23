@@ -132,6 +132,9 @@ const store = {
     });
     return rows.map(dayRowOf);
   },
+  async funFacts(playerId: string) {
+    return must(await db.rpc('daily_fun', { p_player: playerId }));
+  },
   async league(code: string) {
     if (!code) return null;
     const r = must(await db.from('daily_leagues').select('*').eq('code', code).maybeSingle()) as Row | null;

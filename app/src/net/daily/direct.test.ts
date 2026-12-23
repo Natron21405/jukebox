@@ -216,11 +216,14 @@ describe.skipIf(!local)('the SQL gives the same pages as the server code (opt-in
       expect(await rpc('daily_start', ['nobody-has-this-token', 'blitz', today])).toEqual({ ok: false, reason: 'no-player' });
 
       // --- the browser reaches nothing else
-      for (const sql of ["select public.daily_player_of('x')", "select public.daily_day_seen(current_date, null, 0)", "select public.daily_rows('{}', current_date, current_date)", 'select * from public.daily_results', 'select * from public.daily_players', 'select * from public.daily_days', 'select * from public.songs']) {
+      for (const sql of ["select public.daily_player_of('x')", "select public.daily_day_seen(current_date, null, 0)", "select public.daily_rows('{}', current_date, current_date)", "select public.daily_fun('00000000-0000-4000-8000-000000000001')", 'select * from public.daily_results', 'select * from public.daily_players', 'select * from public.daily_days', 'select * from public.songs']) {
         await q('begin'); await q('set local role anon');
         await expect(q(sql), sql).rejects.toThrow(/permission denied/);
         await q('rollback');
       }
+      // The fun stats were really compared: somebody has each of them.
+      const fun = await Promise.all(players.map(async (p) => (await send({ action: 'profile', token: p.token })).profile.fun));
+      expect(fun.some((f) => f.fastest && f.exact && f.bestDecade)).toBe(true);
       expect(pages).toBeGreaterThan(300);
       console.log(`pages compared: ${pages}; starts: ${JSON.stringify(kinds)}`);
     } finally { await db.end(); }

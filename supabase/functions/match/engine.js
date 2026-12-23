@@ -309,6 +309,12 @@ var CONFIG = {
     starterAwayDays: 14,
     /** Backup Daily when no day was uploaded (play.ts pickBackupDay): popularity rules, and how many unused songs to draw from. */
     backup: { blitzPopMin: 0.7, closestYearPopMin: 0.4, sundayPopBelow: 0.5, poolSize: 400 },
+    /**
+     * Profile: a best decade shows after this many Closest Year Dailies (about a week), so it isn't based on a few songs
+     * (Nathan, 2026-12-23), and only a decade with at least this many answered songs can be it.
+     */
+    bestDecadeDays: 7,
+    bestDecadeSongs: 4,
     /** How often a player's last-seen time is saved (ms). */
     seenEveryMs: 36e5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */

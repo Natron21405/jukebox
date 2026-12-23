@@ -1,4 +1,5 @@
 import type { Boards, NewBest } from '../../logic/daily/boards';
+import type { FunStats } from '../../logic/daily/fun';
 import type { AnswerOutcome, DailyStartedSong, DaySummary, Half, HalfView } from '../../logic/daily/play';
 
 /**
@@ -85,6 +86,8 @@ export interface ProfileView {
   best: { day: BestDayView | null; blitz: BestHalfView | null; closestYear: BestHalfView | null };
   /** The last 7 days, oldest first, ending today: your scores, or null for a day you did not play. */
   recent: Array<{ date: string; blitz: number | null; closestYear: number | null; total: number | null }>;
+  /** Fastest guess, exact years, best decade. Missing only from an Edge Function older than 2026-12-23. */
+  fun?: FunStats;
 }
 
 /**

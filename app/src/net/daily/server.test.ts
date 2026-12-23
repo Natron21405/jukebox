@@ -288,6 +288,9 @@ describe('Daily server: profile', () => {
       { date: '2027-01-05', blitz: 5 * 958, closestYear: null, total: 5 * 958 },
     ]);
     expect(pr.recent[0].total).toBeNull();
+    // Fun stats: equal times keep the first song; a best decade waits for enough Closest Year Dailies.
+    expect(empty.fun).toEqual({ fastest: null, exact: 0, bestDecade: null, decadeIn: 7 });
+    expect(pr.fun).toEqual({ fastest: { ms: 2500, date: '2027-01-05', number: 2, title: 'Paper Lantern 10' }, exact: 5, bestDecade: null, decadeIn: 6 });
   });
 });
 

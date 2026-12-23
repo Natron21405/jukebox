@@ -1,4 +1,5 @@
 import type { DayRow, PlayerStats } from '../../logic/daily/boards';
+import type { FunFacts } from '../../logic/daily/fun';
 import type { DayPlay, DaySummary } from '../../logic/daily/play';
 import type { RevealedSong } from '../../logic/match/types';
 import type { Song } from '../../logic/types';
@@ -27,6 +28,7 @@ export interface Snapshot {
   stats?: Array<PlayerStats & { playerId: string }>;
   results?: DayRow[];
   uncounted?: string[];
+  fun?: FunFacts;
 }
 
 /** Calls a database function; null when it failed in any way. */
@@ -64,6 +66,8 @@ function snapshotStore(s: Snapshot): DailyStore {
       return { playerId, day, play, summary, version: 0 };
     },
     async days(ids, since) { return results.filter((r) => ids.includes(r.playerId) && (since === null || r.day >= since)); },
+    // Sent since migration 20261223200000; without it the function answers instead.
+    async funFacts() { if (!s.fun) throw new Error('no fun stats sent'); return s.fun; },
     async league(code) { return leagues.find((l) => l.code === code) ?? null; },
     async members(code) { return members.filter((m) => m.leagueCode === code); },
     async leaguesOf(playerId) {

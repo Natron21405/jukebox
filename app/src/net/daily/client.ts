@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { noStats, type DayRow, type NewBest, type PlayerStats } from '../../logic/daily/boards';
-import type { AnswerOutcome, DailyStartedSong, DaySummary, Half, HalfView } from '../../logic/daily/play';
+import { funFacts } from '../../logic/daily/fun';
+import { dailySong, type AnswerOutcome, type DailyStartedSong, type DaySummary, type Half, type HalfView } from '../../logic/daily/play';
 import { nameKey } from '../../logic/names';
 import { seededRng, type Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
@@ -170,6 +171,13 @@ export function memoryDailyStore(o: { songs: Song[]; days?: DayRecord[] }): Dail
       return true;
     },
     async days(ids, since) { return [...results.values()].filter((r) => ids.includes(r.playerId) && (since === null || r.day >= since)).map(rowOf); },
+    async funFacts(playerId) {
+      const list = (ids: string[]) => ids.map((id) => dailySong(songs.get(id)!)!);
+      return funFacts([...results.values()].filter((r) => r.playerId === playerId).map((r) => {
+        const d = days.get(r.day)!;
+        return { play: r.play, songs: { date: d.date, number: d.number, counts: d.counts !== false, blitz: list(d.blitz), closest_year: list(d.closestYear) } };
+      }));
+    },
     async league(code) { return clone(leagues.get(code) ?? null); },
     async insertLeague(row) { if (leagues.has(row.code)) return false; leagues.set(row.code, clone(row)); return true; },
     async setStarter(code, playerId) { const l = leagues.get(code); if (l) l.starterId = playerId; },

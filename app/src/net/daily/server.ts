@@ -1,8 +1,8 @@
 import { CONFIG } from '../../logic/config';
 import {
   addDays, answerHalf, dailyDate, dailySong, emptyPlay, halfView, isDate, isHalf, leagueBoards, newHalf, pauseSong, pickBackupDay, retrySong, startHalf,
-  averagesOf, compareDays, currentStreak, newBestOf, statsOf, summarize, tickHalf, weekStart,
-  type DayPlay, type DayRow, type DaySongs, type DaySummary, type Half, type PlayerStats,
+  averagesOf, compareDays, currentStreak, newBestOf, funStats, statsOf, summarize, tickHalf, weekStart,
+  type DayPlay, type DayRow, type DaySongs, type DaySummary, type FunFacts, type Half, type PlayerStats,
 } from '../../logic/daily';
 import { cleanName } from '../../logic/match/engine';
 import type { MatchSong } from '../../logic/match/types';
@@ -57,6 +57,8 @@ export interface DailyStore {
   saveResult(row: Omit<ResultRow, 'version'>, version: number | null, now: number): Promise<boolean>;
   /** Summed-up days of these players, from `since` on (null: all). */
   days(playerIds: readonly string[], since: string | null): Promise<DayRow[]>;
+  /** The profile's fun stats, added up over every finished half of a day that counts (logic/daily/fun.ts funFacts). */
+  funFacts(playerId: string): Promise<FunFacts>;
 
   league(code: string): Promise<LeagueRow | null>;
   /** False if the code is taken. */
@@ -439,7 +441,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
       };
       const today = dailyDate(d.now());
       const since = addDays(today, -6);
-      const [day, blitz, closestYear, mine] = await Promise.all([dayBest(), half('blitz', B.blitz), half('closest_year', B.closestYear), d.store.days([player.id], since)]);
+      const [day, blitz, closestYear, mine, facts] = await Promise.all([dayBest(), half('blitz', B.blitz), half('closest_year', B.closestYear), d.store.days([player.id], since), d.store.funFacts(player.id)]);
       const uncounted = await d.store.uncountedDays();
       const recent = Array.from({ length: 7 }, (_, i) => {
         const date = addDays(since, i);
@@ -451,7 +453,7 @@ export async function handleDaily(d: DailyDeps, req: DailyRequest): Promise<Dail
         profile: {
           playerId: player.id, name: player.name, days: st.days, average: averagesOf(st).day, averages: averagesOf(st),
           played: { blitz: st.halves.blitz.days, closestYear: st.halves.closestYear.days },
-          streak: currentStreak(st, today), bestStreak: st.bestStreak, best: { day, blitz, closestYear }, recent,
+          streak: currentStreak(st, today), bestStreak: st.bestStreak, best: { day, blitz, closestYear }, recent, fun: funStats(facts, st.halves.closestYear.days),
         },
       };
     }

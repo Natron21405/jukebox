@@ -315,8 +315,17 @@ var CONFIG = {
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */
     codeLength: 8,
-    /** Screens: how long to wait for a clip's sound before saying "Song didn't start" (under the grace plus a second). */
+    /** Song clips come from this host: the Daily pages connect to it ahead of the first song. */
+    clipHost: "https://audio-ssl.itunes.apple.com",
+    /**
+     * Screens: a clip still silent this long after the song was asked for pauses the server's clock by itself (the
+     * half's one retry), so slow loading costs the player nothing. Well under loadGraceMs less sendMarginMs.
+     */
+    clipPauseMs: 3500,
+    /** Screens: how long to wait for a clip's sound before saying "Song didn't start": when the clock could not be paused... */
     clipWaitMs: 6e3,
+    /** ...and this much longer once it is paused. */
+    clipPausedWaitMs: 12e3,
     /** Screens: time up on the phone comes this much before the server stops taking answers, for the answer to travel. */
     sendMarginMs: 800,
     /** Screens: an answer the network lost is sent again this often. */

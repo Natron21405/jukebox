@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { DailySeed } from '../../dev/dailySeed';
 import { CONFIG } from '../../logic';
 import type { Half } from '../../logic/daily/play';
@@ -118,6 +118,51 @@ describe('playing the Daily', () => {
     await p.tap('[data-action=start-again]');
     await blitz(p, 0);
     expect(p.q('[data-verdict]').dataset.verdict).toBe('right');
+  });
+
+  it('says Get ready until the sound starts, and slow loading costs the player nothing', async () => {
+    const pauseMs = CONFIG.daily.clipPauseMs;
+    onTestFinished(() => { CONFIG.daily.clipPauseMs = pauseMs; });
+    CONFIG.daily.clipPauseMs = 100; // real time
+    for (const half of ['blitz', 'closest_year'] as const) {
+      const p = phone('Sam');
+      let start = () => undefined as void;
+      p.c.sound.play = () => new Promise<number>((r) => { start = () => r(seed.server.now()); });
+      await p.open('#/daily');
+      p.q(`[data-action=play-${half}]`).click();
+      void p.open(half === 'blitz' ? '#/daily/blitz' : '#/daily/closest-year');
+      await until(() => p.root.querySelector('[data-ready]'), 'Get ready');
+      await until(() => p.root.querySelector('[data-song="0"]'), 'the song handed out');
+      expect(p.text()).toContain('Song 1 is about to play');
+      expect(p.q('[data-song="0"]').classList.contains('d-waiting')).toBe(true); // no clock that stands still
+      await until(() => p.text().includes('Your clock hasn’t started'), 'the pause');
+      await settle();
+      seed.server.advance(9000); // far past the grace
+      start();
+      if (half === 'blitz') {
+        await blitz(p, 0);
+        expect(p.text()).toContain('in 2.0 seconds');
+        expect(p.q('.d-verdict .d-num').textContent).toBe('+967');
+      } else {
+        await onSong(p, 0);
+        expect(p.q('[data-secs]').textContent).toBe(String(CONFIG.daily.roundSeconds));
+        await closest(p, 0);
+        expect(p.q('.d-verdict .d-num').textContent).toBe('+1,000');
+      }
+      expect(p.root.querySelector('[data-ready]')).toBeNull();
+      await p.close();
+    }
+  }, 20_000);
+
+  it('makes one player when the rules page and the play page both ask', async () => {
+    const p = phone();
+    const hello = p.c.api.hello;
+    let asked = 0;
+    p.c.api = { ...p.c.api, hello: async () => { asked++; await settle(5); return hello(); } };
+    await p.open('#/daily/how/blitz');
+    await p.tap('[data-action=got-it]');
+    await blitz(p, 0);
+    expect(asked).toBe(1);
   });
 
   it('keeps sending an answer the network loses', async () => {

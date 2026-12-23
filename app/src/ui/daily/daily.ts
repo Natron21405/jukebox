@@ -8,7 +8,7 @@ import { icon } from '../kit';
 import { DAILY_HASH, DAILY_HOW_HASH, HOME_HASH, RESULTS_HASH, YESTERDAY_HASH, halfHash, leagueHash } from '../route';
 import {
   arm, button, cantReach, col, dots, flame, label, loading, markHow, myToken, notice, num, page, playLink, rememberName, row, shell, tiles, toBeat, wide,
-  type DailyCtx, type DailyPage,
+  needToken, warmUp, type DailyCtx, type DailyPage,
 } from './kit';
 
 /** #/daily: today's two games, how far you are, and yesterday. And How the Daily works. */
@@ -87,7 +87,7 @@ export function mountHub(root: HTMLElement, c: DailyCtx): DailyPage {
     void c.api.today(token).then((r) => {
       if (!alive) return;
       if (!r.ok) { show(root, cantReach(c, load)); return; }
-      today = r.today;
+      today = c.lastToday = r.today;
       rememberName(c, r.today.name);
       if (r.today.number === null) {
         show(root, notice(c, { name: 'daily', back: HOME }, { ic: 'calendar', title: 'No Daily today', text: 'New songs at midnight Central.' }, button('Home', { href: HOME_HASH })));
@@ -103,6 +103,7 @@ export function mountHub(root: HTMLElement, c: DailyCtx): DailyPage {
     }
   }
   load();
+  warmUp();
   return page(() => { alive = false; });
 }
 
@@ -125,6 +126,7 @@ export function railLeagues(leagues: LeagueSummary[], both: boolean, only: strin
 
 /** `then`: opened by the very first Play; its button goes on to that game. */
 export function mountDailyHow(root: HTMLElement, c: DailyCtx, then?: Half): DailyPage {
+  if (then) { warmUp(); void needToken(c); } // Play was tapped already: be ready for "Got it"
   const step = (n: number, title: string, phone: string, wideText: string) => h('section', { class: 'd-card d-step' }, h('span', { class: 'd-tag' }, n),
     h('div', { class: 'd-sp d-stack' }, h('b', {}, title), h('p', { class: 'd-ph' }, phone), h('p', { class: 'd-pc' }, wideText)));
   const bar = (what: string, pts: number, of: number, kind: string, plus = '') => row('', h('span', { class: 'd-what' }, what),

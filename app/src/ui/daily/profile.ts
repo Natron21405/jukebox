@@ -49,7 +49,7 @@ export function mountProfile(root: HTMLElement, c: DailyCtx): DailyPage {
         h('div', { class: 'd-profcol d-col' },
           h('div', { class: 'd-who' }, avatar(p.name ?? '?', 'd-av-56'), h('div', { class: 'd-sp d-stack' },
             h('h1', { class: 'd-h2' }, h('span', {}, p.name ?? 'Your scores'), p.name ? h('button', { class: 'd-iconbtn', type: 'button', 'aria-label': 'Change your name', 'data-action': 'rename', onclick: () => changeName(root, c, p, token, (renamed) => { for (const l of leagues ?? []) if (renamed.includes(l.code)) l.myName = p.name!; paint(); }) }, icon('pencil', 18)) : null),
-            h('p', { class: 'd-mut d-15' }, line))),
+            h('p', { class: 'd-mut d-15' }, line), h('p', { class: 'd-mut d-15', 'data-daily-only': '' }, 'Only Daily games count here'))),
           day ? h('a', { class: 'd-card d-c2 d-best', href: bestHash('day'), 'data-action': 'best-day' }, label('Best score'), num(day.score), h('span', { class: 'd-more-songs' }, `Daily #${day.number} · ${shortDay(day.date)} · see the songs`, icon('chevronRight', 16)))
             : h('section', { class: 'd-card d-c2 d-best' }, label('Best score'), h('p', { class: 'd-mut', style: 'margin:8px 0' }, 'Finish a Daily to set one.')),
           h('div', { class: 'd-two' }, h('div', { class: 'd-card' }, h('b', { class: 'd-streak' }, icon('flame', 24), p.streak), h('span', { class: 'd-mut' }, `${daysWord(p.streak)} in a row`)),

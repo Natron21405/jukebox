@@ -36,6 +36,8 @@ export interface MatchPageDeps {
 export interface MatchPage { stop(): Promise<void> }
 
 export const NAME_KEY = 'jukebox.turnName';
+/** Games this phone has sent (or chose to play before sending), so the share-first screen shows once: one code per line. */
+export const SENT_KEY = 'jukebox.turnSent';
 const WAIT_REFRESH_MS = 30_000;
 /** How long a new screen's bottom buttons ignore taps (a double tap's second tap comes well within this). */
 const FRESH_MS = 600;
@@ -239,7 +241,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     notice = null;
     const v = view!;
     const phase = phaseOf(v);
-    if (phase === 'play') return show(turnScreen(v));
+    if (phase === 'play') return show(shareFirst(v) ? sendFirstScreen(v) : turnScreen(v));
     if (phase === 'wait') {
       poll = setInterval(() => { if (!playing) void refreshQuiet(); }, WAIT_REFRESH_MS);
       return show(waitScreen(v));
@@ -260,6 +262,47 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   const meOf = (v: MatchView) => v.players.find((p) => p.me)!;
   const chip = (v: MatchView) => youChip(meOf(v).name, ptsText(meOf(v).score));
   const setNoOf = (v: MatchView, index: number) => Math.floor(index / v.settings.perSet) + 1;
+
+  const sentCodes = () => (kv.getItem(SENT_KEY) ?? '').split('\n').filter(Boolean);
+  function markSent() {
+    if (sentCodes().includes(code)) return;
+    try { kv.setItem(SENT_KEY, [...sentCodes(), code].slice(-50).join('\n')); } catch { /* shown again next time */ }
+  }
+
+  /**
+   * The starter of a game nobody has played yet sends the link before playing, so friends can start right away
+   * (everyone plays the same songs in any order). Shown once per game on this phone; "Play first" skips it.
+   */
+  function shareFirst(v: MatchView): boolean {
+    const me = v.me!;
+    if (!v.players[0]?.me || me.next > 0 || me.current || hasSets(v)) return false;
+    if (v.players.some((p) => !p.me && p.done > 0)) return false;
+    if (v.kind === 'duel' && v.players.length >= 2 && !v.series) return false; // the friend is already in
+    return !sentCodes().includes(code);
+  }
+
+  function sendFirstScreen(v: MatchView) {
+    const others = v.players.filter((p) => !p.me).map((p) => p.name);
+    const duel = v.kind === 'duel';
+    const title = others.length ? 'Send the rematch' : duel ? 'Send it to a friend' : 'Send it to your friends';
+    const text = others.length
+      ? `Send the link so ${nameList(others)} ${others.length === 1 ? 'knows' : 'know'} it's ready, then play your turn.`
+      : duel
+        ? 'Send the link first, so your friend can play right away. Then play your turn.'
+        : `Send the link to your group chat first, so everyone can start right away. Then play your turn.`;
+    const send = sendButton(v, 'primary', 'Send the link', () => { markSent(); hub(); });
+    const playFirst = h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'play-first', onclick: () => { markSent(); hub(); } }, 'Play first, send later');
+    return phoneScreen('turn', {
+      head: [topRow(chip(v), 'STEP 1 OF 2')],
+      body: [
+        heroMessage(icon('link', 48, 'ic-accent'), title, text),
+        codeLine(),
+        extras(playFirst),
+      ],
+      foot: [send],
+      attrs: { 'data-turns': 'send-first' },
+    });
+  }
 
   function turnScreen(v: MatchView) {
     const me = v.me!;
@@ -535,14 +578,20 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   }
 
   // ------------------------------------------------------------------ pieces
-  function sendButton(v: MatchView, kind: 'primary' | 'secondary' | 'quiet', label = 'Send') {
+  function sendButton(v: MatchView, kind: 'primary' | 'secondary' | 'quiet', label = 'Send', after?: () => void) {
     const b = kind === 'quiet' ? h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'send' }, label) : bigButton(label, { 'data-action': 'send' }, kind);
     if (kind !== 'quiet') b.prepend(icon('link', 24));
     b.addEventListener('click', () => {
       void share({ text: sendText(view ?? v), url: link() }).then((how) => {
         if (stopped) return;
+        if (after && (how === 'shared' || how === 'copied')) { after(); if (how === 'copied') putNotice('Link copied · paste it in your chat, then play.'); return; }
         if (how === 'copied') { b.textContent = 'Link copied · paste it in your chat'; }
-        else if (how === 'failed') { b.textContent = 'Copy the link below'; root.querySelector('[data-code-line]')?.classList.add('show'); }
+        else if (how === 'failed') {
+          b.textContent = 'Copy the link below';
+          root.querySelector('[data-code-line]')?.classList.add('show');
+          const skip = root.querySelector('[data-action=play-first]');
+          if (skip) skip.textContent = 'I’ve sent it · play now';
+        }
       });
     });
     return b;

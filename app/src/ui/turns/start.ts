@@ -71,7 +71,7 @@ export function mountStart(root: HTMLElement, deps: StartPageDeps): { stop(): Pr
     const ready = !!name.value.trim();
     startBtn.hidden = !ready;
     startBtn.disabled = !ready || !c.settings.decades.length || !c.settings.genres.length;
-    startBtn.textContent = 'Start and play';
+    startBtn.textContent = 'Start the game';
   }
 
   async function start() {

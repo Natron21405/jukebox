@@ -39,6 +39,9 @@ async function open(p: Phone, f: FakeMatchServer, code: string) {
 
 /** Play whatever songs are open: tap Play, then answer each song (a decade chip, then Lock in) and tap Next, until the songs run out. */
 async function playSet(p: Phone) {
+  // A starter's new game asks them to send the link first; "Play first, send later" goes straight to the songs.
+  const first = await until(() => q<HTMLButtonElement>(p.root, '[data-action=play-set]') || q<HTMLButtonElement>(p.root, '[data-action=play-first]'), 'Play');
+  if (first.dataset.action === 'play-first') first.click();
   (await until(() => q<HTMLButtonElement>(p.root, '[data-action=play-set]'), 'Play')).click();
   await until(() => q(p.root, '[data-stage=answer]'), 'the first song');
   for (;;) {
@@ -78,24 +81,27 @@ describe('Duel through the phone screens', () => {
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
     expect(startBtn.hidden).toBe(false);
-    expect(startBtn.textContent).toBe('Start and play');
+    expect(startBtn.textContent).toBe('Start the game');
     startBtn.click();
     await until(() => nathan.hash.startsWith('#/m/'), 'the match link');
     const code = nathan.hash.slice(4);
     expect(matchStore(nathan.kv).get(code)?.name).toBe('Nathan');
     expect(f.peek(code)!.songs).toHaveLength(5);
 
+    // Nathan's phone asks him to send the link first, so Sam can play straight away. Send, then his turn.
     await open(nathan, f, code);
-    expect(q(nathan.root, '[data-turns=turn]')!.textContent).toContain('5 songs');
-    await playSet(nathan);
-    // All 5 played: straight to the wait screen. Send shares a line with no song in it.
-    expect(q(nathan.root, '[data-turns=wait]')!.textContent).toContain('Send it to a friend');
-    expect(q(nathan.root, '[data-turns=wait]')!.textContent).not.toMatch(/\bset\b/i);
+    const sendFirst = q(nathan.root, '[data-turns=send-first]')!;
+    expect(sendFirst.textContent).toContain('Send it to a friend');
+    expect(sendFirst.textContent).toContain('STEP 1 OF 2');
     q<HTMLButtonElement>(nathan.root, '[data-action=send]')!.click();
-    await until(() => nathan.shared.length, 'the share');
-    expect(nathan.shared[0]).toMatch(/challenge you to a One Track Mind Closest Year duel\. I scored \d+\. Your turn/);
+    await until(() => q(nathan.root, '[data-turns=turn]'), 'Nathan’s turn after sending');
+    expect(nathan.shared[0]).toMatch(/^I challenge you to a One Track Mind Closest Year duel\. https/);
     expect(nathan.shared[0]).toContain(`#/m/${code}`);
-    expect(nathan.shared[0]).not.toMatch(/Paper Lantern|Fake Band/);
+    expect(q(nathan.root, '[data-turns=turn]')!.textContent).toContain('5 songs');
+    // Shown once: a reload goes straight to his turn.
+    await open(nathan, f, code);
+    expect(q(nathan.root, '[data-turns=send-first]')).toBeNull();
+    expect(q(nathan.root, '[data-turns=turn]')).not.toBeNull();
 
     // Sam opens the link: the challenge and the settings, a name, then the 5 songs (seeing Nathan's answers).
     await open(sam, f, code);
@@ -112,7 +118,7 @@ describe('Duel through the phone screens', () => {
     q<HTMLButtonElement>(sam.root, '[data-chip]')!.click();
     q<HTMLButtonElement>(sam.root, '[data-action=lock]')!.click();
     await until(() => q(sam.root, '[data-stage=result]'), 'Sam’s first result');
-    expect(q(sam.root, '[data-other=Nathan]')).not.toBeNull(); // Nathan's answer for this song
+    expect(q(sam.root, '[data-other=Nathan]')!.classList.contains('pending')).toBe(true); // Sam plays before Nathan: his answer isn't in yet
     q<HTMLButtonElement>(sam.root, '[data-action=next]')!.click();
     for (let i = 0; i < 4; i++) {
       await until(() => q(sam.root, '[data-stage=answer]'), 'song');
@@ -122,7 +128,18 @@ describe('Duel through the phone screens', () => {
       if (i === 3) expect(next.textContent).toBe('See the scores');
       next.click();
     }
-    // The final: this game's scores, the songs, and two ways to rematch.
+    // Sam is done first: he waits on Nathan, and Send now carries his score.
+    const wait = await until(() => q(sam.root, '[data-turns=wait]'), 'Sam waits');
+    expect(wait.textContent).toContain('Waiting on Nathan');
+    q<HTMLButtonElement>(sam.root, '[data-action=send]')!.click();
+    await until(() => sam.shared.length, 'Sam’s share');
+    expect(sam.shared[0]).toContain('Your turn in our One Track Mind Closest Year duel');
+    // Nathan plays his turn after Sam: that ends it. The final: this game's scores, the songs, two ways to rematch.
+    await open(nathan, f, code);
+    expect(q(nathan.root, '[data-turns=send-first]')).toBeNull();
+    await playSet(nathan);
+    await until(() => q(nathan.root, '[data-turns=final]'), 'Nathan’s final');
+    await open(sam, f, code);
     const fin = await until(() => q(sam.root, '[data-turns=final]'), 'the final');
     expect(fin.getAttribute('data-end')).toBe('done');
     expect(q(sam.root, '.tb-songs')!.querySelectorAll('.tb-song').length).toBe(5);
@@ -138,6 +155,8 @@ describe('Duel through the phone screens', () => {
     expect(again).not.toBe(code);
     expect(f.peek(again)!.songs).toHaveLength(5);
     await open(nathan, f, again);
+    expect(q(nathan.root, '[data-turns=send-first]')!.textContent).toContain('Send the rematch');
+    expect(q(nathan.root, '[data-turns=send-first]')!.textContent).toContain('so Sam knows');
     await playSet(nathan);
     await open(sam, f, again);
     expect(q(sam.root, '[data-turns=turn]')).not.toBeNull(); // Sam's phone found its seat with no name typed
@@ -232,6 +251,7 @@ describe('Duel through the phone screens', () => {
       api: f.api, kv: nathan.kv, code, pageUrl: () => 'https://example.invalid/game/', go: (h) => { nathan.hash = h; },
       sound, share: async () => 'shared',
     });
+    (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=play-first]'), 'Play first')).click();
     (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=play-set]'), 'Play')).click();
     (await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=tap-to-hear]'), 'Tap to hear')).click();
     const skip = await until(() => q<HTMLButtonElement>(nathan.root, '[data-action=skip-song]'), 'Skip this song');

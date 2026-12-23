@@ -32,6 +32,8 @@ export interface DailyCtx {
   armed?: Half | null;
   /** Today as the Daily page last had it, for the first moments of a play page. Never trusted for more than looks. */
   lastToday?: TodayView | null;
+  /** Tests: another countdown before the first song than CONFIG.daily.leadInMs. */
+  leadMs?: number;
 }
 
 export interface DailyPage { stop(): Promise<void> }

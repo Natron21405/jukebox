@@ -128,7 +128,7 @@ export function mountHome(root: HTMLElement, c: DailyCtx, matches?: MatchApi): D
   paint();
   void c.api.today(token).then((r) => {
     if (!alive) return;
-    if (r.ok) { today = r.today; rememberName(c, r.today.name); } else failed = true;
+    if (r.ok) { today = c.lastToday = r.today; rememberName(c, r.today.name); } else failed = true;
     keep(); paint();
   });
   if (token) {

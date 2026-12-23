@@ -40,7 +40,7 @@ export function testPhone(seed: DailySeed, player?: string): TestPhone {
     root, hash: '', shared, log, sound: silentTurnSound(() => seed.server.now(), log),
     c: {
       api: seed.server.api, kv, now: () => seed.server.now(), pageUrl: () => 'https://game.test/',
-      go: (h) => { void p.open(h); }, share: async (d) => { shared.push(d.text + d.url); return 'shared'; }, sound: undefined as never,
+      go: (h) => { void p.open(h); }, share: async (d) => { shared.push(d.text + d.url); return 'shared'; }, sound: undefined as never, leadMs: 0,
     },
     async open(hash) {
       p.hash = hash;

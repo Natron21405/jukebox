@@ -192,18 +192,24 @@ a.d-card { color: var(--text); text-decoration: none; }
 .d-playtop .d-chip::before { content: ''; width: 10px; height: 10px; border-radius: 5px; background: var(--accent); flex: none; }
 .d-playtop .d-chip .d-mut { font-weight: 500; font-variant-numeric: tabular-nums; }
 .d-playtop .d-lab { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.d-waiting > :not(.d-playtop, .d-dots, .d-beat, .d-banner, .d-ready) { display: none !important; }
-.d-ready { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; min-height: 280px; padding-bottom: 60px; }
-.d-ready > b { font-size: 40px; line-height: 48px; font-weight: 800; }
-.d-ready > p { font-size: 18px; }
-.d-ready > .d-15 { font-size: 15px; }
-.d-ready-bars { display: flex; align-items: center; gap: 8px; height: 72px; margin-bottom: 14px; }
-.d-ready-bars i { width: 10px; height: 100%; border-radius: 5px; background: var(--accent); transform: scaleY(.45); }
+.d-playhead { display: contents; }
+/* "Get ready" lies over the question and its clock, so nothing moves when the song starts. */
+.d-askwrap { display: grid; }
+.d-askwrap > * { grid-area: 1 / 1; min-width: 0; }
+.d-question { display: flex; flex-direction: column; gap: 14px; }
+.d-waiting .d-question, .d-waiting .d-bars { visibility: hidden; }
+.d-ready { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 16px; background: var(--you); box-shadow: inset 0 0 0 2px var(--accent); }
+.d-ready-title { font-size: 24px; line-height: 28px; font-weight: 800; }
+.d-ready p { font-size: 15px; line-height: 20px; }
+.d-ready-n { min-width: 44px; text-align: center; font-size: 48px; line-height: 52px; color: var(--accent); }
+.d-ready-bars { display: flex; align-items: center; justify-content: center; gap: 5px; width: 44px; height: 44px; flex: none; }
+.d-ready [hidden] { display: none; }
+.d-ready-bars i { width: 5px; height: 100%; border-radius: 3px; background: var(--accent); transform: scaleY(.45); }
 .d-ready-bars i:nth-child(odd) { transform: scaleY(.25); }
 @media (prefers-reduced-motion: no-preference) {
   .d-ready-bars i { animation: d-ready 900ms ease-in-out infinite alternate; }
   .d-ready-bars i:nth-child(2) { animation-delay: -250ms; } .d-ready-bars i:nth-child(3) { animation-delay: -600ms; } .d-ready-bars i:nth-child(4) { animation-delay: -100ms; }
-  .d-ready-bars i:nth-child(5) { animation-delay: -750ms; } .d-ready-bars i:nth-child(6) { animation-delay: -400ms; } .d-ready-bars i:nth-child(7) { animation-delay: -850ms; }
+  .d-ready-bars i:nth-child(5) { animation-delay: -750ms; }
 }
 @keyframes d-ready { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
 .d-ask { display: flex; align-items: flex-start; gap: 10px; }
@@ -233,6 +239,7 @@ a.d-card { color: var(--text); text-decoration: none; }
 .d-year-row .d-btn:disabled { opacity: .4; }
 .d-decades { display: flex; gap: 4px; }
 .d-decades button { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--inset); color: var(--text); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.d-waiting .d-decades button { color: var(--muted); opacity: .6; cursor: default; }
 .d-decades button[aria-pressed=true] { background: var(--you); box-shadow: inset 0 0 0 2px var(--accent); }
 .d-artist .d-inp { height: 54px; }
 .d-verdict { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 14px; text-align: center; }
@@ -253,8 +260,13 @@ a.d-card { color: var(--text); text-decoration: none; }
 .d-ruler-gap { background: var(--close); }
 .d-ruler span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .d-ruler i { position: absolute; top: 25px; width: 14px; height: 14px; border-radius: 7px; transform: translateX(-50%); }
-.d-ruler .d-real { background: var(--correct); }
-.d-ruler .d-mine { background: var(--bg); box-shadow: inset 0 0 0 3px var(--text); }
+.d-ruler-miss .d-ruler-gap { background: var(--line); }
+.d-ruler .d-real { background: var(--text); }
+.d-ruler .d-mine { background: var(--bg); box-shadow: inset 0 0 0 3px var(--close); }
+.d-ruler-miss .d-mine { box-shadow: inset 0 0 0 3px var(--miss); }
+.d-ruler .d-ruler-you { color: var(--close); }
+.d-ruler-miss .d-ruler-you { color: var(--miss); }
+.d-artist-ok { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .d-flat { height: 58px; display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 30px; }
 .d-flat i { width: 5px; height: 6px; border-radius: 3px; background: var(--raised); }
 
@@ -445,7 +457,13 @@ a.d-card { color: var(--text); text-decoration: none; }
 
   /* playing */
   .d-playcol { gap: 18px; }
-  .d-ready { padding-top: 60px; }
+  .d-question { gap: 18px; }
+  .dl-play .d-ready { padding: 10px 28px; }
+  .d-ready-title { font-size: 36px; line-height: 44px; }
+  .d-ready p { font-size: 19px; line-height: 26px; }
+  .d-ready-n { min-width: 90px; font-size: 76px; line-height: 80px; }
+  .d-ready-bars { width: 90px; height: 72px; gap: 9px; }
+  .d-ready-bars i { width: 9px; border-radius: 5px; }
   .d-ask { align-items: center; }
   .d-ask h2 { font-size: 34px; line-height: 40px; }
   .d-ask .d-secs { font-size: 52px; line-height: 64px; padding: 6px 20px; }

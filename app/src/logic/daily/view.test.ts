@@ -14,6 +14,10 @@ describe('what the Daily pages say', () => {
     expect(songLines('closest_year', v.songs[0], true)).toEqual({ title: 'Paper Lantern · 1984', sub: 'You: 1984 · artist right' });
     expect(songLines('closest_year', half(cy(null, null, 0)).songs[0], true).sub).toBe('You: no year · no artist');
   });
+  it('never colours a far-off year as close, not even with the artist right', () => {
+    expect(marksOf('closest_year', half(cy(1972, 12, 250, true), cy(1976, 8, 250, true), cy(1977, 7, 50), cy(1984, 0, 750), cy(null, null, 250, true))))
+      .toEqual(['miss', 'miss', 'close', 'right', 'miss']);
+  });
   it('explains a song that ran out on its own, not one that was answered', () => {
     expect(ranOut('closest_year', half(cy(1984, 0, 750), cy(null, null, 0)))).toBe(2);
     expect(ranOut('closest_year', half(cy(1950, 34, 0)))).toBeNull();

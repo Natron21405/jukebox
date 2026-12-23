@@ -154,6 +154,51 @@ describe('playing the Daily', () => {
     }
   }, 20_000);
 
+  it('counts down before the first song with the answer box already there to tap into', async () => {
+    const p = phone('Sam');
+    p.c.leadMs = 1200; p.c.now = () => Date.now(); // real time
+    const asked: number[] = [];
+    const start = p.c.api.start;
+    p.c.api = { ...p.c.api, start: (...a) => { asked.push(Date.now()); return start(...a); } };
+    let sounds = 0;
+    p.c.sound.segment = async (r) => { await new Promise((x) => setTimeout(x, r.startAt - Date.now())); sounds = Date.now(); return sounds; };
+    await p.open('#/daily');
+    const tapped = Date.now();
+    await p.tap('[data-action=play-blitz]');
+    const box = p.q<HTMLInputElement>('.guess-box input');
+    expect(p.q('[data-count]').textContent).toBe('2');
+    box.focus();
+    expect(p.q<HTMLButtonElement>('.guess-submit').disabled).toBe(true);
+    await onSong(p, 0);
+    expect(sounds - tapped).toBeGreaterThanOrEqual(1190);
+    expect(p.q('.guess-box input')).toBe(box); // the same box, so the keyboard stays up
+    expect(document.activeElement).toBe(box);
+    expect(p.q('[data-secs]').textContent).toBe(String(CONFIG.daily.blitzSeconds));
+    // The next songs come without a countdown, and the tap on Next goes straight into the box.
+    p.type('.guess-box input', songOf('blitz', 0).title);
+    p.q('.guess-submit').click();
+    await until(() => p.root.querySelector('[data-song-card]'), 'the result');
+    p.q('[data-action=next]').click();
+    expect(document.activeElement).toBe(p.q('.guess-box input'));
+    expect(p.q('[data-count]').hidden).toBe(true);
+    await onSong(p, 1);
+  });
+
+  it('shows a far-off year in red with the artist right beside it', async () => {
+    const p = phone('Sam');
+    await p.open('#/daily');
+    await p.tap('[data-action=play-closest_year]');
+    await until(() => p.root.querySelector('[data-song="0"]'), 'the song');
+    const s = songOf('closest_year', 0);
+    await closest(p, 0, s.year > 1990 ? -12 : 12);
+    expect(p.q('[data-verdict]').dataset.verdict).toBe('miss');
+    expect(p.q('.d-verdict .d-num').textContent).toBe('+250');
+    expect(p.q('[data-artist-ok]').textContent).toBe('Artist right');
+    expect(p.root.querySelector('.d-song .d-ok')).toBeNull();
+    expect(p.root.querySelector('.d-ruler-miss')).not.toBeNull();
+    expect(p.root.querySelector('.d-dots .d-t-close')).toBeNull();
+  });
+
   it('makes one player when the rules page and the play page both ask', async () => {
     const p = phone();
     const hello = p.c.api.hello;

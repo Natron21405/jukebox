@@ -315,6 +315,10 @@ var CONFIG = {
     linkHours: 24,
     /** Codes for leagues and phone links: same length and letters as match codes. */
     codeLength: 8,
+    /** Screens: the countdown before a game's first song, to tap into the answer box (the party games count 3 seconds too). */
+    leadInMs: 3e3,
+    /** Screens: the song is asked for this long before the countdown ends, so its clip can load. */
+    leadAskMs: 2e3,
     /** Song clips come from this host: the Daily pages connect to it ahead of the first song. */
     clipHost: "https://audio-ssl.itunes.apple.com",
     /**

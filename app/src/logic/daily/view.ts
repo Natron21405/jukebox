@@ -35,10 +35,15 @@ type PlayedSong = HalfView['songs'][number];
 
 const cyOf = (r: unknown) => (r ?? {}) as Partial<CyResult>;
 
-/** Right: named it, or the exact year. Close: some points. Miss: none. */
+/**
+ * Right: named it, or the exact year. Close: a year near enough for points. Miss: the rest, also with the artist right,
+ * since the colour is about the year (Nathan, 2026-12-23: yellow made a year 12 off look close).
+ */
 export function songKind(half: Half, s: Pick<PlayedSong, 'points' | 'r'>): SongKind {
-  const right = half === 'blitz' ? bzResultOf(s.r).rightMs !== null : cyOf(s.r).year != null && cyOf(s.r).distance === 0;
-  return right ? 'right' : s.points > 0 ? 'close' : 'miss';
+  if (half === 'blitz') return bzResultOf(s.r).rightMs !== null ? 'right' : 'miss';
+  const { year, distance } = cyOf(s.r);
+  if (year == null || distance == null) return 'miss';
+  return distance === 0 ? 'right' : distance < CONFIG.daily.cyYearPoints.length ? 'close' : 'miss';
 }
 
 /** One mark per song of the half, null for songs not played. */

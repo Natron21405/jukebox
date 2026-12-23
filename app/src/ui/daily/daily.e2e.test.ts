@@ -341,6 +341,10 @@ describe('profile', () => {
     const p = phone('Sam');
     await p.open('#/me');
     expect(p.text()).toContain('In 4 leagues');
+    expect(p.text()).toContain('Only Daily games count here');
+    expect(p.q('[data-fun=fastest]').textContent).toMatch(/^Fastest guess.+ · Daily #\d+\d+\.\d s$/);
+    expect(p.q('[data-fun=exact] .d-num').textContent).toMatch(/^\d+$/);
+    expect(p.q('[data-fun=decade]').textContent).toMatch(/^Best decade\d+\.\d years off on average\d{4}s$/);
     await p.tap('[data-action=rename]');
     p.type('#player-name', 'Mom');
     await p.tap('[data-action=save-name]');

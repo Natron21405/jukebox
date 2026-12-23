@@ -1,5 +1,5 @@
 import { nameKey } from '../../logic/names';
-import { byName, halfNote, points, shortDay } from '../../logic/daily/view';
+import { byName, halfNote, points, seconds, shortDay } from '../../logic/daily/view';
 import { dailyPlayer } from '../../net/daily/client';
 import type { LeagueSummary, LinkPeek, ProfileView } from '../../net/daily/protocol';
 import { h, show, type Child } from '../dom';
@@ -12,7 +12,7 @@ import {
   avatar, button, cantReach, col, daysWord, errorSlot, failText, field, label, linkCard, loading, myName, myToken, notice, num, openSheet, page, rememberName, row, setBusy, shell,
   wide, type DailyCtx, type DailyPage,
 } from './kit';
-import { CONFIG } from '../../logic';
+import { CONFIG, decadeLabel } from '../../logic';
 
 /** #/me: your scores, streak and best songs; changing your name; and moving to another device. */
 
@@ -49,7 +49,7 @@ export function mountProfile(root: HTMLElement, c: DailyCtx): DailyPage {
         h('div', { class: 'd-profcol d-col' },
           h('div', { class: 'd-who' }, avatar(p.name ?? '?', 'd-av-56'), h('div', { class: 'd-sp d-stack' },
             h('h1', { class: 'd-h2' }, h('span', {}, p.name ?? 'Your scores'), p.name ? h('button', { class: 'd-iconbtn', type: 'button', 'aria-label': 'Change your name', 'data-action': 'rename', onclick: () => changeName(root, c, p, token, (renamed) => { for (const l of leagues ?? []) if (renamed.includes(l.code)) l.myName = p.name!; paint(); }) }, icon('pencil', 18)) : null),
-            h('p', { class: 'd-mut d-15' }, line))),
+            h('p', { class: 'd-mut d-15' }, line), h('p', { class: 'd-mut d-15', 'data-daily-only': '' }, 'Only Daily games count here'))),
           day ? h('a', { class: 'd-card d-c2 d-best', href: bestHash('day'), 'data-action': 'best-day' }, label('Best score'), num(day.score), h('span', { class: 'd-more-songs' }, `Daily #${day.number} · ${shortDay(day.date)} · see the songs`, icon('chevronRight', 16)))
             : h('section', { class: 'd-card d-c2 d-best' }, label('Best score'), h('p', { class: 'd-mut', style: 'margin:8px 0' }, 'Finish a Daily to set one.')),
           h('div', { class: 'd-two' }, h('div', { class: 'd-card' }, h('b', { class: 'd-streak' }, icon('flame', 24), p.streak), h('span', { class: 'd-mut' }, `${daysWord(p.streak)} in a row`)),
@@ -58,6 +58,7 @@ export function mountProfile(root: HTMLElement, c: DailyCtx): DailyPage {
         col('d-main',
           h('section', { class: 'd-card d-c2' }, label('Average score'), h('div', { class: 'd-avgs' }, stat(p.averages.day, 'Overall'), stat(p.averages.blitz, 'Blitz'), stat(p.averages.closestYear, 'Closest Year'))),
           blitz || closestYear ? h('div', { class: 'd-list d-best2' }, best('Best Blitz', 'blitz', 'blitz', blitz), best('Best Closest Year', 'closest-year', 'closest_year', closestYear)) : null,
+          funCard(p),
           sevenDays(p.recent),
           h('section', { class: 'd-card d-c2 d-device' }, icon('link', 20), h('span', { class: 'd-sp d-stack' }, h('b', {}, 'Add another device'), h('span', { class: 'd-sub' }, 'Play with this account on another phone or computer')),
             button('Make a link', { size: 'sm', href: `${ME_HASH}/device`, action: 'add-device' }))))));
@@ -72,6 +73,20 @@ export function mountProfile(root: HTMLElement, c: DailyCtx): DailyPage {
     });
   });
   return page(() => { alive = false; });
+}
+
+/** Fastest guess, exact years and best decade; each only once there is something to say. */
+function funCard(p: ProfileView): HTMLElement | null {
+  const f = p.fun;
+  if (!f || (!f.fastest && !p.played.closestYear)) return null;
+  const line = (key: string, title: string, sub: string, value: string | number) => h('div', { class: 'd-line', 'data-fun': key },
+    h('span', { class: 'd-sp d-stack' }, h('b', {}, title), h('span', { class: 'd-sub' }, sub)), num(value));
+  const best = f.bestDecade;
+  return h('div', { class: 'd-list d-best2' },
+    f.fastest ? line('fastest', 'Fastest guess', `${f.fastest.title} · Daily #${f.fastest.number}`, seconds(f.fastest.ms)) : null,
+    p.played.closestYear ? line('exact', 'Exact years', 'Right on the year in Closest Year', f.exact) : null,
+    best ? line('decade', 'Best decade', `${best.off.toFixed(1)} years off on average`, decadeLabel(best.decade))
+      : p.played.closestYear && f.decadeIn ? line('decade', 'Best decade', `Play Closest Year ${f.decadeIn} more ${daysWord(f.decadeIn)} to find out`, '–') : null);
 }
 
 function changeName(root: HTMLElement, c: DailyCtx, p: ProfileView, token: string, repaint: (renamed: string[]) => void) {

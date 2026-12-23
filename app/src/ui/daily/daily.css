@@ -570,7 +570,7 @@ a.d-card { color: var(--text); text-decoration: none; }
   /* profile */
   .dl-me .d-cols { gap: 32px; }
   .d-profcol { width: 440px; flex: none; display: flex; flex-direction: column; gap: 16px; }
-  .d-profcol + .d-col { gap: 16px; padding-top: 88px; }
+  .d-profcol + .d-col { gap: 16px; padding-top: 105px; }
   .d-avatar.d-av-56 { width: 72px; height: 72px; font-size: 32px; }
   .d-who h1 { font-size: 36px; line-height: 42px; }
   .d-best { padding: 24px; }

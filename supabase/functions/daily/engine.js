@@ -309,6 +309,12 @@ var CONFIG = {
     starterAwayDays: 14,
     /** Backup Daily when no day was uploaded (play.ts pickBackupDay): popularity rules, and how many unused songs to draw from. */
     backup: { blitzPopMin: 0.7, closestYearPopMin: 0.4, sundayPopBelow: 0.5, poolSize: 400 },
+    /**
+     * Profile: a best decade shows after this many Closest Year Dailies (about a week), so it isn't based on a few songs
+     * (Nathan, 2026-12-23), and only a decade with at least this many answered songs can be it.
+     */
+    bestDecadeDays: 7,
+    bestDecadeSongs: 4,
     /** How often a player's last-seen time is saved (ms). */
     seenEveryMs: 36e5,
     /** "Add another phone" and "Let Sam back in" links work once, for this long. */
@@ -1170,6 +1176,14 @@ function leagueBoards(a) {
   };
 }
 
+// app/src/logic/daily/fun.ts
+function funStats(f, cyDays) {
+  const D2 = CONFIG.daily;
+  const decadeIn = Math.max(0, D2.bestDecadeDays - cyDays);
+  const best = decadeIn > 0 ? void 0 : f.decades.filter((d) => d.songs >= D2.bestDecadeSongs).sort((a, b) => a.off / a.songs - b.off / b.songs || b.songs - a.songs || b.decade - a.decade)[0];
+  return { fastest: f.fastest, exact: f.exact, bestDecade: best ? { decade: best.decade, off: best.off / best.songs } : null, decadeIn };
+}
+
 // app/src/logic/names.ts
 var nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
 function suggestName(name, maxLength = CONFIG.maxNameLength) {
@@ -1498,7 +1512,7 @@ async function handleDaily(d, req) {
       };
       const today = dailyDate(d.now());
       const since = addDays(today, -6);
-      const [day, blitz, closestYear, mine] = await Promise.all([dayBest(), half("blitz", B.blitz), half("closest_year", B.closestYear), d.store.days([player.id], since)]);
+      const [day, blitz, closestYear, mine, facts] = await Promise.all([dayBest(), half("blitz", B.blitz), half("closest_year", B.closestYear), d.store.days([player.id], since), d.store.funFacts(player.id)]);
       const uncounted = await d.store.uncountedDays();
       const recent = Array.from({ length: 7 }, (_, i) => {
         const date = addDays(since, i);
@@ -1517,7 +1531,8 @@ async function handleDaily(d, req) {
           streak: currentStreak(st, today),
           bestStreak: st.bestStreak,
           best: { day, blitz, closestYear },
-          recent
+          recent,
+          fun: funStats(facts, st.halves.closestYear.days)
         }
       };
     }

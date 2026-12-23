@@ -88,6 +88,12 @@ export function phaseOf(v: MatchView): MatchPhase {
  * chat it lands in: in a Duel it talks to the other player, in a Group to everyone.
  */
 export function sendText(v: MatchView): string {
+  // Every message says what the link is for (Nathan: a bare score line in a chat didn't read as something to tap).
+  const tap = v.status === 'over' ? (v.rematch ? ' Tap the link to play the rematch.' : ' Tap the link to see the scores.') : ' Tap the link to play.';
+  return sendBody(v) + tap;
+}
+
+function sendBody(v: MatchView): string {
   const me = v.me;
   const game = MODE_LABELS[v.game];
   const label = v.kind === 'duel' ? `our One Track Mind ${game} duel` : `our One Track Mind ${game} game`;
@@ -100,23 +106,22 @@ export function sendText(v: MatchView): string {
   const done = setsDone(v, meP);
   const others = v.players.filter((p) => !p.me && p.outAt === null);
   const waiting = waitingOn(v).filter((p) => !p.me).map((p) => p.name);
-  const joinLine = v.canJoin ? ' Tap to join.' : '';
   if (!hasSets(v)) {
     const played = meP.done >= v.total;
     if (v.kind === 'duel') {
       if (others.length === 0) return played ? `I challenge you to a One Track Mind ${game} duel. I scored ${meP.score}. Your turn.` : `I challenge you to a One Track Mind ${game} duel.`;
       return `Your turn in ${label}.`;
     }
-    if (!played) return `Play ${label} with us.${joinLine}`;
-    return `${me.name} scored ${meP.score} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}${joinLine}`;
+    if (!played) return `Play ${label} with us.`;
+    return `${me.name} scored ${meP.score} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}`;
   }
   if (v.kind === 'duel') {
     if (others.length === 0) return `I challenge you to a One Track Mind ${game} duel. I've played set ${Math.max(1, done)} of ${v.settings.sets}. Your turn.`;
     if (done === 0) return `Your turn in ${label}.`;
     return `${scoreLine(v)} after set ${done}. Your turn in ${label}.`;
   }
-  if (done === 0) return `Play ${label} with us.${joinLine}`;
-  return `${me.name} played set ${done} of ${v.settings.sets} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}${joinLine}`;
+  if (done === 0) return `Play ${label} with us.`;
+  return `${me.name} played set ${done} of ${v.settings.sets} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}`;
 }
 
 /** One line for a match in Your games: "Your turn · 23 h left", "Waiting on Sam", "You won", "Over". */

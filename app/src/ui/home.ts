@@ -109,7 +109,7 @@ export function mountHome(root: HTMLElement, c: DailyCtx, matches?: MatchApi): D
       name ? h('span', { class: 'd-pc' }, profilePill(name)) : null,
       h('div', {},
         h('div', { class: 'd-lockup' }, logoMark(52), h('h1', {}, 'One Track Mind')),
-        h('p', { class: 'd-tagline d-pc' }, 'Music guessing games for everyone.')),
+        h('p', { class: 'd-tagline d-pc' }, 'Name the song. Guess the year. Beat your friends.')),
       h('div', { class: 'd-homegrid' },
         h('div', { class: 'd-homecol' }, dailyCard(), leaguesCard()),
         h('div', { class: 'd-homecol' },

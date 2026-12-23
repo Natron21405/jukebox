@@ -41,6 +41,9 @@ async function closest(p: TestPhone, i: number, off = 0) {
   await until(() => p.root.querySelector('[data-song-card]'), 'the result');
 }
 
+/** The most you can score: only How to play says it (Nathan, 2026-12-23). */
+const MOST = /10,000|5,000|out of \d/;
+
 describe('playing the Daily', () => {
   it('takes a first-time player from home through the rules and both games to the results', async () => {
     const p = phone();
@@ -48,8 +51,10 @@ describe('playing the Daily', () => {
     expect(p.text()).toContain('Compare Daily scores with family or friends.');
     await p.tap('[data-action=play-daily]');
     expect(p.hash).toBe('#/daily');
+    expect(p.text()).not.toMatch(MOST);
     await p.tap('[data-action=play-blitz]');
     expect(p.hash).toBe('#/daily/how/blitz');
+    expect(p.text()).toContain('10,000');
     expect(p.log).toEqual([]); // no clip and no clock before Play
     await p.tap('[data-action=got-it]');
     expect(p.log[0]).toBe('unlock');
@@ -62,18 +67,21 @@ describe('playing the Daily', () => {
     await settle();
     expect(p.q('[data-page]').dataset.page).toBe('done');
     expect(p.text()).toContain('5 of 5 named');
+    expect(p.text()).not.toMatch(MOST);
     await p.tap('[data-action=play-closest_year]');
     for (let i = 0; i < 5; i++) { await closest(p, i, i === 1 ? 2 : 0); if (i === 1) expect(p.text()).toContain('Year 450 + artist 250'); await p.tap('[data-action=next]'); }
     await settle();
     expect(p.q('[data-page]').dataset.page).toBe('results');
     expect(p.text()).toContain('Play against your family');
+    expect(p.text()).not.toMatch(MOST);
     await p.tap('[data-action=open-share]');
     await p.tap('[data-action=share]');
-    expect(p.shared[0]).toMatch(/^One Track Mind Daily #12\n[\d,]+ \/ 10,000 🔥1\nBlitz 🟩🟩🟩🟩🟩 [\d,]+\nClosest Year 🟩🟨🟩🟩🟩 4,700\nhttps:\/\/game\.test\/$/u);
+    expect(p.shared[0]).toMatch(/^One Track Mind Daily #12\n[\d,]+ points 🔥1\nBlitz 🟩🟩🟩🟩🟩 [\d,]+\nClosest Year 🟩🟨🟩🟩🟩 4,700\nhttps:\/\/game\.test\/$/u);
     await p.open('#/daily/blitz'); // typed by hand: no second go
     await settle();
     expect(p.hash).toBe('#/daily');
     expect(p.root.querySelector('[data-action=play-blitz]')).toBeNull();
+    expect(p.text()).not.toMatch(MOST);
   }, 20_000);
 
   it('gives a second try after a wrong title, then shows the song', async () => {

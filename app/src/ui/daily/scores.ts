@@ -17,7 +17,6 @@ import {
 const D = CONFIG.daily;
 const HOME = { label: 'Home', href: HOME_HASH };
 const HUB = { label: 'Today’s Daily', href: DAILY_HASH };
-const DAY_MAX = `out of ${points(D.halfMax * 2)}`;
 
 type Played = NonNullable<PastDayView['me']>;
 interface ShareScore { number: number; me: Played; streak: number }
@@ -73,7 +72,7 @@ export function mountHalfDone(root: HTMLElement, c: DailyCtx, half: Half, date?:
       show(root, shell(c, { name: 'done', back: HUB, right: label(`Daily ${HALF_NAME[half]} done`) }, h('div', { class: 'd-cols' },
         h('div', { class: 'd-scorecol d-col' },
           h('div', { class: 'd-total' }, label(`Daily ${HALF_NAME[half]} done`, 'd-pc'), label(HALF_NAME[half], 'd-ph'),
-            h('p', { class: 'd-num d-big', 'data-score': '' }, points(v.score ?? 0)), h('p', { class: 'd-mut' }, `out of ${points(D.halfMax)} · ${halfNote(half, v)}`),
+            h('p', { class: 'd-num d-big', 'data-score': '' }, points(v.score ?? 0)), h('p', { class: 'd-mut' }, halfNote(half, v)),
             best ? h('span', { class: 'd-tag', 'data-best': '' }, '★ New best!') : null),
           h('div', { class: 'd-ph' }, songList(half, v)),
           h('span', { class: 'd-push' }),
@@ -118,7 +117,7 @@ export function mountResults(root: HTMLElement, c: DailyCtx, date?: string): Dai
         h('div', { class: 'd-cols' },
           h('div', { class: 'd-scorecol d-col' },
             h('div', { class: 'd-total' }, label(`Daily #${day.number}${both ? ' done' : ''}`, 'd-pc'), label(over ? `Your score · ${shortDay(day.date)}` : 'Today’s score', 'd-ph'),
-              h('p', { class: 'd-num d-big', 'data-score': '' }, points(me.summary.total)), h('p', { class: 'd-mut' }, DAY_MAX),
+              h('p', { class: 'd-num d-big', 'data-score': '' }, points(me.summary.total)), h('p', { class: 'd-mut' }, 'points'),
               best ? h('span', { class: 'd-tag', 'data-best': '' }, `★ ${best}`) : null),
             h('div', { class: 'd-boxes' }, box('Blitz', 'blitz', me.blitz, me.summary.blitz), box('Closest Year', 'closest_year', me.closest_year, me.summary.closestYear),
               streak > 0 ? h('div', { class: 'd-card d-days' }, h('b', { class: 'd-streak' }, icon('flame', 22), h('span', { class: 'd-streak-n' }, streak)), h('span', { class: 'd-mut d-14' }, daysWord(streak))) : null),
@@ -174,7 +173,7 @@ export function mountYesterday(root: HTMLElement, c: DailyCtx): DailyPage {
       show(root, shell(c, { name: 'yesterday', back: HOME },
         h('div', { class: 'd-ydayhead' }, h('div', { class: 'd-stack d-sp' },
           h('span', { class: 'd-lab d-pink' }, `Yesterday’s Daily · #${number} · `, h('span', { class: 'd-ph' }, shortDay(date)), h('span', { class: 'd-pc' }, longDay(date))),
-          h('p', { class: 'd-num d-ydaytotal', 'data-score': '' }, points(me.summary.total)), h('p', { class: 'd-mut' }, DAY_MAX)),
+          h('p', { class: 'd-num d-ydaytotal', 'data-score': '' }, points(me.summary.total)), h('p', { class: 'd-mut' }, 'points')),
         button('Play today’s Daily', { look: 'pri', ic: 'play', href: DAILY_HASH, cls: 'd-pc' })),
         h('div', { class: 'd-boxes d-ph' }, card('Blitz', 'blitz', me.blitz), card('Closest Year', 'closest_year', me.closest_year)),
         h('div', { class: 'd-songcols d-col' }, songs('blitz', me.blitz, me.summary.blitz), songs('closest_year', me.closest_year, me.summary.closestYear))));

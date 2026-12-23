@@ -97,7 +97,7 @@ export function mountHome(root: HTMLElement, c: DailyCtx, matches?: MatchApi): D
     const part = (text: string, id: Half) => h('span', { class: 'd-stack' }, text, tiles(id, id === 'blitz' ? y.me!.blitz : y.me!.closest_year, 24));
     return h('a', { class: 'd-card d-c2 d-homeyday d-pc', href: YESTERDAY_HASH, 'data-action': 'yesterday' },
       row('', label(`Yesterday’s Daily · #${y.number}`), h('span', { class: 'd-sp' }), icon('chevronRight', 18, 'd-mut')),
-      row('', num(y.me.summary.total), h('span', { class: 'd-mut' }, 'out of 10,000')),
+      row('', num(y.me.summary.total), h('span', { class: 'd-mut' }, 'points')),
       h('div', { class: 'd-halves' }, part('BLITZ', 'blitz'), part('CLOSEST YEAR', 'closest_year')),
       h('p', { class: 'd-mut d-15' }, 'See the 10 songs'));
   }

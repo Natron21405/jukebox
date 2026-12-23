@@ -1,6 +1,6 @@
 import { CONFIG, MODE_LABELS, ordinal, suggestName } from '../../logic';
 import {
-  formatMatchCode, matchFacts, matchSettingsRows, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
+  formatMatchCode, hasSets, matchFacts, matchSettingsRows, matchUrl, nameList, seatUrl, phaseOf, sendText, standings, timeLeftText, turnMinutes, waitingOn,
   type MatchView, type PlayedSong, type StartedSong,
 } from '../../logic/match';
 import { matchStore, type MatchApi } from '../../net/match/client';
@@ -179,12 +179,15 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     btn.addEventListener('click', (e) => { e.preventDefault(); void join(); });
 
     const closed = over && v.end === 'gave-up' && v.players.length < 2;
-    const title = closed ? `${first?.name ?? 'Someone'} closed this duel` : over ? 'This game is over' : !v.canJoin
+    const joinShut = !over && !v.canJoin && v.closesAt !== null; // an open Group past its joining time
+    const title = closed ? `${first?.name ?? 'Someone'} closed this duel` : over ? 'This game is over' : joinShut ? 'Joining has closed' : !v.canJoin
       ? (v.kind === 'duel' ? 'This duel is full' : 'This game is full')
       : v.kind === 'duel' ? `${first?.name ?? 'Someone'} challenged you` : `${first?.name ?? 'Someone'} started a ${v.series ? 'rematch' : 'game'}`;
-    const text = closed ? 'It ended before anyone took the challenge. Start a duel of your own instead.' : over ? 'Here is how it ended.' : !v.canJoin
+    const text = closed ? 'It ended before anyone took the challenge. Start a duel of your own instead.' : over ? 'Here is how it ended.'
+      : joinShut ? `This game was open to join for ${CONFIG.turns.turnHours} hours. You can follow the scores here, or start your own game.` : !v.canJoin
       ? (v.kind === 'duel' ? 'Two people are already playing it. You can follow the scores here, or start a duel of your own.' : `This game is full (${CONFIG.maxPlayers} players). You can follow the scores here, or start your own game.`)
       : v.kind === 'duel' ? `${matchFacts(v)}. Play your turn now, then send it back. No time limit, so play whenever you like.`
+      : !hasSets(v) ? `${matchFacts(v)}. Play the same songs as everyone else${timeLeftText(v) ? `, any time in the next ${timeLeftText(v)!.replace(' left', '')}` : ''}.`
       : v.openSet > 1 ? `${matchFacts(v)}. The others are on set ${v.openSet}: you start from set 1 and catch up. You have ${CONFIG.turns.turnHours} hours from now.`
       : `${matchFacts(v)}. Play your turn now, then send it back. You have ${CONFIG.turns.turnHours} hours for each set.`;
     show(phoneScreen('claim', {
@@ -264,7 +267,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const mid = me.next % v.settings.perSet !== 0;
     const left = timeLeftText(v);
     const secs = v.game === 'blitz' ? v.settings.blitzSeconds : v.game === 'snippet' ? 25 : v.settings.roundSeconds;
-    const label = mid ? `Carry on · song ${(me.next % v.settings.perSet) + 1} of ${v.settings.perSet}` : `Play set ${set}`;
+    const multi = hasSets(v);
+    const label = mid ? `Carry on · song ${(me.next % v.settings.perSet) + 1} of ${v.settings.perSet}` : multi ? `Play set ${set}` : 'Play';
     const btn = bigButton(label, { 'data-action': 'play-set' }, 'primary', () => {
       sound.unlock().catch(() => undefined); // inside the tap, so the songs may play
       void playNext();
@@ -272,10 +276,12 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     btn.prepend(icon('play', 26));
     const lastSet = set - 1;
     return phoneScreen('turn', {
-      head: [topRow(chip(v), `SET ${set} OF ${v.settings.sets}`)],
+      head: [topRow(chip(v), multi ? `SET ${set} OF ${v.settings.sets}` : `${v.total} SONGS`)],
       body: [
         heroMessage(icon('note', 48, 'ic-accent'), mid ? 'Carry on' : 'Your turn', [
-          `${MODE_LABELS[v.game]} · set ${set} of ${v.settings.sets} · ${v.settings.perSet} songs, about ${turnMinutes(v.settings.perSet, secs)} min`,
+          multi
+            ? `${MODE_LABELS[v.game]} · set ${set} of ${v.settings.sets} · ${v.settings.perSet} songs, about ${turnMinutes(v.settings.perSet, secs)} min`
+            : `${MODE_LABELS[v.game]} · ${v.total} songs, about ${turnMinutes(v.total, secs)} min`,
           left ? h('span', { class: 'tb-left' }, ` · ${left}`) : null,
         ]),
         me.current ? h('p', { class: 'tb-running', 'data-running': '' }, icon('clock', 20),
@@ -291,6 +297,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   }
 
   function waitScreen(v: MatchView) {
+    if (!hasSets(v)) return waitOne(v);
     const others = waitingOn(v).filter((p) => !p.me);
     const alone = v.players.length < 2;
     const title = alone ? (v.kind === 'duel' ? 'Send it to a friend' : 'Send it to your friends') : others.length ? `Waiting on ${nameList(others.map((p) => p.name))}` : 'Waiting';
@@ -315,6 +322,51 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     });
   }
 
+  /** A one-set game, my songs played: who we wait on (Duel), or the scores so far while an open Group takes friends. */
+  function waitOne(v: MatchView) {
+    const others = waitingOn(v).filter((p) => !p.me);
+    const alone = v.players.length < 2;
+    const left = timeLeftText(v);
+    const open = v.closesAt !== null;
+    const title = alone ? (v.kind === 'duel' ? 'Send it to a friend' : 'Send it to your friends')
+      : others.length ? `Waiting on ${nameList(others.map((p) => p.name))}` : open ? 'Scores so far' : 'Waiting';
+    const starter = v.players[0];
+    const text = v.kind === 'duel'
+      ? (alone ? 'You’ve played. Send the link: whoever opens it first plays the same songs.'
+        : `${others[0]?.name ?? 'They'} plays next, whenever they like. Not sure they got the link? Send it again, it's the same game.`)
+      : `Anyone with the link can join and play the same songs${left ? ` for ${left.replace(' left', '')} more` : ''}. ${
+        v.canEnd ? 'Everyone who joined has played: end it now, or wait for more friends.'
+        : others.length ? 'Not sure they got the link? Send it again.'
+        : `It ends then${starter && !starter.me ? `, or when ${starter.name} ends it` : ''}.`}`;
+    const end = v.canEnd ? endButton() : null;
+    return phoneScreen('wait', {
+      head: [topRow(chip(v), open ? 'SO FAR' : 'WAITING')],
+      body: [
+        heroMessage(icon('waiting', 48, 'ic-accent'), title, text),
+        v.series ? seriesCard(v) : null,
+        setTable(v, 1),
+        codeLine(),
+        extras(homeButton('quiet'), rejoinButton(), v.canEnd ? null : giveUpButton(v)),
+      ],
+      foot: end ? [end, sendButton(v, 'secondary')] : [sendButton(v, 'primary')],
+      attrs: { 'data-turns': 'wait' },
+    });
+  }
+
+  /** An open Group's starter, once everyone who joined has played: end it now (results and rematch for everyone). */
+  function endButton() {
+    const b = bigButton('End the game now', { 'data-action': 'end-match' }, 'primary', () => {
+      if (!token) return;
+      b.disabled = true; b.textContent = 'Ending it…';
+      void api.end(code, token).then((r) => {
+        if (stopped) return;
+        if (r.ok) { view = r.view; hub(); return; }
+        void load();
+      });
+    });
+    return b;
+  }
+
   function outScreen(v: MatchView) {
     const out = v.me!.outAt!;
     const gaveUp = meOf(v).gaveUp === true;
@@ -322,7 +374,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       head: [topRow(chip(v), 'OUT')],
       body: [
         heroMessage(icon(gaveUp ? 'ended' : 'clock', 48, 'ic-muted'), gaveUp ? 'You gave up' : 'You’re out of this one',
-          gaveUp ? 'The others play on without you. This page keeps the scores.' : (v.me!.next > (out - 1) * v.settings.perSet
+          gaveUp ? 'The others play on without you. This page keeps the scores.' : !hasSets(v) ? 'Time ran out before you finished, so the game went on without you.' : (v.me!.next > (out - 1) * v.settings.perSet
             ? `Set ${out} ran out of time before you finished it, so the game went on without you.`
             : `You didn’t play set ${out} in time, so the game went on without you.`)),
         scoreCard(v, 'Scores'),
@@ -346,23 +398,28 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       : v.end === 'gave-up' ? (alone ? 'Nobody else had joined, so the game ended there.'
         : me.gaveUp ? (top.length ? `${nameList(top.map((p) => p.name))} ${top.length > 1 ? 'share' : 'gets'} the win.` : 'The game ended there.')
         : `${nameList(quitters.map((p) => p.name))} gave up, so the ${v.kind === 'duel' ? 'duel' : 'game'} ended there${won ? ' and you win it' : ''}.`)
+      : v.end === 'ended' ? `${v.players[0]?.me ? 'You' : v.players[0]?.name ?? 'The starter'} ended it once everyone had played.`
+      : v.end === 'expired' && !hasSets(v) ? (v.kind === 'duel' ? 'The time ran out, so the duel ended there.' : 'The time ran out, so the game ended there.')
       : v.end === 'expired' ? (v.kind === 'duel'
         ? `A set ran out of time, so the duel ended there${won ? ' and you win it' : ''}.`
         : 'Not enough players finished the last set in time, so the game ended there.')
       : `${matchFacts(v)}.`;
     const extra = TURN_SCREENS[v.game]?.finalExtra?.(v) ?? null;
+    // Rematch: the same game and settings, or the setup page filled in with them to change (the running total carries on).
     const rematch = bigButton(v.rematch ? 'Go to the rematch' : 'Rematch', { 'data-action': 'rematch' }, 'primary', () => void doRematch(rematch));
+    const changed = v.rematch ? null : bigButton('Rematch with new settings', { 'data-action': 'rematch-new' }, 'secondary', () => deps.go(`#/turns/again/${code}`));
+    const solo = v.end === 'nobody' || alone;
     return phoneScreen('final', {
       head: [topRow(chip(v), 'FINAL')],
       body: [
         heroMessage(finalArt(v, me, won), title, why),
-        scoreCard(v, 'Final scores'),
+        scoreCard(v, v.series ? 'This game' : 'Final scores'),
         v.series ? seriesCard(v) : null,
         extra,
         songsList(v),
-        v.end === 'nobody' || alone ? null : extras(homeButton('quiet')),
+        solo ? null : extras(sendButton(v, 'quiet', 'Send the results'), homeButton('quiet')),
       ],
-      foot: v.end === 'nobody' || alone ? [startOwn(), homeButton()] : [rematch, sendButton(v, 'secondary')],
+      foot: solo ? [startOwn(), homeButton()] : changed ? [rematch, changed] : [rematch, sendButton(v, 'secondary')],
       attrs: { 'data-turns': 'final', 'data-end': v.end ?? '' },
     });
   }
@@ -402,7 +459,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     const screens = TURN_SCREENS[view.game];
     if (!screens) { playing = false; failed(); return; }
     const per = view.settings.perSet;
-    const endsSet = (s.index + 1) % per === 0 || s.index + 1 >= view.total;
+    const multi = hasSets(view);
+    const endsSet = multi && ((s.index + 1) % per === 0 || s.index + 1 >= view.total);
+    const last = s.index + 1 >= view.total;
     songScreen?.stop();
     const before = view;
     const next = (after: MatchView) => {
@@ -425,7 +484,7 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
         }
         return r;
       },
-      nextLabel: endsSet ? 'See set results' : 'Next song',
+      nextLabel: endsSet ? 'See set results' : last ? 'See the scores' : 'Next song',
       next,
       // The clip will not play: a spare song in its place, or (it played for someone else) a miss, and on.
       skip: async () => {
@@ -477,9 +536,9 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   }
 
   // ------------------------------------------------------------------ pieces
-  function sendButton(v: MatchView, kind: 'primary' | 'secondary', label = 'Send') {
-    const b = bigButton(label, { 'data-action': 'send' }, kind);
-    b.prepend(icon('link', 24));
+  function sendButton(v: MatchView, kind: 'primary' | 'secondary' | 'quiet', label = 'Send') {
+    const b = kind === 'quiet' ? h('button', { class: 'pbtn quiet', type: 'button', 'data-action': 'send' }, label) : bigButton(label, { 'data-action': 'send' }, kind);
+    if (kind !== 'quiet') b.prepend(icon('link', 24));
     b.addEventListener('click', () => {
       void share({ text: sendText(view ?? v), url: link() }).then((how) => {
         if (stopped) return;
@@ -549,13 +608,14 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
   function scoreCard(v: MatchView, label: string) {
     const rows = standings(v).map((p) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
       h('span', { class: 'tb-name' }, p.name, v.winners.includes(p.id) ? h('span', { class: 'tb-crown' }, ' · winner') : null),
-      h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? `Out · missed set ${p.outAt}` : progress(v, p.done)),
+      h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? (hasSets(v) ? `Out · missed set ${p.outAt}` : 'Out of time') : progress(v, p.done)),
       h('span', { class: 'tb-pts' }, scoreText(p.score))));
     return card(label, null, ...rows);
   }
 
-  const progress = (v: MatchView, done: number) =>
-    done >= v.total ? 'all sets played' : done === 0 ? 'not played yet' : `${Math.floor(done / v.settings.perSet)} of ${v.settings.sets} sets`;
+  const progress = (v: MatchView, done: number) => !hasSets(v)
+    ? (done >= v.total ? 'played' : done === 0 ? 'not played yet' : `${done} of ${v.total} songs`)
+    : done >= v.total ? 'all sets played' : done === 0 ? 'not played yet' : `${Math.floor(done / v.settings.perSet)} of ${v.settings.sets} sets`;
 
   /** One set, everyone's points in it (only from songs this seat has played) and the running totals. */
   function setTable(v: MatchView, set: number) {
@@ -572,16 +632,27 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
       .sort((a, b) => (a.p.outAt === null ? 0 : 1) - (b.p.outAt === null ? 0 : 1) || Number(b.done) - Number(a.done) || b.total - a.total)
       .map(({ p, done, pts, total }) => h('div', { class: `tb-row${p.me ? ' me' : ''}${p.outAt !== null ? ' out' : ''}`, 'data-player': p.name },
         h('span', { class: 'tb-name' }, p.name),
-        h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? 'Out' : done ? `+${scoreText(pts)} this set` : 'not played it yet'),
+        h('span', { class: 'tb-sub' }, p.gaveUp ? 'Gave up' : p.outAt !== null ? 'Out' : !hasSets(v) ? (done ? 'played' : progress(v, p.done)) : done ? `+${scoreText(pts)} this set` : 'not played it yet'),
         h('span', { class: 'tb-pts' }, scoreText(total))));
+    if (!hasSets(v)) return card('Scores', null, ...rows);
     return card(`Set ${set}`, set > 1 ? `total after set ${set}` : 'total', ...rows);
   }
 
+  /**
+   * The running total across rematches: games won and total points (Timeline counts cards, so a series of only Timeline
+   * shows wins alone). Once this game is over it is counted in; before that, the games played so far.
+   */
   function seriesCard(v: MatchView) {
     const s = v.series!;
     const over = v.status === 'over';
-    return card(over ? `Series · ${s.played} game${s.played === 1 ? '' : 's'}` : `Series · game ${s.played + 1}`, over ? null : `${s.played} played`,
-      ...s.rows.map((r) => h('div', { class: `tb-row${r.playerId === v.me?.id ? ' me' : ''}` }, h('span', { class: 'tb-name' }, r.name), h('span', { class: 'tb-sub' }, ''), h('span', { class: 'tb-pts' }, `${r.wins} win${r.wins === 1 ? '' : 's'}`))));
+    const wins = (n: number) => `${n} win${n === 1 ? '' : 's'}`;
+    const rows = [...s.rows].sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || b.wins - a.wins);
+    const anyWins = rows.some((r) => r.wins > 0); // ties all round: no "0 wins" on every row
+    return card('Running total', `${over ? '' : 'after '}${s.played} game${s.played === 1 ? '' : 's'}`,
+      ...rows.map((r) => h('div', { class: `tb-row${r.playerId === v.me?.id ? ' me' : ''}`, 'data-series-player': r.name },
+        h('span', { class: 'tb-name' }, r.name),
+        h('span', { class: 'tb-sub' }, r.points === null || !anyWins ? '' : wins(r.wins)),
+        h('span', { class: 'tb-pts' }, r.points === null ? wins(r.wins) : scoreText(r.points)))));
   }
 
   /** The songs of the match, set by set, with each player's points (only songs this seat played). */
@@ -589,7 +660,8 @@ export async function mountMatch(root: HTMLElement, deps: MatchPageDeps): Promis
     if (!v.songs.length) return null;
     const short = TURN_SCREENS[v.game]?.short;
     const sets: Child[] = [];
-    for (let set = 1; set <= v.settings.sets; set++) {
+    if (!hasSets(v)) sets.push(...v.songs.map((s) => songRow(v, s, short)));
+    else for (let set = 1; set <= v.settings.sets; set++) {
       const songs = v.songs.filter((s) => s.set === set);
       if (!songs.length) continue;
       sets.push(h('div', { class: 'tb-set-label' }, `Set ${set}`), ...songs.map((s) => songRow(v, s, short)));

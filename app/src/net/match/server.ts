@@ -3,7 +3,7 @@ import type { GameMode } from '../../logic/lobby';
 import type { Rng } from '../../logic/rng';
 import type { Song } from '../../logic/types';
 import {
-  answerSong, canSwap, cleanMatchCode, giveUp, skipSong, createMatch, hasTurnRules, joinMatch, keepMs, newMatchCode, normalizeMatchSettings, pickMatchSongs,
+  answerSong, canSwap, cleanMatchCode, endMatch, giveUp, skipSong, createMatch, hasTurnRules, joinMatch, keepMs, newMatchCode, normalizeMatchSettings, pickMatchSongs,
   rematchArgs, seatOf, startSong, tick, viewOf,
   type MatchKind, type MatchSong, type MatchState,
 } from '../../logic/match';
@@ -153,18 +153,33 @@ export async function handleMatch(d: ServerDeps, req: MatchRequest): Promise<Mat
         return r.ok ? { ok: true, view: viewOf(m, p.token, now) } : fail(r.reason);
       });
 
+    case 'end':
+      return withMatch(d, req.code, (m, now) => {
+        const p = seatOf(m, tokenOf(req.token));
+        if (!p) return fail('no-seat');
+        const r = endMatch(m, p, now);
+        return r.ok ? { ok: true, view: viewOf(m, p.token, now) } : fail(r.reason);
+      });
+
     case 'rematch': {
       const token = tokenOf(req.token);
+      // Rematch with new settings: a game this server can run, and the settings cleaned like a new game's.
+      const change = req.game !== undefined || req.settings !== undefined
+        ? (typeof req.game === 'string' && hasTurnRules(req.game as GameMode) ? { game: req.game as GameMode, settings: normalizeMatchSettings(req.settings) } : null)
+        : undefined;
+      if (change === null) return fail('bad-request');
       let made: MatchState | null = null;
       const first = await withMatch(d, req.code, async (m, now) => {
         if (!seatOf(m, token)) return fail('no-seat');
         if (m.status !== 'over') return fail('not-over');
         if (m.rematch) return { ok: true, code: m.rematch };
-        const pool = await d.store.songs(m.settings.decades);
+        const settings = change?.settings ?? m.settings;
+        const pool = await d.store.songs(settings.decades);
         const used = [...m.series.usedSongs, ...m.songs.map((s) => s.id)];
-        const songs = pickMatchSongs(pool, m.settings, m.songs.length, used, d.rng);
+        const count = change ? settings.perSet * settings.sets : m.songs.length;
+        const songs = pickMatchSongs(pool, settings, count, used, d.rng);
         if (!songs) return fail('few-songs');
-        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng, token ?? undefined)));
+        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng, token ?? undefined, change)));
         if (!made) return fail('busy');
         m.rematch = made.code;
         return { ok: true, code: made.code };

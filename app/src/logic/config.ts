@@ -149,9 +149,17 @@ export const CONFIG = {
    * passed on by message. A set opens once every player still in has finished the one before.
    */
   turns: {
-    sets: { min: 1, max: 5, default: 3 },
-    songsPerSet: { min: 3, max: 10, default: 5 },
-    /** Each set gives the players this long once it opens. Duel: a player who has not played by then loses the match. */
+    /**
+     * Songs in a game (Nathan, 2026-12-23: no more sets; one game is this many songs, and more is a rematch). Matches
+     * made before then may still have several sets (MatchSettings.sets); they finish the old way.
+     */
+    songs: { min: 3, max: 20, default: 10 },
+    /** Old matches only: the most songs a set could have. */
+    songsPerSet: { min: 3, max: 20 },
+    /**
+     * A Group is open this long from its start: anyone with the link can join and play. It ends then, or sooner when
+     * the starter ends it once everyone who joined has played (Duels have no time limit).
+     */
     turnHours: 24,
     /** Finished or closed matches (and ones nobody touched) are deleted after this many days without activity. */
     keepDays: 14,

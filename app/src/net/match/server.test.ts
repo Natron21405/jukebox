@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../../logic/config';
 import type { MatchView } from '../../logic/match';
-import { fakeMatchServer, type MatchApi } from './client';
+import { fakeMatchServer, type FakeMatchServer, type MatchApi } from './client';
 import { fakeTurnSongs } from './testSongs';
 
 const HOUR = 3_600_000;
@@ -18,12 +18,38 @@ async function playSet(api: MatchApi, code: string, token: string, n: number, ye
   return last!;
 }
 
+/** A match from before 2026-12-23, with several sets (new ones are always one set): made with all its songs, then split. */
+async function oldMatch(f: FakeMatchServer, kind: 'duel' | 'group', sets: number, perSet: number, name: string) {
+  const c = ok(await f.api.create({ game: 'closest_year', kind, settings: { songs: sets * perSet }, name }));
+  f.edit(c.code, (m) => { m.settings.sets = sets; m.settings.perSet = perSet; delete m.settings.openDay; });
+  return c;
+}
+
 describe('turn-based server: Duel', () => {
-  it('runs a 3 x 5 duel back and forth and picks a winner', async () => {
+  it('plays one game of 10 songs: the starter plays them all, the friend joins and plays, and it ends', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
+    expect(c.view.total).toBe(10);
+    expect(c.view.settings.sets).toBe(1);
+    expect(c.view.closesAt).toBeNull();
+    let v = await playSet(f.api, c.code, c.token, 10);
+    expect(v.me?.canPlay).toBe(false);
+    expect(v.status).toBe('open');
+    expect((await f.api.start(c.code, c.token)).ok).toBe(false);
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    v = await playSet(f.api, c.code, s.token, 9);
+    expect(v.status).toBe('open');
+    v = await playSet(f.api, c.code, s.token, 1);
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('done');
+    expect(v.songs.length).toBe(10);
+    expect(v.canEnd).toBe(false);
+  });
+
+  it('still plays an old 3 x 5 duel set by set and picks a winner', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = await oldMatch(f, 'duel', 3, 5, 'Nathan');
     expect(c.code).toHaveLength(CONFIG.turns.codeLength);
-    expect(c.view.total).toBe(15);
     expect(c.view.me?.canPlay).toBe(true);
     // Nathan plays set 1, then has to wait.
     let v = await playSet(f.api, c.code, c.token, 5);
@@ -62,15 +88,14 @@ describe('turn-based server: Duel', () => {
 
   it('never times out a duel: it waits, then carries on when the other player comes back', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 2, perSet: 3 }, name: 'Nathan' }));
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { songs: 6 }, name: 'Nathan' }));
     const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
     await playSet(f.api, c.code, c.token, 3, 1800);
-    await playSet(f.api, c.code, s.token, 3, 1960);
-    await playSet(f.api, c.code, s.token, 3, 1960); // Sam is through set 2, Nathan hasn't played it
+    await playSet(f.api, c.code, s.token, 6, 1960); // Sam is done, Nathan is half way
     f.advance(30 * 24 * HOUR);
     let v = ok(await f.api.view(c.code, c.token)).view;
     expect(v.status).toBe('open');
-    expect(v.sets[1].deadline).toBeNull();
+    expect(v.sets[0].deadline).toBeNull();
     await playSet(f.api, c.code, c.token, 3, 1800);
     v = ok(await f.api.view(c.code, c.token)).view;
     expect(v.status).toBe('over');
@@ -80,7 +105,7 @@ describe('turn-based server: Duel', () => {
 
   it('lets a player who lost their seat take it back by name, on an open match only', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 1, perSet: 3 }, name: 'Nathan' }));
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { songs: 3 }, name: 'Nathan' }));
     const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
     expect(await f.api.join({ code: c.code, name: 'Sam', tokens: [] })).toMatchObject({ ok: false, reason: 'full' });
     const back = ok(await f.api.join({ code: c.code, name: ' sam ', tokens: [], reclaim: true }));
@@ -95,7 +120,7 @@ describe('turn-based server: Duel', () => {
   it('keeps a duel open for its second player however long it takes', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: {}, name: 'Nathan' }));
-    await playSet(f.api, c.code, c.token, 5);
+    await playSet(f.api, c.code, c.token, 10);
     f.advance(60 * 24 * HOUR);
     const v = ok(await f.api.view(c.code, c.token)).view;
     expect(v.status).toBe('open');
@@ -121,7 +146,7 @@ describe('turn-based server: Duel', () => {
 
   it('rematch keeps both seats and a running series score', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { sets: 1, perSet: 3 }, name: 'Nathan' }));
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { songs: 3 }, name: 'Nathan' }));
     const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
     await playSet(f.api, c.code, c.token, 3, 1800);
     const v = await playSet(f.api, c.code, s.token, 3, 2000);
@@ -138,14 +163,113 @@ describe('turn-based server: Duel', () => {
     expect(back.view.me?.name).toBe('Sam');
     expect(back.view.series?.played).toBe(1);
     const sam = back.view.series!.rows.find((x) => x.name === 'Sam')!;
-    expect(sam.wins + back.view.series!.rows.find((x) => x.name === 'Nathan')!.wins).toBeLessThanOrEqual(1);
+    const nat = back.view.series!.rows.find((x) => x.name === 'Nathan')!;
+    expect(sam.wins + nat.wins).toBeLessThanOrEqual(1);
+    // The running total carries each player's points from the first game.
+    expect(sam.points).toBe(v.players.find((p) => p.name === 'Sam')!.score);
+    expect(nat.points).toBe(v.players.find((p) => p.name === 'Nathan')!.score);
+  });
+
+  it('rematch with new settings: another game, length and song mix, the same seats, the running total carries on', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'duel', settings: { songs: 3 }, name: 'Nathan' }));
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3, 1960, 'The Fake Band 0');
+    const first = await playSet(f.api, c.code, s.token, 3, 1800);
+    expect(await f.api.rematch(c.code, s.token, { game: 'party' as never, settings: {} })).toMatchObject({ ok: false, reason: 'bad-request' });
+    const r = ok(await f.api.rematch(c.code, s.token, { game: 'blitz', settings: { songs: 4, blitzSeconds: 25, popularity: 'hits' } }));
+    const m = f.peek(r.code)!;
+    expect(m.game).toBe('blitz');
+    expect(m.songs).toHaveLength(4);
+    expect(m.settings).toMatchObject({ sets: 1, perSet: 4, blitzSeconds: 25, popularity: 'hits' });
+    expect(m.settings.cyScale).toBeUndefined();
+    expect(m.players.map((p) => p.name)).toEqual(['Sam', 'Nathan']); // whoever asked goes first
+    const v = ok(await f.api.view(r.code, c.token)).view;
+    expect(v.series?.played).toBe(1);
+    expect(v.series?.rows.find((x) => x.name === 'Nathan')?.points).toBe(first.players.find((p) => p.name === 'Nathan')!.score);
+    // Asking again (either phone, any settings) finds the same rematch.
+    expect(ok(await f.api.rematch(c.code, c.token)).code).toBe(r.code);
+  });
+
+  it('a Timeline game adds wins but no points to the running total', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'timeline', kind: 'duel', settings: { songs: 3 }, name: 'Nathan' }));
+    const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    for (const t of [c.token, s.token]) for (let i = 0; i < 3; i++) {
+      const st = ok(await f.api.start(c.code, t));
+      ok(await f.api.answer(c.code, t, st.song.index, { slot: 0 }, 3000));
+    }
+    expect(ok(await f.api.view(c.code, c.token)).view.status).toBe('over');
+    const r = ok(await f.api.rematch(c.code, c.token));
+    expect(ok(await f.api.view(r.code, c.token)).view.series?.rows.every((x) => x.points === null)).toBe(true);
   });
 });
 
-describe('turn-based server: Group', () => {
+describe('turn-based server: Group (open for a day)', () => {
+  it('stays open after everyone so far has played, lets late friends join and play, and ends at the deadline', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { songs: 3 }, name: 'Priya' }));
+    expect(f.peek(c.code)!.settings.openDay).toBe(true);
+    expect(c.view.closesAt).toBe(c.view.now + CONFIG.turns.turnHours * HOUR);
+    const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3);
+    let v = await playSet(f.api, c.code, sam.token, 3);
+    expect(v.status).toBe('open'); // more friends may still come
+    expect(v.canEnd).toBe(false); // only the starter can end it
+    expect(ok(await f.api.view(c.code, c.token)).view.canEnd).toBe(true);
+    f.advance(20 * HOUR);
+    const leo = ok(await f.api.join({ code: c.code, name: 'Leo', tokens: [] }));
+    expect(ok(await f.api.view(c.code, c.token)).view.canEnd).toBe(false); // Leo hasn't played yet
+    await playSet(f.api, c.code, leo.token, 3);
+    f.advance(4 * HOUR + 1);
+    v = ok(await f.api.view(c.code, leo.token)).view;
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('done');
+    expect(v.players.every((p) => p.outAt === null)).toBe(true);
+    expect(v.winners.length).toBeGreaterThan(0);
+  });
+
+  it('the starter ends it early once everyone who joined has played; nobody can join after', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { songs: 3 }, name: 'Priya' }));
+    await playSet(f.api, c.code, c.token, 3);
+    expect(await f.api.end(c.code, c.token)).toEqual({ ok: false, reason: 'not-yet' }); // nobody else yet
+    const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    expect(await f.api.end(c.code, c.token)).toEqual({ ok: false, reason: 'not-yet' }); // Sam is still to play
+    await playSet(f.api, c.code, sam.token, 3);
+    expect(await f.api.end(c.code, sam.token)).toEqual({ ok: false, reason: 'not-yet' }); // not the starter
+    const e = ok(await f.api.end(c.code, c.token));
+    expect(e.view.status).toBe('over');
+    expect(e.view.end).toBe('ended');
+    expect(e.view.winners.length).toBeGreaterThan(0);
+    expect(await f.api.join({ code: c.code, name: 'Leo', tokens: [] })).toMatchObject({ ok: false, reason: 'over' });
+  });
+
+  it('at the deadline whoever has not finished is out; joining closes then too', async () => {
+    const f = fakeMatchServer({ songs: fakeTurnSongs() });
+    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { songs: 3 }, name: 'Priya' }));
+    const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
+    await playSet(f.api, c.code, c.token, 3);
+    await playSet(f.api, c.code, sam.token, 3);
+    f.advance(23 * HOUR);
+    const leo = ok(await f.api.join({ code: c.code, name: 'Leo', tokens: [] }));
+    await playSet(f.api, c.code, leo.token, 1); // Leo joined late: his time stretches to a day from joining
+    f.advance(2 * HOUR);
+    expect(ok(await f.api.view(c.code, null)).view.status).toBe('open');
+    expect(await f.api.join({ code: c.code, name: 'Ana', tokens: [] })).toMatchObject({ ok: false, reason: 'closed' });
+    f.advance(24 * HOUR);
+    const v = ok(await f.api.view(c.code, c.token)).view;
+    expect(v.status).toBe('over');
+    expect(v.end).toBe('done');
+    expect(v.players.find((p) => p.name === 'Leo')!.outAt).toBe(1);
+    expect(v.winners).not.toContain(v.players.find((p) => p.name === 'Leo')!.id);
+  });
+});
+
+describe('turn-based server: old Group matches with sets', () => {
   it('opens the next set at the deadline, removes who did not play, and ends when fewer than 2 are left', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { sets: 3, perSet: 3 }, name: 'Priya' }));
+    const c = await oldMatch(f, 'group', 3, 3, 'Priya');
     const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
     const leo = ok(await f.api.join({ code: c.code, name: 'Leo', tokens: [] }));
     await playSet(f.api, c.code, c.token, 3);
@@ -172,7 +296,7 @@ describe('turn-based server: Group', () => {
 
   it('lets a slow friend join after the first two finished set 1: they start from set 1, and set 2 waits for them', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { sets: 2, perSet: 3 }, name: 'Priya' }));
+    const c = await oldMatch(f, 'group', 2, 3, 'Priya');
     const sam = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
     await playSet(f.api, c.code, c.token, 3);
     await playSet(f.api, c.code, sam.token, 3);
@@ -227,7 +351,7 @@ describe('turn-based server: a song that will not play, and giving up', () => {
     expect(after.swaps).toBe(1);
     // Skipping a song not started, or a later one, is refused.
     expect((await f.api.skip(c.code, c.token, 3)).ok).toBe(false);
-    await playSet(f.api, c.code, c.token, 5);
+    await playSet(f.api, c.code, c.token, 10);
 
     // Sam joins; song 1 played fine for Nathan, so Sam's skip counts as a miss (0 points) and he moves on.
     const s = ok(await f.api.join({ code: c.code, name: 'Sam', tokens: [] }));
@@ -283,7 +407,7 @@ describe('turn-based server: a song that will not play, and giving up', () => {
 
   it('Group: a player who gives up is out and the rest play on; the last one left wins', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = ok(await f.api.create({ game: 'closest_year', kind: 'group', settings: { sets: 2, perSet: 3 }, name: 'Ana' }));
+    const c = await oldMatch(f, 'group', 2, 3, 'Ana');
     const b = ok(await f.api.join({ code: c.code, name: 'Ben', tokens: [] }));
     const d = ok(await f.api.join({ code: c.code, name: 'Cy', tokens: [] }));
     await playSet(f.api, c.code, c.token, 3);

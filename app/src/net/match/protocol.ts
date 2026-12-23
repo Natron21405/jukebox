@@ -11,7 +11,10 @@ export type MatchRequest =
   | { action: 'answer'; code: string; token: string; index: number; input: unknown; elapsedMs: number | null }
   | { action: 'skip'; code: string; token: string; index: number }
   | { action: 'give-up'; code: string; token: string }
-  | { action: 'rematch'; code: string; token: string }
+  /** `game` + `settings`: Rematch with new settings (left out: the same game and settings). */
+  | { action: 'rematch'; code: string; token: string; game?: GameMode; settings?: Record<string, unknown> }
+  /** An open Group's starter ends it early, once everyone who joined has played. */
+  | { action: 'end'; code: string; token: string }
   | { action: 'list'; items: Array<{ code: string; token: string }> };
 
 export type MatchFail = { ok: false; reason: string };

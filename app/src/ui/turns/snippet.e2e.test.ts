@@ -72,7 +72,9 @@ describe('Snippet Duel through the phone screens', () => {
 
   it('plays 2 sets of 3 with clips, passes, a reload mid-song and the other player’s clip on each result', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = await f.api.create({ game: 'snippet', kind: 'duel', settings: { sets: 2, perSet: 3 }, name: 'Nathan' });
+    // An old match with 2 sets of 3 (new games are one set): these screens still have to play them through.
+    const c = await f.api.create({ game: 'snippet', kind: 'duel', settings: { songs: 6 }, name: 'Nathan' });
+    if (c.ok) f.edit(c.code, (m) => { m.settings.sets = 2; m.settings.perSet = 3; });
     if (!c.ok) throw new Error(c.reason);
     const code = c.code;
     const title = (i: number) => f.peek(code)!.songs[i].title;

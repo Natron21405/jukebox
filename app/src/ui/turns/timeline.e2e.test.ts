@@ -73,7 +73,9 @@ describe('Timeline Duel through the phone screens', () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const nathan = phone();
     const sam = phone();
-    const c = await f.api.create({ game: 'timeline', kind: 'duel', settings: { sets: 2, perSet: 3 }, name: 'Nathan' });
+    // An old match with 2 sets of 3 (new games are one set): these screens still have to play them through.
+    const c = await f.api.create({ game: 'timeline', kind: 'duel', settings: { songs: 6 }, name: 'Nathan' });
+    if (c.ok) f.edit(c.code, (m) => { m.settings.sets = 2; m.settings.perSet = 3; });
     if (!c.ok) throw new Error(c.reason);
     matchStore(nathan.kv).put({ code: c.code, token: c.token, name: 'Nathan', game: 'timeline', kind: 'duel', savedAt: 0 });
     expect(c.view.players[0].info).toEqual({ cards: 2 });

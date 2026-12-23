@@ -12,11 +12,15 @@ export type MatchStatus = 'open' | 'over';
 /**
  * How a match ended: `done` every set was played; `expired` a set's time ran out (a Duel, or a Group with fewer than 2
  * players left); `nobody` the time ran out before a second player took a seat; `gave-up` a player gave up and fewer
- * than 2 were left playing.
+ * than 2 were left playing; `ended` the starter ended an open Group once everyone who had joined had played.
  */
-export type MatchEnd = 'done' | 'expired' | 'nobody' | 'gave-up';
+export type MatchEnd = 'done' | 'expired' | 'nobody' | 'gave-up' | 'ended';
 
-/** What the starter chose. Everything else is the party game's default. */
+/**
+ * What the starter chose. Everything else is the party game's default.
+ * A game is `perSet` songs in one set (`sets` 1). Matches made before 2026-12-23 can have several sets; the engine
+ * still plays those the old way (set k+1 opens once everyone has finished set k).
+ */
 export interface MatchSettings {
   sets: number;
   perSet: number;
@@ -34,6 +38,11 @@ export interface MatchSettings {
    * from before 2026-12-21, which finishes on the old 5/3/2/1 + 2 so its scores stay comparable.
    */
   cyScale?: 2;
+  /**
+   * Group, set when the match is made (from 2026-12-23): it stays open for CONFIG.turns.turnHours so late friends can
+   * still join, instead of ending as soon as everyone who joined has played. The starter can end it early.
+   */
+  openDay?: true;
 }
 
 /** A song inside a match (server only until a player has answered it). */
@@ -84,6 +93,10 @@ export interface SeriesState {
   /** Matches finished before this one. */
   played: number;
   wins: Record<string, number>;
+  /** Points scored in the earlier matches, by seat token (games scored in cards, Timeline, add none). Missing before 2026-12-23. */
+  points?: Record<string, number>;
+  /** Earlier matches that were scored in points (not Timeline cards). */
+  pointGames?: number;
   /** Songs used earlier in the series, so a rematch never repeats one. */
   usedSongs: string[];
 }
@@ -177,7 +190,8 @@ export interface MyView {
 export interface SeriesView {
   /** Matches in the series including this one once it is over. */
   played: number;
-  rows: Array<{ playerId: string; name: string; wins: number }>;
+  /** Total points across the series, or null when no match of it was scored in points (Timeline). */
+  rows: Array<{ playerId: string; name: string; wins: number; points: number | null }>;
 }
 
 export interface MatchView {
@@ -203,6 +217,10 @@ export interface MatchView {
   rematch: string | null;
   /** Without a seat: can a new player take one now? */
   canJoin: boolean;
+  /** Open Group: when it ends by itself (null otherwise). */
+  closesAt: number | null;
+  /** Open Group, my seat: I started it and everyone who joined has played, so I may end it now. */
+  canEnd: boolean;
   /** The game's shared public data (Timeline: the starting pair). */
   shared: unknown;
 }

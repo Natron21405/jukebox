@@ -24,7 +24,10 @@ export interface MatchApi {
   /** The clip will not play: a spare song in its place (`swapped`), or the song closes as a miss (`missed`). */
   skip(code: string, token: string, index: number): Promise<Res<{ kind: 'swapped'; song: StartedSong } | { kind: 'missed'; final: boolean; points: number; r: unknown; played: PlayedSong | null; view: MatchView }>>;
   giveUp(code: string, token: string): Promise<Res<{ view: MatchView }>>;
-  rematch(code: string, token: string): Promise<Res<{ code: string }>>;
+  /** The next game of the series; `change` picks a new game and settings (otherwise the same ones). */
+  rematch(code: string, token: string, change?: { game: GameMode; settings: Record<string, unknown> }): Promise<Res<{ code: string }>>;
+  /** An open Group's starter ends it now (everyone who joined has played). */
+  end(code: string, token: string): Promise<Res<{ view: MatchView }>>;
   list(items: Array<{ code: string; token: string }>): Promise<Res<{ views: MatchView[]; gone: string[] }>>;
 }
 
@@ -40,7 +43,8 @@ export function matchApi(send: Transport): MatchApi {
     answer: (code, token, index, input, elapsedMs) => call({ action: 'answer', code, token, index, input, elapsedMs }),
     skip: (code, token, index) => call({ action: 'skip', code, token, index }),
     giveUp: (code, token) => call({ action: 'give-up', code, token }),
-    rematch: (code, token) => call({ action: 'rematch', code, token }),
+    rematch: (code, token, change) => call({ action: 'rematch', code, token, ...(change ? { game: change.game, settings: change.settings } : {}) }),
+    end: (code, token) => call({ action: 'end', code, token }),
     list: (items) => call({ action: 'list', items }),
   };
 }
@@ -66,6 +70,8 @@ export interface FakeMatchServer {
   now(): number;
   /** The raw stored match (tests only). */
   peek(code: string): MatchState | null;
+  /** Change the stored match in place (tests only: e.g. make it an old match with several sets). */
+  edit(code: string, fn: (m: MatchState) => void): void;
 }
 
 /** The server code over an in-memory table, with its own clock. Every call goes through JSON, like the network. */
@@ -97,6 +103,7 @@ export function fakeMatchServer(o: { songs: Song[]; now?: number; rng?: Rng } = 
     setNow(ms) { clock = ms; },
     now: () => clock,
     peek: (code) => (rows.get(code) ? clone(rows.get(code)!.state) : null),
+    edit(code, fn) { const r = rows.get(code); if (r) fn(r.state); },
   };
 }
 

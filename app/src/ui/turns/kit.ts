@@ -80,7 +80,7 @@ export interface TurnSongDeps {
   answer(input: unknown, elapsedMs: number | null): Promise<AnswerRes>;
   /** The result has been seen: go on (the match page decides what comes next). */
   next(view: MatchView): void;
-  /** The result screen's button: "Next song" or "See set results". */
+  /** The result screen's button: "Next song", "See the scores" (last song) or, in an old match with sets, "See set results". */
   nextLabel: string;
   /** The clip will not play: swap it for a spare or close it as a miss (the match page takes over). */
   skip?: () => void;
@@ -101,6 +101,7 @@ export interface TurnGameScreens {
 /** "Set 2 · Song 3/5": short, so the player's name and a 4-digit score still fit beside it. */
 export function songLabel(v: MatchView, index: number): string {
   const per = v.settings.perSet;
+  if (v.settings.sets <= 1) return `Song ${index + 1}/${v.total}`;
   return `Set ${Math.floor(index / per) + 1} · Song ${(index % per) + 1}/${per}`;
 }
 

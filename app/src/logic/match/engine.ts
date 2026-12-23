@@ -16,11 +16,13 @@ import type {
  * The turn-based engine: pure functions over a MatchState. The server loads a match, calls `tick` (deadlines), then one
  * action, and saves it back. Times are server-clock epoch milliseconds, always passed in.
  *
- * The one rule for Duel and Group: set k+1 opens once every player still in has finished set k (a Duel needs both
- * seats taken, a Group at least 2 players), so nobody is ever more than one set ahead. Each set has
- * no time limit in a Duel (it waits as long as the players like). In a Group each set has CONFIG.turns.turnHours from
- * when it opens. When that runs out:
- *   Group  whoever did not finish the set is removed. With 2 or more left the next set opens; with fewer the match ends.
+ * A game is one set of songs (Nathan, 2026-12-23). A Duel ends once both seats have played them all, with no time
+ * limit. A new Group (settings.openDay) stays open for CONFIG.turns.turnHours so friends from the chat can still join
+ * and play; it ends then, or sooner when its starter ends it once everyone who joined has played (endMatch).
+ *
+ * Matches made before then can have several sets, and play on by the old rule: set k+1 opens once every player still
+ * in has finished set k, so nobody is ever more than one set ahead; in a Group each set has turnHours, after which
+ * whoever did not finish it is removed (2 or more left: the next set opens; fewer: the match ends).
  */
 
 const T = CONFIG.turns;
@@ -52,8 +54,9 @@ export function normalizeMatchSettings(raw: unknown): MatchSettings {
   const genres = Array.isArray(r.genres) ? ALL_GENRES.filter((g) => (r.genres as unknown[]).includes(g)) : [...ALL_GENRES];
   const popularity: Popularity = r.popularity === 'hits' || r.popularity === 'deep' ? r.popularity : 'everything';
   return {
-    sets: pickInt(r.sets, T.sets, T.sets.default),
-    perSet: pickInt(r.perSet, T.songsPerSet, T.songsPerSet.default),
+    // One set of `songs` (older phones still send perSet, which is the same thing for a one-set game).
+    sets: 1,
+    perSet: pickInt(r.songs ?? r.perSet, T.songs, T.songs.default),
     roundSeconds: pickInt(r.roundSeconds, L.roundSeconds, CONFIG.roundSeconds),
     blitzSeconds: pickInt(r.blitzSeconds, L.blitzSeconds, CONFIG.blitz.seconds),
     nameTarget: r.nameTarget === 'artist' ? 'artist' : 'title',
@@ -144,8 +147,10 @@ export interface CreateArgs {
 }
 
 export function createMatch(a: CreateArgs): MatchState {
-  // Every new match (a rematch of an old one too) scores Closest Year on today's scale.
-  const settings: MatchSettings = a.game === 'closest_year' ? { ...a.settings, cyScale: 2 } : a.settings;
+  // Every new match (a rematch of an old one too) scores Closest Year on today's scale, and a new Group stays open.
+  const settings: MatchSettings = { ...a.settings };
+  if (a.game === 'closest_year') settings.cyScale = 2; else delete settings.cyScale;
+  if (a.kind === 'group' && settings.sets === 1) settings.openDay = true; else delete settings.openDay;
   const m: MatchState = {
     v: 1, code: a.code, game: a.game, kind: a.kind, settings, createdAt: a.now, updatedAt: a.now,
     songs: a.songs, shared: turnRules(a.game).initShared(a.rng), players: [], openedAt: [a.now], status: 'open',
@@ -155,13 +160,16 @@ export function createMatch(a: CreateArgs): MatchState {
   return m;
 }
 
-/** The next match of a series: the same players (the same seats, so their phones know them), new songs. */
-export function rematchArgs(m: MatchState, code: string, songs: MatchSong[], now: number, rng: Rng, askedBy?: string): CreateArgs {
+/**
+ * The next match of a series: the same players (the same seats, so their phones know them), new songs, and the same
+ * game and settings unless whoever asked changed them (`change`: Rematch with new settings).
+ */
+export function rematchArgs(m: MatchState, code: string, songs: MatchSong[], now: number, rng: Rng, askedBy?: string, change?: { game: GameMode; settings: MatchSettings }): CreateArgs {
   // Everyone comes back, the ones who gave up or ran out of time too (giving up ends a game, not the series; anyone
   // who doesn't play the rematch drops out as usual). Whoever asked takes the first seat, so the invite names them.
   const seats = [...m.players].sort((a, b) => Number(b.token === askedBy) - Number(a.token === askedBy));
   return {
-    code, game: m.game, kind: m.kind, settings: m.settings, songs, now, rng,
+    code, game: change?.game ?? m.game, kind: m.kind, settings: change?.settings ?? m.settings, songs, now, rng,
     seats: seats.map((p) => ({ name: p.name, token: p.token })),
     series: seriesAfter(m),
   };
@@ -172,8 +180,17 @@ function seriesAfter(m: MatchState): SeriesState {
   const wins = { ...m.series.wins };
   const w = seriesWinner(m);
   if (w) wins[w.token] = (wins[w.token] ?? 0) + 1;
-  return { played: m.series.played + 1, wins, usedSongs: [...m.series.usedSongs, ...m.songs.map((s) => s.id)] };
+  const points = { ...(m.series.points ?? {}) };
+  let pointGames = m.series.pointGames ?? 0;
+  if (scoredInPoints(m.game)) {
+    pointGames += 1;
+    for (const p of m.players) points[p.token] = (points[p.token] ?? 0) + p.score;
+  }
+  return { played: m.series.played + 1, wins, points, pointGames, usedSongs: [...m.series.usedSongs, ...m.songs.map((s) => s.id)] };
 }
+
+/** Timeline counts cards, not points, so it adds nothing to a series' running points. */
+const scoredInPoints = (game: GameMode) => game !== 'timeline';
 
 /** A clear winner counts in the series; a shared first place counts for nobody. */
 function seriesWinner(m: MatchState): MatchPlayer | null {
@@ -218,7 +235,9 @@ export function tick(m: MatchState, now: number): boolean {
     const k = m.openedAt.length;
     const inPlay = active(m);
     const enough = m.kind === 'duel' ? m.players.length >= 2 : inPlay.length >= 2;
-    if (enough && inPlay.every((p) => finishedSet(m, p, k))) {
+    // An open Group's last set doesn't end the game when everyone so far is through: more friends may still join.
+    const stayOpen = m.settings.openDay === true && k >= m.settings.sets;
+    if (enough && !stayOpen && inPlay.every((p) => finishedSet(m, p, k))) {
       const at = Math.max(m.openedAt[k - 1], ...inPlay.map((p) => p.lastPlayedAt ?? 0));
       if (k >= m.settings.sets) finish(m, 'done', at, topOf(m, inPlay));
       else m.openedAt.push(at);
@@ -244,9 +263,13 @@ export function tick(m: MatchState, now: number): boolean {
 
 export const seatOf = (m: MatchState, token: string | null | undefined) => (token ? m.players.find((p) => p.token === token) ?? null : null);
 
-/** Can someone new take a seat? Duel: while the second seat is free. Group: while the game is on and has room. */
-export function canJoin(m: MatchState): boolean {
+/**
+ * Can someone new take a seat? Duel: while the second seat is free. Group: while the game is on and has room (an
+ * open Group: within its first turnHours; `now` left out skips that check).
+ */
+export function canJoin(m: MatchState, now?: number): boolean {
   if (m.status !== 'open') return false;
+  if (m.settings.openDay && now !== undefined && now >= m.openedAt[0] + turnMs()) return false;
   // A Group stays open to new friends for the whole game: someone who joins late starts from set 1 and catches up.
   return m.kind === 'duel' ? m.players.length < 2 : m.players.length < CONFIG.maxPlayers;
 }
@@ -270,7 +293,7 @@ export function joinMatch(m: MatchState, a: { name: string; tokens: readonly str
     const seat = key ? m.players.find((p) => nameKey(p.name) === key) : undefined;
     return seat ? { ok: true, player: seat, kind: 'resumed' } : { ok: false, reason: 'closed' };
   }
-  if (!canJoin(m)) return { ok: false, reason: m.kind === 'duel' ? 'full' : 'closed' };
+  if (!canJoin(m, a.now)) return { ok: false, reason: m.kind === 'duel' ? 'full' : 'closed' };
   const problem = checkName(m.players, a.name);
   if (problem) return { ok: false, reason: problem };
   const p = newPlayer(m, a.name, a.newToken, a.now);
@@ -406,6 +429,22 @@ export function giveUp(m: MatchState, p: MatchPlayer, now: number): { ok: true }
   return { ok: true };
 }
 
+/** An open Group's starter may end it now: at least 2 are in, and everyone who joined has played every song. */
+export function canEndMatch(m: MatchState, p: MatchPlayer | null): boolean {
+  if (!p || m.status !== 'open' || !m.settings.openDay || m.players[0] !== p) return false;
+  const inPlay = active(m);
+  return inPlay.length >= 2 && inPlay.every((q) => q.next >= total(m));
+}
+
+/** The starter ends an open Group early (no more friends can join). */
+export function endMatch(m: MatchState, p: MatchPlayer, now: number): { ok: true } | { ok: false; reason: 'over' | 'not-yet' } {
+  if (m.status !== 'open') return { ok: false, reason: 'over' };
+  if (!canEndMatch(m, p)) return { ok: false, reason: 'not-yet' };
+  finish(m, 'ended', now, topOf(m, active(m)));
+  m.updatedAt = now;
+  return { ok: true };
+}
+
 // ------------------------------------------------------------------ what a seat sees
 
 function playedSong(m: MatchState, index: number): PlayedSong {
@@ -454,7 +493,9 @@ export function viewOf(m: MatchState, token: string | null, now: number, brief =
     winners: m.winners,
     series: seriesView(m),
     rematch: m.rematch,
-    canJoin: canJoin(m),
+    canJoin: canJoin(m, now),
+    closesAt: m.status === 'open' && m.settings.openDay ? setDeadline(m, 0) : null,
+    canEnd: canEndMatch(m, me),
     shared: m.shared,
   };
 }
@@ -463,5 +504,9 @@ export function viewOf(m: MatchState, token: string | null, now: number, brief =
 function seriesView(m: MatchState) {
   if (m.series.played < 1) return null;
   const s = m.status === 'over' ? seriesAfter(m) : m.series;
-  return { played: s.played, rows: m.players.map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
+  const inPoints = (s.pointGames ?? 0) > 0;
+  return {
+    played: s.played,
+    rows: m.players.map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0, points: inPoints ? s.points?.[p.token] ?? 0 : null })),
+  };
 }

@@ -155,3 +155,6 @@
 .tb-settings { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; font-size: 16px; }
 .tb-settings dt { color: var(--muted); font-weight: 600; }
 .tb-settings dd { margin: 0; font-weight: 700; text-align: right; }
+
+/* Rematch with new settings: who plays on, instead of Duel / Group. */
+.tb-again { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.4; }

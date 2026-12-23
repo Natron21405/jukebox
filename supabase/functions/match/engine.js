@@ -138,9 +138,17 @@ var CONFIG = {
    * passed on by message. A set opens once every player still in has finished the one before.
    */
   turns: {
-    sets: { min: 1, max: 5, default: 3 },
-    songsPerSet: { min: 3, max: 10, default: 5 },
-    /** Each set gives the players this long once it opens. Duel: a player who has not played by then loses the match. */
+    /**
+     * Songs in a game (Nathan, 2026-12-23: no more sets; one game is this many songs, and more is a rematch). Matches
+     * made before then may still have several sets (MatchSettings.sets); they finish the old way.
+     */
+    songs: { min: 3, max: 20, default: 10 },
+    /** Old matches only: the most songs a set could have. */
+    songsPerSet: { min: 3, max: 20 },
+    /**
+     * A Group is open this long from its start: anyone with the link can join and play. It ends then, or sooner when
+     * the starter ends it once everyone who joined has played (Duels have no time limit).
+     */
     turnHours: 24,
     /** Finished or closed matches (and ones nobody touched) are deleted after this many days without activity. */
     keepDays: 14,
@@ -1066,8 +1074,9 @@ function normalizeMatchSettings(raw) {
   const genres = Array.isArray(r.genres) ? ALL_GENRES.filter((g) => r.genres.includes(g)) : [...ALL_GENRES];
   const popularity = r.popularity === "hits" || r.popularity === "deep" ? r.popularity : "everything";
   return {
-    sets: pickInt(r.sets, T.sets, T.sets.default),
-    perSet: pickInt(r.perSet, T.songsPerSet, T.songsPerSet.default),
+    // One set of `songs` (older phones still send perSet, which is the same thing for a one-set game).
+    sets: 1,
+    perSet: pickInt(r.songs ?? r.perSet, T.songs, T.songs.default),
     roundSeconds: pickInt(r.roundSeconds, L.roundSeconds, CONFIG.roundSeconds),
     blitzSeconds: pickInt(r.blitzSeconds, L.blitzSeconds, CONFIG.blitz.seconds),
     nameTarget: r.nameTarget === "artist" ? "artist" : "title",
@@ -1129,7 +1138,11 @@ function newPlayer(m, name, token, now) {
   };
 }
 function createMatch(a) {
-  const settings = a.game === "closest_year" ? { ...a.settings, cyScale: 2 } : a.settings;
+  const settings = { ...a.settings };
+  if (a.game === "closest_year") settings.cyScale = 2;
+  else delete settings.cyScale;
+  if (a.kind === "group" && settings.sets === 1) settings.openDay = true;
+  else delete settings.openDay;
   const m = {
     v: 1,
     code: a.code,
@@ -1152,13 +1165,13 @@ function createMatch(a) {
   for (const s of a.seats) m.players.push(newPlayer(m, s.name, s.token, a.now));
   return m;
 }
-function rematchArgs(m, code, songs, now, rng, askedBy) {
+function rematchArgs(m, code, songs, now, rng, askedBy, change) {
   const seats = [...m.players].sort((a, b) => Number(b.token === askedBy) - Number(a.token === askedBy));
   return {
     code,
-    game: m.game,
+    game: change?.game ?? m.game,
     kind: m.kind,
-    settings: m.settings,
+    settings: change?.settings ?? m.settings,
     songs,
     now,
     rng,
@@ -1170,8 +1183,15 @@ function seriesAfter(m) {
   const wins = { ...m.series.wins };
   const w = seriesWinner(m);
   if (w) wins[w.token] = (wins[w.token] ?? 0) + 1;
-  return { played: m.series.played + 1, wins, usedSongs: [...m.series.usedSongs, ...m.songs.map((s) => s.id)] };
+  const points = { ...m.series.points ?? {} };
+  let pointGames = m.series.pointGames ?? 0;
+  if (scoredInPoints(m.game)) {
+    pointGames += 1;
+    for (const p of m.players) points[p.token] = (points[p.token] ?? 0) + p.score;
+  }
+  return { played: m.series.played + 1, wins, points, pointGames, usedSongs: [...m.series.usedSongs, ...m.songs.map((s) => s.id)] };
 }
+var scoredInPoints = (game) => game !== "timeline";
 function seriesWinner(m) {
   if (m.status !== "over" || m.winners.length !== 1) return null;
   return m.players.find((p) => p.id === m.winners[0]) ?? null;
@@ -1202,7 +1222,8 @@ function tick(m, now) {
     const k = m.openedAt.length;
     const inPlay = active(m);
     const enough = m.kind === "duel" ? m.players.length >= 2 : inPlay.length >= 2;
-    if (enough && inPlay.every((p) => finishedSet(m, p, k))) {
+    const stayOpen = m.settings.openDay === true && k >= m.settings.sets;
+    if (enough && !stayOpen && inPlay.every((p) => finishedSet(m, p, k))) {
       const at = Math.max(m.openedAt[k - 1], ...inPlay.map((p) => p.lastPlayedAt ?? 0));
       if (k >= m.settings.sets) finish(m, "done", at, topOf(m, inPlay));
       else m.openedAt.push(at);
@@ -1233,8 +1254,9 @@ function tick(m, now) {
   return changed;
 }
 var seatOf = (m, token) => token ? m.players.find((p) => p.token === token) ?? null : null;
-function canJoin(m) {
+function canJoin(m, now) {
   if (m.status !== "open") return false;
+  if (m.settings.openDay && now !== void 0 && now >= m.openedAt[0] + turnMs()) return false;
   return m.kind === "duel" ? m.players.length < 2 : m.players.length < CONFIG.maxPlayers;
 }
 function joinMatch(m, a) {
@@ -1246,7 +1268,7 @@ function joinMatch(m, a) {
     const seat = key ? m.players.find((p2) => nameKey(p2.name) === key) : void 0;
     return seat ? { ok: true, player: seat, kind: "resumed" } : { ok: false, reason: "closed" };
   }
-  if (!canJoin(m)) return { ok: false, reason: m.kind === "duel" ? "full" : "closed" };
+  if (!canJoin(m, a.now)) return { ok: false, reason: m.kind === "duel" ? "full" : "closed" };
   const problem = checkName(m.players, a.name);
   if (problem) return { ok: false, reason: problem };
   const p = newPlayer(m, a.name, a.newToken, a.now);
@@ -1347,6 +1369,18 @@ function giveUp(m, p, now) {
   else tick(m, now);
   return { ok: true };
 }
+function canEndMatch(m, p) {
+  if (!p || m.status !== "open" || !m.settings.openDay || m.players[0] !== p) return false;
+  const inPlay = active(m);
+  return inPlay.length >= 2 && inPlay.every((q) => q.next >= total(m));
+}
+function endMatch(m, p, now) {
+  if (m.status !== "open") return { ok: false, reason: "over" };
+  if (!canEndMatch(m, p)) return { ok: false, reason: "not-yet" };
+  finish(m, "ended", now, topOf(m, active(m)));
+  m.updatedAt = now;
+  return { ok: true };
+}
 function playedSong(m, index) {
   const s = m.songs[index];
   const results = {};
@@ -1410,14 +1444,20 @@ function viewOf(m, token, now, brief = false) {
     winners: m.winners,
     series: seriesView(m),
     rematch: m.rematch,
-    canJoin: canJoin(m),
+    canJoin: canJoin(m, now),
+    closesAt: m.status === "open" && m.settings.openDay ? setDeadline(m, 0) : null,
+    canEnd: canEndMatch(m, me),
     shared: m.shared
   };
 }
 function seriesView(m) {
   if (m.series.played < 1) return null;
   const s = m.status === "over" ? seriesAfter(m) : m.series;
-  return { played: s.played, rows: m.players.map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0 })) };
+  const inPoints = (s.pointGames ?? 0) > 0;
+  return {
+    played: s.played,
+    rows: m.players.map((p) => ({ playerId: p.id, name: p.name, wins: s.wins[p.token] ?? 0, points: inPoints ? s.points?.[p.token] ?? 0 : null }))
+  };
 }
 
 // app/src/logic/modes.ts
@@ -1586,18 +1626,29 @@ async function handleMatch(d, req) {
         const r = giveUp(m, p, now);
         return r.ok ? { ok: true, view: viewOf(m, p.token, now) } : fail(r.reason);
       });
+    case "end":
+      return withMatch(d, req.code, (m, now) => {
+        const p = seatOf(m, tokenOf(req.token));
+        if (!p) return fail("no-seat");
+        const r = endMatch(m, p, now);
+        return r.ok ? { ok: true, view: viewOf(m, p.token, now) } : fail(r.reason);
+      });
     case "rematch": {
       const token = tokenOf(req.token);
+      const change = req.game !== void 0 || req.settings !== void 0 ? typeof req.game === "string" && hasTurnRules(req.game) ? { game: req.game, settings: normalizeMatchSettings(req.settings) } : null : void 0;
+      if (change === null) return fail("bad-request");
       let made = null;
       const first = await withMatch(d, req.code, async (m, now) => {
         if (!seatOf(m, token)) return fail("no-seat");
         if (m.status !== "over") return fail("not-over");
         if (m.rematch) return { ok: true, code: m.rematch };
-        const pool = await d.store.songs(m.settings.decades);
+        const settings = change?.settings ?? m.settings;
+        const pool = await d.store.songs(settings.decades);
         const used = [...m.series.usedSongs, ...m.songs.map((s) => s.id)];
-        const songs = pickMatchSongs(pool, m.settings, m.songs.length, used, d.rng);
+        const count = change ? settings.perSet * settings.sets : m.songs.length;
+        const songs = pickMatchSongs(pool, settings, count, used, d.rng);
         if (!songs) return fail("few-songs");
-        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng, token ?? void 0)));
+        made = made ?? await insertNew(d, (code) => createMatch(rematchArgs(m, code, songs, now, d.rng, token ?? void 0, change)));
         if (!made) return fail("busy");
         m.rematch = made.code;
         return { ok: true, code: made.code };

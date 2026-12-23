@@ -2,14 +2,13 @@ import { CONFIG } from '../config';
 import { ALL_DECADES, decadeLabel } from '../decades';
 import { modeInfo, MODE_LABELS } from '../modes';
 import { ALL_GENRES, genreLabel, POPULARITY_LABELS } from '../songMix';
-import type { MatchView, PlayerView } from './types';
+import type { MatchSettings, MatchView, PlayerView } from './types';
 
 /**
  * Words for turn-based play that several screens share: whose turn it is, the line a player sends with the link, and
  * the Your games summary. Pure; never a song, artist or year.
  */
 
-export const kindLabel = (kind: MatchView['kind']) => (kind === 'duel' ? 'Duel' : 'Group');
 
 /**
  * Every choice the starter made, for the join screen, so a friend sees the song mix before taking the challenge:
@@ -20,7 +19,7 @@ export function matchSettingsRows(v: Pick<MatchView, 'game' | 'settings'>): [str
   const info = modeInfo(v.game);
   const rows: [string, string][] = [
     ['Game', MODE_LABELS[v.game]],
-    ['Length', `${s.sets === 1 ? '1 set' : `${s.sets} sets`} of ${s.perSet} songs`],
+    ['Length', lengthText(s)],
   ];
   if (info.timer) rows.push([info.timer.label, `${info.timer.key === 'blitzSeconds' ? s.blitzSeconds : s.roundSeconds} seconds`]);
   if (info.namesTarget) rows.push(['Players name the', s.nameTarget === 'artist' ? 'Artist' : 'Song title']);
@@ -32,10 +31,15 @@ export function matchSettingsRows(v: Pick<MatchView, 'game' | 'settings'>): [str
   return rows;
 }
 
-/** "Closest Year · Duel · 3 sets of 5". */
-export function matchFacts(v: Pick<MatchView, 'game' | 'kind' | 'settings'>): string {
-  const { sets, perSet } = v.settings;
-  return `${MODE_LABELS[v.game]} · ${kindLabel(v.kind)} · ${sets === 1 ? `1 set of ${perSet}` : `${sets} sets of ${perSet}`}`;
+/** "10 songs" (an old match with sets: "3 sets of 5 songs"). */
+export const lengthText = (s: Pick<MatchSettings, 'sets' | 'perSet'>) => (s.sets > 1 ? `${s.sets} sets of ${s.perSet} songs` : `${s.perSet} songs`);
+
+/** A match made before 2026-12-23 with more than one set (the screens still talk about sets for those). */
+export const hasSets = (v: Pick<MatchView, 'settings'>) => v.settings.sets > 1;
+
+/** "Closest Year · Duel · 10 songs". */
+export function matchFacts(v: Pick<MatchView, 'game' | 'settings'>): string {
+  return `${MODE_LABELS[v.game]} · ${lengthText(v.settings)}`;
 }
 
 const inPlay = (v: MatchView) => v.players.filter((p) => p.outAt === null);
@@ -89,19 +93,28 @@ export function sendText(v: MatchView): string {
   const label = v.kind === 'duel' ? `our One Track Mind ${game} duel` : `our One Track Mind ${game} game`;
   if (!me) return `Join ${label}.`;
   if (v.status === 'over') {
-    const s = v.series ? ` Series: ${v.series.rows.map((r) => `${r.name} ${r.wins}`).join(', ')}.` : '';
+    const s = v.series ? ` Running total: ${v.series.rows.map((r) => `${r.name} ${r.points ?? r.wins}${r.points === null ? ` win${r.wins === 1 ? '' : 's'}` : ''}`).join(', ')}.` : '';
     return `Final in ${label}: ${scoreLine(v)}.${s}${v.rematch ? ' Rematch?' : ''}`;
   }
   const meP = v.players.find((p) => p.me)!;
   const done = setsDone(v, meP);
   const others = v.players.filter((p) => !p.me && p.outAt === null);
+  const waiting = waitingOn(v).filter((p) => !p.me).map((p) => p.name);
+  const joinLine = v.canJoin ? ' Tap to join.' : '';
+  if (!hasSets(v)) {
+    const played = meP.done >= v.total;
+    if (v.kind === 'duel') {
+      if (others.length === 0) return played ? `I challenge you to a One Track Mind ${game} duel. I scored ${meP.score}. Your turn.` : `I challenge you to a One Track Mind ${game} duel.`;
+      return `Your turn in ${label}.`;
+    }
+    if (!played) return `Play ${label} with us.${joinLine}`;
+    return `${me.name} scored ${meP.score} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}${joinLine}`;
+  }
   if (v.kind === 'duel') {
     if (others.length === 0) return `I challenge you to a One Track Mind ${game} duel. I've played set ${Math.max(1, done)} of ${v.settings.sets}. Your turn.`;
     if (done === 0) return `Your turn in ${label}.`;
     return `${scoreLine(v)} after set ${done}. Your turn in ${label}.`;
   }
-  const waiting = waitingOn(v).filter((p) => !p.me).map((p) => p.name);
-  const joinLine = v.canJoin ? ' Tap to join.' : '';
   if (done === 0) return `Play ${label} with us.${joinLine}`;
   return `${me.name} played set ${done} of ${v.settings.sets} in ${label}.${waiting.length ? ` Waiting on ${nameList(waiting)}.` : ''}${joinLine}`;
 }
@@ -119,13 +132,15 @@ export function listLine(v: MatchView): { text: string; tone: 'go' | 'wait' | 'd
     return { text: top.length ? `${nameList(top)} won` : 'Over', tone: 'done' };
   }
   if (phase === 'out' && v.players.find((p) => p.me)?.gaveUp) return { text: 'You gave up', tone: 'done' };
-  if (phase === 'out') return { text: `Out after set ${(v.me?.outAt ?? 1) - 1}`, tone: 'done' };
+  if (phase === 'out') return { text: hasSets(v) ? `Out after set ${(v.me?.outAt ?? 1) - 1}` : 'Out of time', tone: 'done' };
   const left = timeLeftText(v);
   if (phase === 'play') {
     const mid = v.me && v.me.next % v.settings.perSet !== 0;
     return { text: `${mid ? 'Carry on' : 'Your turn'}${left ? ` · ${left}` : ''}`, tone: 'go' };
   }
   const w = waitingOn(v).filter((p) => !p.me).map((p) => p.name);
+  if (v.canEnd) return { text: 'Everyone has played · end it or wait', tone: 'go' };
+  if (v.closesAt && !w.length) return { text: `Scores so far${left ? ` · ${left}` : ''}`, tone: 'wait' };
   if (v.players.length < 2) return { text: 'Send it to a friend', tone: 'wait' };
   return { text: w.length ? `Waiting on ${nameList(w)}` : 'Waiting', tone: 'wait' };
 }
@@ -147,11 +162,6 @@ export function seatUrl(pageUrl: string, code: string, token: string): string {
   u.search = '';
   u.hash = `#/m/${code}/seat/${encodeURIComponent(token)}`;
   return u.toString();
-}
-
-/** Seconds a set takes, roughly, for the start page ("about 4 min a turn"). */
-export function turnMinutes(perSet: number, secondsPerSong: number): number {
-  return Math.max(1, Math.round((perSet * (secondsPerSong + 15)) / 60));
 }
 
 export const MAX_GROUP = CONFIG.maxPlayers;

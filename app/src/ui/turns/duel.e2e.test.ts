@@ -10,8 +10,8 @@ import { testCtx } from '../daily/testCtx';
 import { mountHome } from '../home';
 
 /**
- * A whole Duel through the phone screens: Nathan starts it and plays set 1, sends it, Sam takes the seat and plays set 1
- * and 2, then Nathan 2 and 3, then Sam 3, and both see the final. Two phones = two separate storages, one server.
+ * A whole Duel through the phone screens: Nathan starts a 5-song game and plays it, sends it, Sam takes the seat and plays
+ * it, both see the final, then rematches. Two phones = two separate storages, one server.
  */
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function until<T>(f: () => T | null | undefined | false, what: string, tries = 200): Promise<T> {
@@ -37,13 +37,13 @@ async function open(p: Phone, f: FakeMatchServer, code: string) {
   p.stop = () => page.stop();
 }
 
-/** Play whatever songs are open: tap Play, then answer each song (a decade chip, then Lock in) and tap Next. */
+/** Play whatever songs are open: tap Play, then answer each song (a decade chip, then Lock in) and tap Next, until the songs run out. */
 async function playSet(p: Phone) {
   (await until(() => q<HTMLButtonElement>(p.root, '[data-action=play-set]'), 'Play')).click();
   await until(() => q(p.root, '[data-stage=answer]'), 'the first song');
   for (;;) {
-    await until(() => q(p.root, '[data-stage=answer]') || q(p.root, '[data-turns=set-done]'), 'a song or the set end');
-    if (q(p.root, '[data-turns=set-done]')) return;
+    await until(() => q(p.root, '[data-stage=answer]') || q(p.root, '[data-turns=wait]') || q(p.root, '[data-turns=final]'), 'a song or the end');
+    if (!q(p.root, '[data-stage=answer]')) return;
     q<HTMLButtonElement>(p.root, '[data-chip]')!.click();
     const lock = q<HTMLButtonElement>(p.root, '[data-action=lock]')!;
     expect(lock.disabled).toBe(false);
@@ -55,18 +55,22 @@ async function playSet(p: Phone) {
 describe('Duel through the phone screens', () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('starts, sends, joins, plays three sets back and forth and ends on a final with a rematch', async () => {
+  it('starts a 5-song game, sends it, the friend plays, final, rematch with a running total, and a rematch with new settings', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
     const nathan = phone();
     const sam = phone();
 
-    // Nathan: start page (defaults: Duel, Blitz, 3 sets of 5), then picks Closest Year.
+    // Nathan: start page (defaults: Duel, Blitz, 10 songs), picks Closest Year and 5 songs. No sets anywhere.
     mountStart(nathan.root, { api: f.api, kv: nathan.kv, go: (h) => { nathan.hash = h; } });
     expect([...nathan.root.querySelectorAll('[data-game]')].map((b) => b.getAttribute('data-game'))).toEqual(['blitz', 'snippet', 'closest_year', 'timeline']);
     expect(q(nathan.root, '[data-game=blitz]')!.getAttribute('aria-pressed')).toBe('true');
     q(nathan.root, '[data-game=closest_year]')!.click();
     expect(q(nathan.root, '[data-kind=duel]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(q(nathan.root, '[data-summary]')!.textContent).toContain('15 songs');
+    expect(q(nathan.root, '[data-value=songs]')!.textContent).toBe('10');
+    expect(nathan.root.textContent).not.toMatch(/\bsets?\b/i);
+    for (let i = 0; i < 5; i++) q<HTMLButtonElement>(nathan.root, '[data-step=songs-down]')!.click();
+    expect(q(nathan.root, '[data-value=songs]')!.textContent).toBe('5');
+    expect(q(nathan.root, '[data-summary]')!.textContent).toContain('No time limit');
     // No name yet: no Start bar at all (a greyed "Type your name to start" bar read as a box to tap). Typing shows it.
     const startBtn = q<HTMLButtonElement>(nathan.root, '[data-action=start-match]')!;
     expect(startBtn.hidden).toBe(true);
@@ -74,35 +78,37 @@ describe('Duel through the phone screens', () => {
     const name = q<HTMLInputElement>(nathan.root, '#turn-name')!;
     name.value = 'Nathan'; name.dispatchEvent(new Event('input'));
     expect(startBtn.hidden).toBe(false);
-    expect(startBtn.textContent).toBe('Start and play set 1');
+    expect(startBtn.textContent).toBe('Start and play');
     startBtn.click();
     await until(() => nathan.hash.startsWith('#/m/'), 'the match link');
     const code = nathan.hash.slice(4);
     expect(matchStore(nathan.kv).get(code)?.name).toBe('Nathan');
+    expect(f.peek(code)!.songs).toHaveLength(5);
 
     await open(nathan, f, code);
-    expect(q(nathan.root, '[data-turns=turn]')).not.toBeNull();
+    expect(q(nathan.root, '[data-turns=turn]')!.textContent).toContain('5 songs');
     await playSet(nathan);
-    expect(q(nathan.root, '[data-turns=set-done]')!.textContent).toContain('Set 1 done');
-    // Nathan waits: Send shares a line with no song in it.
+    // All 5 played: straight to the wait screen. Send shares a line with no song in it.
+    expect(q(nathan.root, '[data-turns=wait]')!.textContent).toContain('Send it to a friend');
+    expect(q(nathan.root, '[data-turns=wait]')!.textContent).not.toMatch(/\bset\b/i);
     q<HTMLButtonElement>(nathan.root, '[data-action=send]')!.click();
     await until(() => nathan.shared.length, 'the share');
-    expect(nathan.shared[0]).toMatch(/challenge you to a One Track Mind Closest Year duel/);
+    expect(nathan.shared[0]).toMatch(/challenge you to a One Track Mind Closest Year duel\. I scored \d+\. Your turn/);
     expect(nathan.shared[0]).toContain(`#/m/${code}`);
     expect(nathan.shared[0]).not.toMatch(/Paper Lantern|Fake Band/);
 
-    // Sam opens the link: the challenge, a name, then set 1 (seeing Nathan's answers) and on into set 2.
+    // Sam opens the link: the challenge and the settings, a name, then the 5 songs (seeing Nathan's answers).
     await open(sam, f, code);
     expect(q(sam.root, '[data-turns=claim]')!.textContent).toContain('Nathan challenged you');
-    // The starter's choices are on the join screen, before Sam takes the challenge.
     const settings = q(sam.root, '[data-settings]')!.textContent!;
-    for (const part of ['Closest Year', '3 sets of 5 songs', 'Decades', 'All decades', 'Genres', 'All genres', 'Songs']) expect(settings).toContain(part);
+    for (const part of ['Closest Year', '5 songs', 'Decades', 'All decades', 'Genres', 'All genres', 'Songs']) expect(settings).toContain(part);
     const sn = q<HTMLInputElement>(sam.root, '#turn-name')!;
     sn.value = 'Sam'; sn.dispatchEvent(new Event('input'));
     q<HTMLButtonElement>(sam.root, '[data-action=join-match]')!.click();
     await until(() => q(sam.root, '[data-turns=turn]'), 'Sam’s turn');
     (await until(() => q<HTMLButtonElement>(sam.root, '[data-action=play-set]'), 'Play')).click();
     await until(() => q(sam.root, '[data-stage=answer]'), 'Sam’s first song');
+    expect(q(sam.root, '[data-round-label]')!.textContent).toBe('Song 1/5');
     q<HTMLButtonElement>(sam.root, '[data-chip]')!.click();
     q<HTMLButtonElement>(sam.root, '[data-action=lock]')!.click();
     await until(() => q(sam.root, '[data-stage=result]'), 'Sam’s first result');
@@ -112,44 +118,68 @@ describe('Duel through the phone screens', () => {
       await until(() => q(sam.root, '[data-stage=answer]'), 'song');
       q<HTMLButtonElement>(sam.root, '[data-chip]')!.click();
       q<HTMLButtonElement>(sam.root, '[data-action=lock]')!.click();
-      (await until(() => q<HTMLButtonElement>(sam.root, '[data-stage=result] [data-action=next]'), 'result')).click();
+      const next = await until(() => q<HTMLButtonElement>(sam.root, '[data-stage=result] [data-action=next]'), 'result');
+      if (i === 3) expect(next.textContent).toBe('See the scores');
+      next.click();
     }
-    await until(() => q(sam.root, '[data-turns=set-done]'), 'Sam set 1 done');
-    expect(q(sam.root, '[data-action=play-set]')!.textContent).toContain('Play set 2');
-    await playSet(sam);
-    q<HTMLButtonElement>(sam.root, '[data-action=send]')!.click();
-    await until(() => sam.shared.length, 'Sam’s share');
-    expect(sam.shared[0]).toMatch(/after set 2\. Your turn/);
-
-    // Nathan's link: his turn for set 2, then 3 straight after.
-    await open(nathan, f, code);
-    expect(q(nathan.root, '[data-turns=turn]')!.getAttribute('data-set')).toBe('2');
-    await playSet(nathan);
-    await playSet(nathan);
-    expect(q(nathan.root, '[data-turns=set-done]')!.getAttribute('data-set')).toBe('3');
-
-    // Sam plays set 3: the final for both.
-    await open(sam, f, code);
-    await playSet(sam);
-    (await until(() => q<HTMLButtonElement>(sam.root, '[data-action=see-final]'), 'See the final')).click();
-    expect(q(sam.root, '[data-turns=final]')!.getAttribute('data-end')).toBe('done');
+    // The final: this game's scores, the songs, and two ways to rematch.
+    const fin = await until(() => q(sam.root, '[data-turns=final]'), 'the final');
+    expect(fin.getAttribute('data-end')).toBe('done');
+    expect(q(sam.root, '.tb-songs')!.querySelectorAll('.tb-song').length).toBe(5);
+    expect(q(sam.root, '[data-action=rematch-new]')).not.toBeNull();
     await open(nathan, f, code);
     expect(q(nathan.root, '[data-turns=final]')).not.toBeNull();
-    expect(q(nathan.root, '.tb-songs')!.querySelectorAll('.tb-song').length).toBe(15);
+    const first = ok(await f.api.view(code, null)).view.players;
 
-    // Rematch: both phones land in the same new match, and the home page lists both games.
+    // Rematch (same settings): both phones land in the same new match.
     q<HTMLButtonElement>(nathan.root, '[data-action=rematch]')!.click();
     await until(() => nathan.hash !== '#/' && nathan.hash !== `#/m/${code}` && nathan.hash, 'the rematch link');
     const again = nathan.hash.slice(4);
     expect(again).not.toBe(code);
+    expect(f.peek(again)!.songs).toHaveLength(5);
+    await open(nathan, f, again);
+    await playSet(nathan);
     await open(sam, f, again);
     expect(q(sam.root, '[data-turns=turn]')).not.toBeNull(); // Sam's phone found its seat with no name typed
+    await playSet(sam);
+    // Its final: this game's scores, then the running total (points from both games, and wins).
+    await until(() => q(sam.root, '[data-turns=final]'), 'the second final');
+    expect(sam.root.textContent).toContain('This game');
+    expect(sam.root.textContent).toContain('Running total');
+    const second = ok(await f.api.view(again, null)).view.players;
+    const total = (who: string) => first.find((p) => p.name === who)!.score + second.find((p) => p.name === who)!.score;
+    expect(q(sam.root, '[data-series-player=Sam] .tb-pts')!.textContent).toBe(total('Sam').toLocaleString('en-US'));
+    expect(q(sam.root, '[data-series-player=Nathan] .tb-pts')!.textContent).toBe(total('Nathan').toLocaleString('en-US'));
+
+    // Rematch with new settings: the setup page, filled in, without Duel/Group or a name.
+    q<HTMLButtonElement>(sam.root, '[data-action=rematch-new]')!.click();
+    expect(sam.hash).toBe(`#/turns/again/${again}`);
     await sam.stop?.();
+    mountStart(sam.root, { api: f.api, kv: sam.kv, go: (h) => { sam.hash = h; }, again });
+    await until(() => q(sam.root, '[data-again]'), 'the rematch setup');
+    expect(q(sam.root, '[data-again]')!.textContent).toContain('With Nathan');
+    expect(q(sam.root, '[data-kind]')).toBeNull();
+    expect(q(sam.root, '#turn-name')).toBeNull();
+    expect(q(sam.root, '[data-game=closest_year]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(sam.root, '[data-value=songs]')!.textContent).toBe('5');
+    q(sam.root, '[data-game=blitz]')!.click();
+    q<HTMLButtonElement>(sam.root, '[data-step=songs-down]')!.click();
+    const go = q<HTMLButtonElement>(sam.root, '[data-action=start-match]')!;
+    expect(go.textContent).toBe('Start the rematch');
+    go.click();
+    await until(() => sam.hash.startsWith('#/m/') && sam.hash !== `#/m/${again}`, 'the new rematch');
+    const third = sam.hash.slice(4);
+    expect(f.peek(third)!.game).toBe('blitz');
+    expect(f.peek(third)!.songs).toHaveLength(4);
+    expect(f.peek(third)!.series.played).toBe(2);
+    // Nathan's "Rematch" on the old final now goes to that one.
+    expect(ok(await f.api.rematch(again, matchStore(nathan.kv).get(again)!.token)).code).toBe(third);
+
+    // The home page lists the games.
     const home = document.createElement('div');
     document.body.append(home);
     mountHome(home, testCtx(sam.kv), f.api);
-    await until(() => home.querySelectorAll('[data-your-games] .yg-row[data-tone]').length === 2 && home.querySelector('[data-tone=go]'), 'Your games');
-    expect(home.querySelector('[data-tone=go]')!.getAttribute('data-match')).toBe(again);
+    await until(() => home.querySelector(`[data-match="${third}"][data-tone=go]`), 'Your games: my turn in the newest rematch');
   });
   it('a rejoin link takes the seat back on another phone and leaves the address bar', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });

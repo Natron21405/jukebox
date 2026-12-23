@@ -67,7 +67,9 @@ describe('Blitz Duel through the phone screens', () => {
 
   it('plays 2 sets of 3: tries, waits, ghost race, reloads, final', async () => {
     const f = fakeMatchServer({ songs: fakeTurnSongs() });
-    const c = await f.api.create({ game: 'blitz', kind: 'duel', settings: { sets: 2, perSet: 3, blitzSeconds: 20 }, name: 'Nathan' });
+    // An old match with 2 sets of 3 (new games are one set): these screens still have to play them through.
+    const c = await f.api.create({ game: 'blitz', kind: 'duel', settings: { songs: 6, blitzSeconds: 20 }, name: 'Nathan' });
+    if (c.ok) f.edit(c.code, (m) => { m.settings.sets = 2; m.settings.perSet = 3; });
     if (!c.ok) throw new Error(c.reason);
     const code = c.code;
     const nathan = phone();

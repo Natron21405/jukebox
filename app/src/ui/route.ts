@@ -6,7 +6,7 @@ import { cleanCode } from '../net/daily/server';
 
 export type HowTab = 'about' | 'closest-year' | 'timeline' | 'blitz' | 'snippet' | 'host';
 export type Route = { page: 'home' } | { page: 'host'; silly?: true; family?: true } | { page: 'phone'; code: string } | { page: 'how'; tab: HowTab }
-  | { page: 'turns' } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' } | DailyRoute;
+  | { page: 'turns'; again?: string } | { page: 'match'; code: string; seat?: string } | { page: 'legal'; doc: 'terms' | 'privacy' } | DailyRoute;
 
 /** The Daily, leagues and profile pages. `date`: a Daily finished after midnight (default today's). */
 export type DailyRoute =
@@ -57,7 +57,7 @@ export function parseRoute(hash: string): Route {
     return { page: 'host' };
   }
   if (parts[0] === 'how') return { page: 'how', tab: HOW_TABS.find((t) => t === parts[1]) ?? HOW_TABS[0] };
-  if (parts[0] === 'turns') return { page: 'turns' };
+  if (parts[0] === 'turns') return parts[1] === 'again' && parts[2] ? { page: 'turns', again: parts[2] } : { page: 'turns' };
   if (parts[0] === 'terms' || parts[0] === 'privacy') return { page: 'legal', doc: parts[0] };
   if (parts[0] === 'm' && parts[1]) {
     const code = cleanMatchCode(safeDecode(parts[1]));

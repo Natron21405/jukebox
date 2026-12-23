@@ -34,7 +34,7 @@ export function mountHub(root: HTMLElement, c: DailyCtx): DailyPage {
     const out = going ? ranOut(half, v) : null;
     const what = half === 'blitz' ? `${D.songsPerHalf} songs · name the title · ${D.blitzSeconds} s each` : `${D.songsPerHalf} songs · year and artist · ${D.roundSeconds} s each`;
     return h('section', { class: `d-card d-game${v.done ? '' : ' d-hot'}`, 'data-game': half, 'data-state': v.done ? 'done' : going ? 'going' : 'new' },
-      h('div', { class: 'd-stack' }, row('', h('b', { class: 'd-sp d-gname' }, HALF_NAME[half]), h('span', { class: 'd-of' }, going ? `${v.played} of ${D.songsPerHalf} used` : `up to ${points(D.halfMax)}`)),
+      h('div', { class: 'd-stack' }, row('', h('b', { class: 'd-sp d-gname' }, HALF_NAME[half]), going ? h('span', { class: 'd-of' }, `${v.played} of ${D.songsPerHalf} used`) : null),
         going ? null : h('p', { class: 'd-mut d-15' }, what)),
       going ? dots(half, v, null) : null,
       out ? h('p', { class: 'd-mut d-15' }, `Song ${out} ran out while you were away.`) : null,
@@ -57,7 +57,7 @@ export function mountHub(root: HTMLElement, c: DailyCtx): DailyPage {
       h('a', { class: 'd-card d-c2 d-pc', href: YESTERDAY_HASH },
         row('', label(`Yesterday’s Daily · #${y.number}`), h('span', { class: 'd-sp' }), h('span', { class: 'd-more-songs' }, 'See the songs', icon('chevronRight', 16))),
         h('div', { class: 'd-ydaywide' },
-          h('span', { class: 'd-stack' }, num(summary.total), h('span', { class: 'd-mut' }, `out of ${points(D.halfMax * 2)}`)),
+          h('span', { class: 'd-stack' }, num(summary.total), h('span', { class: 'd-mut' }, 'points')),
           h('span', { class: 'd-ydayhalves' }, part('Blitz', 'blitz', blitz, summary.blitz), part('Closest Year', 'closest_year', cy, summary.closestYear)))),
     ];
   }
@@ -72,7 +72,7 @@ export function mountHub(root: HTMLElement, c: DailyCtx): DailyPage {
       h('div', { class: 'd-cols' }, col('d-main',
         h('div', { class: 'd-stack d-title' }, label(`Daily #${t.number} · ${longDay(t.date)}`, 'd-pink'), h('h1', { class: 'd-h1' }, 'Today’s Daily')),
         h('div', { class: 'd-games' }, gameCard(t, 'blitz'), gameCard(t, 'closest_year')),
-        some ? h('section', { class: 'd-card d-c2' }, row('', h('b', { class: 'd-sp' }, 'Today’s score'), h('b', { class: 'd-num', style: 'font-size:22px' }, points(me!.summary.total)), h('span', { class: 'd-mut d-15' }, `/ ${points(D.halfMax * 2)}`)),
+        some ? h('section', { class: 'd-card d-c2' }, row('', h('b', { class: 'd-sp' }, 'Today’s score'), h('b', { class: 'd-num', style: 'font-size:22px' }, points(me!.summary.total))),
           both ? button('Results', { look: 'pri', size: 'sm', href: RESULTS_HASH, action: 'results' }) : null) : null,
         ...(yesterday ? yesterdayCard(yesterday) : []),
         h('p', { class: 'd-howfoot' }, h('a', { class: 'd-pillbtn', href: DAILY_HOW_HASH, 'data-action': 'how' }, icon('help', 18), 'How to play'))),
@@ -127,7 +127,7 @@ export function railLeagues(leagues: LeagueSummary[], both: boolean, only: strin
 /** `then`: opened by the very first Play; its button goes on to that game. */
 export function mountDailyHow(root: HTMLElement, c: DailyCtx, then?: Half): DailyPage {
   if (then) { warmUp(); void needToken(c); } // Play was tapped already: be ready for "Got it"
-  const step = (n: number, title: string, phone: string, wideText: string) => h('section', { class: 'd-card d-step' }, h('span', { class: 'd-tag' }, n),
+  const step = (n: number, title: string, phone: string, wideText = phone) => h('section', { class: 'd-card d-step' }, h('span', { class: 'd-tag' }, n),
     h('div', { class: 'd-sp d-stack' }, h('b', {}, title), h('p', { class: 'd-ph' }, phone), h('p', { class: 'd-pc' }, wideText)));
   const bar = (what: string, pts: number, of: number, kind: string, plus = '') => row('', h('span', { class: 'd-what' }, what),
     h('span', { class: 'd-meter' }, h('i', { class: `d-t-${kind}`, style: `width:${(pts / of) * 100}%` })), num(`${plus}${points(pts)}`));
@@ -148,8 +148,7 @@ export function mountDailyHow(root: HTMLElement, c: DailyCtx, then?: Half): Dail
           `Name the song title before ${D.blitzSeconds} seconds run out. You get ${CONFIG.blitz.maxTries} tries. A right answer scores 1,000 down to 500, faster is better.`),
         step(2, `Closest Year · ${D.songsPerHalf} songs`, `Guess the year, type the artist. ${D.roundSeconds} seconds.`,
           `Guess the year it came out and type the artist. ${D.roundSeconds} seconds a song. Closer years score more, and the right artist adds ${D.cyArtistPoints}.`),
-        step(3, `One score out of ${points(D.halfMax * 2)}`, `Each song is worth up to ${points(songMax)} points. Play both games once each, in any order.`,
-          `Each song is worth up to ${points(songMax)} points, so each game is worth up to ${points(D.halfMax)}. Play both games once each, in any order.`),
+        step(3, `One score out of ${points(D.halfMax * 2)}`, `Each song is worth up to ${points(songMax)} points. Play both games once each, in any order.`),
         then ? null : step(4, 'Leagues and streaks', 'Your score shows in all your leagues. Play both games every day to keep your streak.',
           'Start a league or join one from a friend’s link. Your score shows in all your leagues. Play both games every day to keep your streak.'),
         h('div', { class: 'd-pc d-got' }, button(then ? 'Got it, let’s play' : 'Got it', { look: 'pri', onClick: go }))),

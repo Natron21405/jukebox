@@ -112,7 +112,7 @@ export function shareLines(a: { number: number; summary: DaySummary; streak: num
   const { blitz, closestYear, total } = a.summary;
   return [
     `One Track Mind Daily #${a.number}`,
-    ...(blitz !== null && closestYear !== null ? [`${points(total)} / ${points(CONFIG.daily.halfMax * 2)}${a.streak > 0 ? ` 🔥${a.streak}` : ''}`] : []),
+    ...(blitz !== null && closestYear !== null ? [`${points(total)} points${a.streak > 0 ? ` 🔥${a.streak}` : ''}`] : []),
     ...(blitz !== null ? [row('blitz', a.blitz, blitz)] : []),
     ...(closestYear !== null ? [row('closest_year', a.closestYear, closestYear)] : []),
     a.site,

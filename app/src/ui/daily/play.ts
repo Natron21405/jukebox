@@ -413,7 +413,7 @@ function blitzStage(f: Flow, index: number): Stage {
     const ticking = songClock(d, (ms) => {
       paintTime(body, ms, s.limitMs);
       // Just before time runs out, send what is typed, once, so a half-sent answer still counts.
-      if (!autoSent && clock?.running() && !busy && !over && ms <= CONFIG.guessing.autoSendMs) { autoSent = true; box.autoSend(); }
+      if (!autoSent && clock?.running() && !busy && !over && !box.lockedOut() && ms <= CONFIG.guessing.autoSendMs) { autoSent = true; box.autoSend(); }
     }, () => { over = true; box.setDisabled(true, 'Time’s up'); if (!busy) void giveUp(); });
     clock = ticking;
     ticking.paint();

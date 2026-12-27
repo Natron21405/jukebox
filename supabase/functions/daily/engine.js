@@ -272,7 +272,9 @@ var CONFIG = {
     /** Small words a title guess may leave out (one of them, in a title of 3 or more words): "Rock Around Clock". */
     titleFillerWords: ["the", "a", "an", "of", "to", "in", "on", "at", "for", "and", "or", "with", "from", "by", "o"],
     /** A surname alone is accepted only if it has at least this many letters. */
-    minSurnameLength: 4
+    minSurnameLength: 4,
+    /** Artists everyone calls by a first name: it counts for the full name on every song (their surname already does). */
+    knownAs: { "Kanye West": ["Kanye"] }
   },
   /** The Daily: one hand-picked Blitz Daily and one Closest Year Daily a day, the same for everyone, compared in leagues. */
   daily: {
@@ -578,13 +580,14 @@ function tokenize(raw) {
   const s = raw.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/&/g, " and ").replace(/['’`]/g, "").replace(/[,/+;]/g, " , ").replace(/[^\p{L}\p{N},]+/gu, " ").trim();
   return s ? nameWordForms(s.split(" ")) : [];
 }
+var shortNames = (rawName) => Object.entries(CONFIG.matcher.knownAs).filter(([full]) => normalizeName(full) === normalizeName(rawName)).flatMap(([, names]) => names.map((n) => ({ name: normalizeName(n), alias: true })));
 function matchArtist(guess, info) {
   const words = tokenize(guess);
   if (!words.some((w) => w !== BREAK)) return NO;
   const mains = [];
   for (const a of info.artists) {
     const n = normalizeName(a);
-    if (n) mains.push({ name: n, alias: false });
+    if (n) mains.push({ name: n, alias: false }, ...shortNames(a));
   }
   if (info.artists.length > 1) mains.push({ name: normalizeName(info.artists.join(" and ")), alias: false });
   for (const a of info.artistAliases ?? []) {
@@ -603,7 +606,7 @@ function matchArtist(guess, info) {
   const featured = [];
   for (const a of info.featuredArtists ?? []) {
     const n = normalizeName(a);
-    if (n) featured.push({ name: n, alias: false });
+    if (n) featured.push({ name: n, alias: false }, ...shortNames(a));
   }
   const mainSurnames = [...info.artists.map((a) => surnameOf(a, info)).filter((x) => !!x), ...leaderSurnames];
   const featuredSurnames = (info.featuredArtists ?? []).map((a) => surnameOf(a, info)).filter((x) => !!x);

@@ -22,7 +22,7 @@ export interface GuessBoxOptions {
   placeholder: string;
   /** Suggestions for what has been typed (Suggester.suggest), or [] while the list is still loading. */
   suggest: (typed: string) => string[];
-  /** Send a guess (typed and Submit, Enter, or a tapped suggestion). Ignored while disabled or locked out. */
+  /** Send a guess (typed and Submit, Enter, or a tapped suggestion). Never called while disabled or locked out. */
   onSubmit: (text: string) => void;
   /** The button's label (Blitz "Submit", Snippet "Lock in"). Change it later with setSubmitLabel. */
   submitLabel?: string;
@@ -72,10 +72,13 @@ export interface GuessBox {
   /** Turn sending off (the box stays focusable, so the keyboard does not jump) or back on. `reason` goes on the button. */
   setDisabled(off: boolean, reason?: string): void;
   /**
-   * Lock the box until `untilMs` (on the `now` clock) with a visible countdown: "Not it · try again in 3".
+   * Stop sending until `untilMs` (on the `now` clock) with a visible countdown: "Not it · try again in 3". Typing goes on,
+   * and a tapped suggestion only fills the box, so the next answer is ready to send the moment it opens.
    * `onDone` runs when it opens again. A new lockout or setDisabled(false) replaces it.
    */
   lockout(untilMs: number, now: () => number, text: (secondsLeft: number) => string, onDone?: () => void): void;
+  /** Is a lockout counting down? */
+  lockedOut(): boolean;
   /** Stop timers (the screen is going away). */
   destroy(): void;
 }
@@ -126,7 +129,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   let listKey = '';
   const paintList = () => {
     const typed = input.value;
-    const names = off || locked || typed.trim().length < (o.pile ? 3 : 1) ? [] : o.suggest(typed).slice(0, CONFIG.guessing.suggestions);
+    const names = off || typed.trim().length < (o.pile ? 3 : 1) ? [] : o.suggest(typed).slice(0, CONFIG.guessing.suggestions);
     // The game repaints the box many times a second: only rebuild the buttons when they change, or a tap that lands
     // between pointerdown and click hits a button that was just replaced and does nothing (it took several taps).
     const key = JSON.stringify(names);
@@ -136,7 +139,11 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
       class: 'ph-suggest guess-pick', type: 'button', 'data-suggestion': n,
       // pointerdown keeps the keyboard up on phones (the input does not lose focus before the tap lands)
       onpointerdown: (e: Event) => e.preventDefault(),
-      onclick: () => { if (off || locked) return; input.value = n; o.onSubmit(n); },
+      onclick: () => {
+        if (off) return;
+        if (locked) setText(n); // the wait after a miss: ready in the box, sent with Submit once it is over
+        else { input.value = n; o.onSubmit(n); }
+      },
     }, n))));
     // Silly mode keeps the list's space even when empty, so the pile under it never jumps mid-drag.
     if (o.pile) list.classList.toggle('pile-none', names.length === 0);
@@ -169,10 +176,10 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
     input.dispatchEvent(new Event('input'));
   };
   input.addEventListener('input', () => { keep(); paintList(); paintButton(); paintTiles(); });
-  // While closed (Get ready, Checking, a wait after a miss, Paused) the box keeps focus and the keyboard, so a player can
+  // While closed (Get ready, Checking, Paused; not the wait after a miss, which only stops sending) the box keeps focus and the keyboard, so a player can
   // tap it early and be ready the moment it opens; only the typing itself is refused. (A read-only box would not bring
   // the iPhone keyboard up at all, and the page cannot raise it later without another tap.)
-  const closed = () => off || locked;
+  const closed = () => off;
   const refuse = (e: Event) => { if (closed()) e.preventDefault(); };
   input.addEventListener('beforeinput', refuse);
   input.addEventListener('paste', refuse);
@@ -196,7 +203,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
     status.hidden = text === '';
     status.dataset.kind = kind;
   };
-  const stopLock = () => { clearInterval(lockTimer); lockTimer = undefined; locked = false; el.classList.remove('locked'); paintClosed(); };
+  const stopLock = () => { clearInterval(lockTimer); lockTimer = undefined; locked = false; el.classList.remove('locked'); };
 
   return {
     el, input,
@@ -219,13 +226,11 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
       stopLock();
       locked = true;
       el.classList.add('locked');
-      paintClosed();
       const tick = () => {
         const left = untilMs - now();
         if (left <= 0) {
           stopLock();
-          paintClosed();
-          paintList(); paintButton();
+          paintButton();
           onDone?.();
           return;
         }
@@ -237,6 +242,7 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
       tick();
       if (locked) lockTimer = setInterval(tick, 100);
     },
+    lockedOut: () => locked,
     destroy() { stopLock(); gone = true; pile?.destroy(); pile = null; },
   };
 }

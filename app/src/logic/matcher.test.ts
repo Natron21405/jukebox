@@ -195,3 +195,19 @@ describe('multi-artist guesses (made-up songs)', () => {
     expect(matchArtist('', solofeat)).toMatchObject({ matched: false, reason: 'no-match' });
   });
 });
+
+describe('short names everyone uses (CONFIG.matcher.knownAs)', () => {
+  const west = { artists: ['Kanye West'] };
+  it.each([['kanye', true], ['Kanye', true], ['kayne', true], ['west', true], ['kanye west', true], ['kan', false], ['kanye east', false]])('%s -> %s', (typed, ok) => {
+    expect(isArtistMatch(typed, west)).toBe(ok);
+  });
+  it('works beside other artists, and stays neutral when featured', () => {
+    expect(isArtistMatch('kanye', { artists: ['Velvet Comets', 'Kanye West'] })).toBe(true);
+    const guest = { artists: ['Velvet Comets'], featuredArtists: ['Kanye West'] };
+    expect(isArtistMatch('kanye', guest)).toBe(false);
+    expect(isArtistMatch('velvet comets, kanye', guest)).toBe(true);
+  });
+  it('other artists’ first names still do not count', () => {
+    expect(isArtistMatch('zed', { artists: ['Zed Quartz'] })).toBe(false);
+  });
+});

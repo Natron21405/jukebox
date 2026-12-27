@@ -291,6 +291,8 @@ export const CONFIG = {
     titleFillerWords: ['the', 'a', 'an', 'of', 'to', 'in', 'on', 'at', 'for', 'and', 'or', 'with', 'from', 'by', 'o'] as ReadonlyArray<string>,
     /** A surname alone is accepted only if it has at least this many letters. */
     minSurnameLength: 4,
+    /** Artists everyone calls by a first name: it counts for the full name on every song (their surname already does). */
+    knownAs: { 'Kanye West': ['Kanye'] } as Readonly<Record<string, ReadonlyArray<string>>>,
   },
 
   /** The Daily: one hand-picked Blitz Daily and one Closest Year Daily a day, the same for everyone, compared in leagues. */

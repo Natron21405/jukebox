@@ -50,17 +50,36 @@ describe('artist suggestions (Closest Year, Timeline)', () => {
     expect(shown()).toEqual([]);
   });
 
-  it('closes when the box loses focus or time is up (read-only)', async () => {
-    const { input, type, shown } = await make();
+  it('a tap still lands when the box lost its focus first (keyboard put away, or the phone dropped it)', async () => {
+    const { input, box, type, shown } = await make();
     type('velv');
-    expect(shown().length).toBe(2);
+    const button = box.querySelector<HTMLButtonElement>('[data-suggestion="Velvet Harbor"]')!;
     input.blur();
+    expect(shown().length).toBe(2);
+    expect(button.isConnected).toBe(true); // the same button, not a rebuilt one
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    button.click();
+    expect(input.value).toBe('Velvet Harbor');
     expect(shown()).toEqual([]);
-    input.focus();
-    expect(shown().length).toBe(2);
-    input.readOnly = true;
+  });
+
+  it('closes on a touch anywhere else, on Enter, on Escape and when time is up (read-only)', async () => {
+    const { input, type, shown } = await make();
+    const reopen = () => { input.dispatchEvent(new Event('focus')); expect(shown().length).toBe(2); };
+    type('velv');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(shown()).toEqual([]);
+    for (const key of ['Enter', 'Escape']) {
+      reopen();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      expect(shown()).toEqual([]);
+    }
+    reopen();
     input.blur();
-    input.focus();
+    input.readOnly = true;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shown()).toEqual([]);
+    input.dispatchEvent(new Event('focus'));
     expect(shown()).toEqual([]);
   });
 

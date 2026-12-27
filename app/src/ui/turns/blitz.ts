@@ -57,7 +57,7 @@ export function blitzSong(d: TurnSongDeps) {
   const ticker = setInterval(() => {
     paintPoints();
     // Just before time runs out, send what is typed (if anything), once, so a half-sent answer still counts.
-    if (!autoSent && startedAt !== null && !busy && !done && !timeUp && timer.left() <= CONFIG.guessing.autoSendMs) {
+    if (!autoSent && startedAt !== null && !busy && !done && !timeUp && !box.lockedOut() && timer.left() <= CONFIG.guessing.autoSendMs) {
       autoSent = true;
       box.autoSend();
     }

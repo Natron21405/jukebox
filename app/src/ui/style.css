@@ -1261,7 +1261,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .guess-status[data-kind=wrong] { color: var(--miss); }
 .guess-status[data-kind=right] { color: var(--correct); }
 .guess-status[data-kind=muted] { color: var(--muted); }
-.guess-box.locked .ph-input, .guess-box.off .ph-input { opacity: 0.6; }
+.guess-box.off .ph-input { opacity: 0.6; }
 
 /* Blitz on the phone */
 .ph.bz .ph-head { padding-bottom: 12px; }

@@ -62,6 +62,30 @@ describe('guess box', () => {
     expect(e2.defaultPrevented).toBe(false);
   });
 
+  it('during the wait after a miss: typing goes on, a tap only fills the box, nothing sends until it is over', () => {
+    vi.useFakeTimers();
+    const { box, sent, type, submit } = make();
+    const button = box.el.querySelector<HTMLButtonElement>('[data-action=submit-guess]')!;
+    let t = 0;
+    box.lockout(3000, () => t, (s) => `wait ${s}`);
+    expect(box.lockedOut()).toBe(true);
+    const e = new Event('beforeinput', { cancelable: true });
+    box.input.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    type('pap');
+    box.el.querySelector<HTMLButtonElement>('[data-suggestion="Paper Moon Parade"]')!.click();
+    expect(box.value()).toBe('Paper Moon Parade');
+    submit();
+    expect(sent).toEqual([]);
+    expect(button.disabled).toBe(true);
+    t = 3000; vi.advanceTimersByTime(200); vi.useRealTimers();
+    expect(box.lockedOut()).toBe(false);
+    expect(button.disabled).toBe(false);
+    submit();
+    expect(sent).toEqual(['Paper Moon Parade']);
+    box.destroy();
+  });
+
   it('autoSend sends what is in the box when time runs out, and nothing when empty or locked out', () => {
     const { box, sent, type } = make();
     expect(box.autoSend()).toBe(false);

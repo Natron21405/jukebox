@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Suggester } from '../logic/suggest';
 import { artistBox } from './artistSuggest';
 import { artistInput } from './phoneKit';
@@ -20,6 +20,8 @@ async function make(start = '') {
   const list = () => box.querySelector<HTMLElement>('.artist-suggest')!;
   return { input, box, type, shown, list, typed };
 }
+
+const touch = (type: string, el: Element, y = 0) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 5, clientY: y }));
 
 describe('artist suggestions (Closest Year, Timeline)', () => {
   it('shows nothing until something is typed', async () => {
@@ -57,9 +59,36 @@ describe('artist suggestions (Closest Year, Timeline)', () => {
     input.blur();
     expect(shown().length).toBe(2);
     expect(button.isConnected).toBe(true); // the same button, not a rebuilt one
-    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    touch('pointerdown', button); touch('pointerup', button);
     button.click();
     expect(input.value).toBe('Velvet Harbor');
+    expect(shown()).toEqual([]);
+  });
+
+  it('fills the box as the finger lifts, even if the phone never sends the click', async () => {
+    vi.useFakeTimers();
+    const { input, box, type, shown } = await make();
+    type('velv');
+    const button = box.querySelector<HTMLButtonElement>('[data-suggestion="Velvet Harbor"]')!;
+    touch('pointerdown', button); touch('pointerup', button);
+    expect(input.value).toBe('Velvet Harbor');
+    expect(button.isConnected).toBe(true); // still there, so a late click lands on it and not on the year behind it
+    vi.advanceTimersByTime(500); vi.useRealTimers();
+    expect(shown()).toEqual([]);
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it('scrolling, on the list or off it, neither picks nor closes; touching another control closes', async () => {
+    const { input, box, type, shown } = await make();
+    type('velv');
+    const button = box.querySelector('[data-suggestion="Velvet Harbor"]')!;
+    touch('pointerdown', button); touch('pointerup', button, 60);
+    touch('pointerdown', document.body); touch('pointerup', document.body, 60);
+    expect(input.value).toBe('velv');
+    expect(shown().length).toBe(2);
+    const other = document.createElement('button');
+    document.body.append(other);
+    touch('pointerdown', other);
     expect(shown()).toEqual([]);
   });
 
@@ -67,7 +96,7 @@ describe('artist suggestions (Closest Year, Timeline)', () => {
     const { input, type, shown } = await make();
     const reopen = () => { input.dispatchEvent(new Event('focus')); expect(shown().length).toBe(2); };
     type('velv');
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    touch('pointerdown', document.body); touch('pointerup', document.body);
     expect(shown()).toEqual([]);
     for (const key of ['Enter', 'Escape']) {
       reopen();

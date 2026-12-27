@@ -162,7 +162,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ic-miss { color: var(--miss); }
 .ph-suggest {
   flex: none; height: 48px; padding: 0 16px; border: 0; border-radius: var(--r-control); background: var(--surface); color: var(--text);
-  font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; white-space: nowrap; touch-action: manipulation;
 }
 
 /* Buttons */
@@ -1261,7 +1261,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .guess-status[data-kind=wrong] { color: var(--miss); }
 .guess-status[data-kind=right] { color: var(--correct); }
 .guess-status[data-kind=muted] { color: var(--muted); }
-.guess-box.locked .ph-input, .guess-box.off .ph-input { opacity: 0.6; }
+.guess-box.off .ph-input { opacity: 0.6; }
 
 /* Blitz on the phone */
 .ph.bz .ph-head { padding-bottom: 12px; }
@@ -1422,10 +1422,11 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .artist-suggest {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; list-style: none; margin: 0; padding: 8px;
   display: flex; flex-direction: column-reverse; gap: 6px; border-radius: var(--r-control); background: var(--raised);
+  box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 .artist-suggest[hidden] { display: none; }
-.artist-suggest li { min-width: 0; }
+.artist-suggest li { min-width: 0; flex: none; }
 .ph-suggest.artist-pick { width: 100%; height: 48px; text-align: left; background: var(--inset); overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------------------------------------------------------------- silly mode (#/host/v2): tilt to pick */

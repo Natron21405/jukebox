@@ -40,7 +40,7 @@ async function open(p: Phone, f: FakeMatchServer, code: string) {
 /** The answer box, once the sound has started and it takes a try. */
 const ready = (p: Phone) => until(() => {
   const i = q<HTMLInputElement>(p.root, '[data-stage=answer] [data-role=guess]');
-  return i && i.dataset.closed !== 'true' && i;
+  return i && i.dataset.closed !== 'true' && !i.closest('.locked') && i;
 }, 'the answer box');
 
 async function guess(p: Phone, text: string) {
@@ -99,10 +99,15 @@ describe('Blitz Duel through the phone screens', () => {
     // Song 2: a miss, the wait, then right.
     await guess(nathan, 'Glass Canyon Nowhere');
     await until(() => /try again in/.test(q(nathan.root, '[data-guess-status]')!.textContent ?? ''), 'the wait');
-    expect(q<HTMLInputElement>(nathan.root, '[data-role=guess]')!.dataset.closed).toBe('true');
+    // Typing goes on during the wait; only sending is off.
+    const waiting = q<HTMLInputElement>(nathan.root, '[data-role=guess]')!;
+    expect(waiting.dataset.closed).toBe('');
+    waiting.value = 'Half an ans'; fire(waiting, 'input');
+    expect(q<HTMLButtonElement>(nathan.root, '[data-action=submit-guess]')!.disabled).toBe(true);
     f.advance(CONFIG.blitz.lockoutMs + 100);
     await ready(nathan);
     expect(q(nathan.root, '[data-guess-status]')!.textContent).toBe('Not it. Last try!');
+    expect(waiting.value).toBe('Half an ans'); // still there, ready to finish and send
     await guess(nathan, titleOf(f, code, 1));
     await until(() => q(nathan.root, '[data-stage=result]'), 'result 2');
     expect(nathan.root.querySelectorAll('[data-mark=wrong]').length).toBe(1);

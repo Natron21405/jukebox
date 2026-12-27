@@ -2,6 +2,13 @@ import { CONFIG, familyOf, type Suggester } from '../logic';
 import { h } from './dom';
 import { bankOf, suggesterFor } from './names';
 
+/** A finger that moves less than this is a tap. */
+const TAP_SLOP_PX = 12;
+/** How long a picked name's list waits for the click that follows the finger lifting. */
+const CLICK_WAIT_MS = 400;
+/** The list is never shorter than one name. */
+const MIN_LIST_PX = 64;
+
 /** The artist list for a room: the Family bank's artists in a Family room (#/host/family), else every artist. */
 export const roomArtists = (settings: Record<string, unknown> | null | undefined) => () => suggesterFor('artist', undefined, bankOf(familyOf(settings)));
 
@@ -13,6 +20,13 @@ export const roomArtists = (settings: Record<string, unknown> | null | undefined
  * The box sits low on the screen (Timeline pins it above Lock in), so the iPhone keyboard would cover anything under
  * it. The suggestions open upward instead, floating over the card above, with the best match nearest the box. Tapping
  * one fills the box and closes the keyboard; it does not lock in (the year or spot still has to be picked).
+ *
+ * As in Blitz, the list does not depend on the box keeping focus: a phone may drop the focus before a tap lands, or the
+ * player may put the keyboard away first to see the list, and it must still be there to tap. It closes on a pick, on
+ * Enter or Escape, when the player taps or moves to anything else (scrolling is fine), and when the box is frozen.
+ *
+ * A name is picked as the finger lifts, not on the browser's click, which a phone can drop if the page moves. The list
+ * never reaches past the visible page: with a keyboard squeezing a short phone it scrolls instead of going under the header.
  */
 export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester> = () => suggesterFor('artist')): HTMLElement {
   const list = h('ul', { class: 'artist-suggest', 'data-suggestions': '', 'aria-label': 'Artist suggestions' });
@@ -25,11 +39,60 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
     void load().then((s) => { suggester = s; paint(); }).catch(() => undefined).finally(() => { loading = false; });
   };
 
+  let open = false;
+  let picked: ReturnType<typeof setTimeout> | undefined;
+  /** The touch in progress, and the name it began on (null: outside the list). */
+  let press: { x: number; y: number; name: string | null } | null = null;
+  const still = (e: PointerEvent) => !!press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < TAP_SLOP_PX;
+  const down = (e: PointerEvent) => {
+    if (!el.isConnected) { close(); return; }
+    const t = e.target as Element;
+    press = { x: e.clientX, y: e.clientY, name: list.contains(t) ? t.closest<HTMLElement>('[data-suggestion]')?.dataset.suggestion ?? null : null };
+    if (!el.contains(t) && t.closest?.('button, input')) close(); // the year, Lock in: never leave the list over them
+  };
+  const up = (e: PointerEvent) => {
+    if (!el.contains(e.target as Node) && still(e)) close(); // a tap elsewhere; a scroll keeps the list
+    else if (press?.name && still(e)) { pick(press.name); return; }
+    press = null;
+  };
+  const cancel = () => { press = null; };
+  const vv = typeof window === 'undefined' ? null : window.visualViewport ?? null;
+  const watch = (on: boolean) => {
+    const f = on ? 'addEventListener' : 'removeEventListener';
+    document[f]('pointerdown', down as EventListener, true);
+    document[f]('pointerup', up as EventListener, true);
+    document[f]('pointercancel', cancel, true);
+    document[f]('scroll', fit, true);
+    for (const type of ['resize', 'scroll']) vv?.[f](type, fit);
+  };
+  const show = () => { open = true; watch(true); ensure(); paint(); };
+  const close = () => { open = false; press = null; clearTimeout(picked); picked = undefined; watch(false); paint(); };
+
+  /** Put the name in the box at once; the list goes when the tap is over, so its click cannot land on what is under it. */
+  const pick = (name: string) => {
+    if (input.readOnly) return;
+    clearTimeout(picked);
+    picked = setTimeout(done, CLICK_WAIT_MS);
+    if (input.value !== name) {
+      input.value = name;
+      input.dispatchEvent(new Event('input', { bubbles: true })); // the game saves the draft and repaints Lock in
+    }
+  };
+  const done = () => { input.blur(); close(); };
+
+  /** Keep the list between the top of what is visible and the box. */
+  const fit = () => {
+    if (list.hidden) return;
+    const top = Math.max(vv?.offsetTop ?? 0, el.closest('.ph-body')?.getBoundingClientRect().top ?? 0);
+    list.style.maxHeight = `${Math.max(MIN_LIST_PX, Math.floor(input.getBoundingClientRect().top - top - 16))}px`;
+  };
+
   let key = '';
   const paint = () => {
+    if (picked !== undefined && open) return; // a tap is landing: leave its button where it is
     const typed = input.value;
-    const open = document.activeElement === input && !input.readOnly && typed.trim() !== '' && !!suggester;
-    let names = open ? suggester!.suggest(typed, CONFIG.guessing.suggestions) : [];
+    const offer = open && !input.readOnly && typed.trim() !== '' && !!suggester;
+    let names = offer ? suggester!.suggest(typed, CONFIG.guessing.suggestions) : [];
     // Nothing to offer when the box already holds exactly the only match.
     if (names.length === 1 && names[0] === typed.trim()) names = [];
     const k = JSON.stringify(names);
@@ -38,23 +101,24 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
     // Rebuild only when the names change, so a tap never lands on a button that was just replaced.
     list.replaceChildren(...names.map((n) => h('li', {}, h('button', {
       class: 'ph-suggest artist-pick', type: 'button', 'data-suggestion': n,
-      // pointerdown keeps the input focused, so the list stays put until the tap lands
+      // Keep the input focused, so the keyboard does not drop and move the page before the tap lands.
       onpointerdown: (e: Event) => e.preventDefault(),
-      onclick: () => {
-        if (input.readOnly) return;
-        input.value = n;
-        input.dispatchEvent(new Event('input', { bubbles: true })); // the game saves the draft and repaints Lock in
-        input.blur();
-        paint();
-      },
+      onmousedown: (e: Event) => e.preventDefault(),
+      onclick: () => { pick(n); done(); },
     }, n))));
     list.hidden = names.length === 0;
+    list.scrollTop = 0;
+    fit();
   };
 
-  input.addEventListener('focus', () => { ensure(); paint(); });
-  input.addEventListener('input', () => { ensure(); paint(); });
-  input.addEventListener('blur', () => paint());
-  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { key = '[]'; list.replaceChildren(); list.hidden = true; } });
+  input.addEventListener('focus', show);
+  input.addEventListener('input', show);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter') close(); });
+  // Time is up or the answer is locked in: the game makes the box read-only.
+  new MutationObserver(() => { if (input.readOnly) close(); }).observe(input, { attributes: true, attributeFilter: ['readonly'] });
 
-  return h('div', { class: 'artist-box', 'data-component': 'artist-box' }, list, input);
+  const el = h('div', { class: 'artist-box', 'data-component': 'artist-box' }, list, input);
+  // Moving on with the Tab key (a tap elsewhere is caught by `outside`; a plain loss of focus keeps the list).
+  el.addEventListener('focusout', (e) => { const to = (e as FocusEvent).relatedTarget as Node | null; if (to && !el.contains(to)) close(); });
+  return el;
 }

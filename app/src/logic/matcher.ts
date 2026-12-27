@@ -116,6 +116,11 @@ function tokenize(raw: string): string[] {
   return s ? nameWordForms(s.split(' ')) : [];
 }
 
+/** The short names CONFIG.matcher.knownAs lists for this artist ("Kanye West" is also "Kanye"). */
+const shortNames = (rawName: string): KnownName[] => Object.entries(CONFIG.matcher.knownAs)
+  .filter(([full]) => normalizeName(full) === normalizeName(rawName))
+  .flatMap(([, names]) => names.map((n) => ({ name: normalizeName(n), alias: true })));
+
 interface KnownName { name: string; alias: boolean }
 interface Hit { role: 'main' | 'featured'; kind: MatchKind }
 
@@ -132,7 +137,7 @@ export function matchArtist(guess: string, info: ArtistInfo): MatchResult {
   const mains: KnownName[] = [];
   for (const a of info.artists) {
     const n = normalizeName(a);
-    if (n) mains.push({ name: n, alias: false });
+    if (n) mains.push({ name: n, alias: false }, ...shortNames(a));
   }
   if (info.artists.length > 1) mains.push({ name: normalizeName(info.artists.join(' and ')), alias: false });
   for (const a of info.artistAliases ?? []) {
@@ -152,7 +157,7 @@ export function matchArtist(guess: string, info: ArtistInfo): MatchResult {
   const featured: KnownName[] = [];
   for (const a of info.featuredArtists ?? []) {
     const n = normalizeName(a);
-    if (n) featured.push({ name: n, alias: false });
+    if (n) featured.push({ name: n, alias: false }, ...shortNames(a));
   }
   const mainSurnames = [...info.artists.map((a) => surnameOf(a, info)).filter((x): x is string => !!x), ...leaderSurnames];
   const featuredSurnames = (info.featuredArtists ?? []).map((a) => surnameOf(a, info)).filter((x): x is string => !!x);

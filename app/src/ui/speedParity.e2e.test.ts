@@ -30,7 +30,7 @@ const root = () => { const el = document.createElement('div'); document.body.app
 const fire = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 const stage = (el: Element) => q(el, '[data-stage]')?.getAttribute('data-stage') ?? '(none)';
 const box = (p: HTMLElement) => q<HTMLInputElement>(p, '[data-role=guess]');
-const open = (p: HTMLElement) => { const i = box(p); return !!i && i.dataset.closed !== 'true'; };
+const open = (p: HTMLElement) => { const i = box(p); return !!i && i.dataset.closed !== 'true' && !i.closest('.locked'); };
 const type = (p: HTMLElement, text: string) => { const i = box(p)!; i.value = text; fire(i, 'input'); };
 const submit = (p: HTMLElement) => fire(q(p, '.guess-row')!, 'submit');
 

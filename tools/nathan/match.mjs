@@ -26,14 +26,15 @@ export function compare(row, r) {
     version: versionWords(r.trackName) === versionWords(row.name),
   };
 }
-export const isClean = (r) => r.trackExplicitness === 'cleaned';
+/** Nathan (2026-12-30): the clean version wins over the explicit one. An explicit clip is used only when Apple has no clean one. */
+export const isExplicit = (r) => r.trackExplicitness === 'explicit';
 export const MAX_GAP_S = 2.5;
 export const isSame = (c) => c.gap <= MAX_GAP_S && c.version;
 
 /** The rows' Apple candidates, best first. `byCore`: every known track by core title. */
 export function candidates(row, byCore) {
   const list = (byCore.get(core(row.name)) ?? []).filter((r) => sameArtist(row, r.artistName)).map((r) => ({ r, ...compare(row, r) }));
-  const rank = (c) => [!isSame(c), c.gap > MAX_GAP_S, !c.version, !c.r.previewUrl, isClean(c.r) !== /clean/i.test(row.album), !c.album, !c.title, c.gap, c.r.releaseDate ?? '9'];
+  const rank = (c) => [!isSame(c), c.gap > MAX_GAP_S, !c.version, !c.r.previewUrl, isExplicit(c.r), !c.album, !c.title, c.gap, c.r.releaseDate ?? '9'];
   return list.sort((a, b) => {
     const x = rank(a), y = rank(b);
     for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
@@ -45,6 +46,4 @@ export const byCoreTitle = (tracks) => {
   for (const r of tracks) { const k = core(r.trackName); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
   return m;
 };
-/** The right version too: the clean edit only counts when the playlist has the clean one. */
-export const final = (row, list) => settled(list) && isClean(list[0].r) === /clean/i.test(row.album);
 export const settled = (list) => list.length > 0 && isSame(list[0]) && !!list[0].r.previewUrl;

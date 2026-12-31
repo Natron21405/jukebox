@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { byCoreTitle, candidates, core, final, firstArtist, nm, settled } from './match.mjs';
+import { byCoreTitle, candidates, core, firstArtist, nm, settled } from './match.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.resolve(DIR, '../../data/work/nathan-playlist/out.jsonl');
@@ -63,8 +63,8 @@ if (!only) await pass('album', open().filter((r) => !r.file), async (r) => {
 if (!only) await pass('title words', open(), (r) => ask(url('search', { entity: 'song', term: `${core(r.name)} ${r.artist}`, limit: 50 })));
 
 // Apple's search only ever answers clean versions; looking an artist or album up by its id also gives the explicit ones.
-//   --explicit: only this pass (rows with no match, or matched to a clean version)
-const wanted = () => rows.filter((r) => !r.file && !final(r, find(r)));
+//   --explicit: only this pass (for rows with no match: songs Apple only has as explicit never show up in a search)
+const wanted = () => rows.filter((r) => !r.file && !settled(find(r)));
 if (!process.argv.includes('--write')) {
   const ids = new Map(); // artist -> Apple artist ids
   for (const r of tracks.values()) {
@@ -76,7 +76,7 @@ if (!process.argv.includes('--write')) {
   console.log(`explicit: ${wanted().length} rows, ${groups.size} artists`);
   let n = 0;
   for (const [artist, list] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
-    const left = () => list.filter((r) => !final(r, find(r)));
+    const left = () => list.filter((r) => !settled(find(r)));
     let own = [...(ids.get(nm(artist)) ?? [])].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => id);
     if (!own.length) own = (await ask(url('search', { entity: 'musicArtist', term: artist, limit: 5 }))).filter((a) => nm(a.artistName) === nm(artist)).slice(0, 2).map((a) => a.artistId);
     for (const id of own) {

@@ -112,23 +112,21 @@ describe('artist suggestions (Closest Year, Timeline)', () => {
     expect(shown()).toEqual([]);
   });
 
-  it('on a phone the box lifts into the typing panel, and drops back after a pick or a tap elsewhere', async () => {
+  it('on a touch screen the names are small buttons, in one row to swipe when there is no room for more', async () => {
     const real = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)' })) as typeof window.matchMedia;
     try {
-      const { input, box, type, shown } = await make();
-      const up = () => box.classList.contains('typing');
-      expect(up()).toBe(true);
+      const { input, type, list } = await make();
+      let room = 300;
+      input.getBoundingClientRect = () => ({ top: room, left: 0, width: 340 }) as DOMRect;
+      Object.defineProperty(list(), 'scrollHeight', { get: () => (list().classList.contains('row') ? 56 : 102) });
       type('velv');
-      expect(shown().length).toBe(2);
-      box.querySelector<HTMLButtonElement>('[data-suggestion="Velvet Harbor"]')!.click();
-      expect(input.value).toBe('Velvet Harbor');
-      expect(up()).toBe(false);
-      input.focus();
-      expect(up()).toBe(true);
-      touch('pointerdown', document.body); touch('pointerup', document.body);
-      expect(up()).toBe(false);
-      expect(document.activeElement).not.toBe(input);
+      expect(list().className).toBe('artist-suggest chips');
+      room = 90;
+      type('velve');
+      type('vel');
+      window.document.dispatchEvent(new Event('scroll'));
+      expect(list().className).toBe('artist-suggest chips row');
     } finally { window.matchMedia = real; }
   });
 

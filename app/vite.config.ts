@@ -8,7 +8,7 @@ import { fakeMatchServer } from './src/net/match/client';
 
 /**
  * names.json: the answer suggestions phones show in Blitz and Snippet (every artist and title, no years), built from
- * public/songs.json at build time (family-names.json the same from the Family bank, public/family-songs.json) and served on the fly in dev, so it
+ * public/songs.json at build time (family-names.json and nathan-names.json the same from public/family-songs.json and public/nathan-songs.json) and served on the fly in dev, so it
  * can never drift from the song banks.
  */
 function namesJson(): Plugin {
@@ -19,7 +19,7 @@ function namesJson(): Plugin {
     return Array.isArray(raw) ? raw : raw.songs;
   };
   const build = (file: string) => JSON.stringify(buildNameIndex(read(file)));
-  const BANKS: Record<string, string> = { 'names.json': 'songs.json', 'family-names.json': 'family-songs.json' };
+  const BANKS: Record<string, string> = { 'names.json': 'songs.json', 'family-names.json': 'family-songs.json', 'nathan-names.json': 'nathan-songs.json' };
   return {
     name: 'names-json',
     configureServer(server) {
@@ -123,6 +123,27 @@ function devDailyServer(): Plugin {
   };
 }
 
+/**
+ * nathan/index.html: the /nathan version of the site (Nathan's playlist, see src/main.ts), a copy of the built page
+ * with its own name in link previews. GitHub Pages serves it at /nathan. (The dev server answers /nathan by itself.)
+ */
+function nathanPage(): Plugin {
+  return {
+    name: 'nathan-page',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const index = bundle['index.html'];
+      if (index?.type !== 'asset') throw new Error('nathan-page: no index.html in the build');
+      const source = String(index.source)
+        .replace('<title>One Track Mind</title>', '<title>One Track Mind: Nathan’s playlist</title>')
+        .replace('property="og:title" content="One Track Mind"', 'property="og:title" content="One Track Mind: Nathan’s playlist"')
+        .replace('content="https://onetrackmindgame.com/"', 'content="https://onetrackmindgame.com/nathan/"');
+      this.emitFile({ type: 'asset', fileName: 'nathan/index.html', source });
+    },
+  };
+}
+
 /** Made-up songs for screenshots: invented names, and a 2-second silent WAV as the clip. */
 function fakeSongs() {
   const n = 16000;
@@ -145,6 +166,6 @@ export default defineConfig({
   base: '/',
   envPrefix: 'VITE_', // only VITE_* variables reach the browser
   build: { target: 'es2020' },
-  plugins: [namesJson(), devMatchServer(), devDailyServer()],
+  plugins: [namesJson(), devMatchServer(), devDailyServer(), nathanPage()],
   test: { include: ['src/**/*.test.ts'] },
 });

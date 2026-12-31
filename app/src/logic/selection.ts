@@ -1,5 +1,5 @@
 import { decadeOf } from './decades';
-import { familyOf } from './family';
+import { songBankOf } from './family';
 import { chosenDecades } from './decades';
 import type { Rng } from './rng';
 import { chosenGenres, chosenPopularity, fitsGenres, fitsPopularity, pickSong, type Genre, type Popularity } from './songMix';
@@ -26,7 +26,7 @@ export interface SelectionFilters {
   popularity?: Popularity;
   /**
    * When every song has been played in earlier games, start again from them (only this game's songs are skipped)
-   * instead of running out. On for the small Family bank, which a few games use up.
+   * instead of running out. On for the Family bank and Nathan's playlist, which are far smaller than the usual bank.
    */
   reuseEarlier?: boolean;
 }
@@ -34,10 +34,12 @@ export interface SelectionFilters {
 /**
  * The host's song choices (decades, genres, popularity) from a room's settings, ready for the filters.
  * A Family room (#/host/family) plays its whole small bank whatever was chosen, and starts the bank again once used up.
+ * A Nathan's playlist room (/nathan) follows the choices, and also starts again once used up.
  */
 export function songChoices(settings: Record<string, unknown> | null | undefined): Pick<SelectionFilters, 'decades' | 'genres' | 'popularity' | 'reuseEarlier'> {
-  if (familyOf(settings)) return { decades: undefined, genres: undefined, popularity: undefined, reuseEarlier: true };
-  return { decades: chosenDecades(settings), genres: chosenGenres(settings), popularity: chosenPopularity(settings) };
+  const bank = songBankOf(settings);
+  if (bank === 'family') return { decades: undefined, genres: undefined, popularity: undefined, reuseEarlier: true };
+  return { decades: chosenDecades(settings), genres: chosenGenres(settings), popularity: chosenPopularity(settings), ...(bank === 'nathan' ? { reuseEarlier: true } : {}) };
 }
 
 export type SelectionResult<T> =

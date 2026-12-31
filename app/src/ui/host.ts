@@ -1,7 +1,7 @@
 import { keepScreenAwake } from './wakeLock';
 import {
-  CONFIG, MODE_LABELS, checkCanStart, sillyOf, familyOf, FAMILY_SETTINGS, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
-  type GameMode, type GameSetup, type GameSong,
+  CONFIG, MODE_LABELS, checkCanStart, sillyOf, songBankOf, bankSettings, gameFacts, mixDataReady, recallSetup, rememberSetup, resetMore, settingsOf, setupOf, switchGame, DEFAULT_MODE,
+  type GameMode, type GameSetup, type GameSong, type SongBank,
 } from '../logic';
 import {
   HostSession, clearOldHostStorage, createHostRoom, loadPublicState, playedStore, setupStore, watchRoom, ROOM_NOT_FOUND,
@@ -37,6 +37,10 @@ export interface HostDeps {
   family?: boolean;
   /** Loads the Family bank (default: family-songs.json next to the app). Used by rooms made with `family`. */
   loadFamilyPool?: () => Promise<GameSong[]>;
+  /** The /nathan version of the site: the room this page makes plays Nathan's playlist. */
+  nathan?: boolean;
+  /** Loads Nathan's playlist (default: nathan-songs.json next to the app). Used by rooms made with `nathan`. */
+  loadNathanPool?: () => Promise<GameSong[]>;
 }
 export interface HostApp {
   stop(): Promise<void>;
@@ -84,9 +88,12 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
   let mixReady = { genres: false, popularity: false };
   const loadMain = deps.loadPool ?? (() => defaultLoadPool());
   const loadFamily = deps.loadFamilyPool ?? (() => defaultLoadPool('family-songs.json'));
-  // The games' songs: the Family bank in a Family room, else the usual bank (chosen per call, from the room itself).
-  const loadPool = () => (familyOf(state?.room.settings) ? loadFamily() : loadMain());
-  void loadMain() // the setup screen always looks the same, so it is ready from the usual bank
+  const loadNathan = deps.loadNathanPool ?? (() => defaultLoadPool('nathan-songs.json'));
+  // The games' songs: the room's own bank (chosen per call, from the room itself).
+  const loadPool = () => ({ family: loadFamily, nathan: loadNathan, main: loadMain })[songBankOf(state?.room.settings)]();
+  // The bank a room made on this page plays.
+  const pageBank: SongBank = deps.family ? 'family' : deps.nathan ? 'nathan' : 'main';
+  void (pageBank === 'nathan' ? loadNathan() : loadMain()) // Family's setup looks like a normal game's, so it is ready from the usual bank
     .then((pool) => { mixReady = mixDataReady(pool); if (setup) renderSetup(); })
     .catch(() => undefined);
 
@@ -407,7 +414,7 @@ export async function mountHost(root: HTMLElement, deps: HostDeps): Promise<Host
     renderStarting();
     try {
       const creds = await createHostRoom(backend, d.mode, {
-        ...settingsOf(d), ...(deps.silly ? { silly: 'tilt' } : {}), ...(deps.family ? FAMILY_SETTINGS : {}),
+        ...settingsOf(d), ...(deps.silly ? { silly: 'tilt' } : {}), ...bankSettings(pageBank),
       });
       if (stopped) return; // the host left before the room was ready; it expires on its own
       rememberHosted(d);

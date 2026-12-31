@@ -587,3 +587,6 @@ a.d-card { color: var(--text); text-decoration: none; }
   .dl-league .d-side { display: none; }
   .dl-me .d-profcol { width: 380px; }
 }
+
+/* /nathan: the line under the name shows on phones too */
+.d-tagline[data-nathan] { text-align: center; color: var(--muted); }

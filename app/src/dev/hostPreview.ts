@@ -62,7 +62,7 @@ export async function mountHostPreview(root: HTMLElement, count: number) {
     const round = hs.round;
     if (!round || round.status !== 'open') return;
     const song = POOL.find((s) => s.id === round.song_id)!;
-    const todo = bots.filter((b) => !hs.locked_player_ids.includes(b.id)).slice(0, Math.ceil(bots.length * share));
+    const todo = bots.filter((b) => !hs.locked_player_ids.includes(b.id) && hs.players.some((p) => p.id === b.id)).slice(0, Math.ceil(bots.length * share));
     for (const b of todo) {
       const p = hs.players.find((x) => x.id === b.id)!;
       const slot = (() => {

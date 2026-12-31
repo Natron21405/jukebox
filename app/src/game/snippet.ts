@@ -7,6 +7,7 @@ import {
 } from '../logic';
 import type { HostGuessRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
 import { gamePhase, outcomeMismatch, outcomeSettings, suddenDeathContenders, suddenSongsOf, type GamePhase } from './closestYear';
+import { dropMissingContenders, removeFromGame } from './removePlayer';
 import { checkNewGuesses } from './guessChecker';
 import { suddenDone, suddenLiveSeconds, suddenOverride, suddenResult, suddenRoundSeconds } from './speedSudden';
 
@@ -316,11 +317,17 @@ export class SnippetGame {
     });
   }
 
+  /** Take a player out of the game under way (left, or joined twice). Everyone else carries on. */
+  removePlayer(playerId: string): Promise<void> {
+    return this.serial(() => removeFromGame(this.d.session, playerId));
+  }
+
   /** The reveal says the game is over (or sudden death) but the room did not get that write: write it. */
   repairOutcome(): Promise<boolean> {
     return this.serial(async () => {
-      const fix = outcomeMismatch(await this.d.session.state());
-      if (!fix) return false;
+      const s = await this.d.session.state();
+      const fix = outcomeMismatch(s);
+      if (!fix) return dropMissingContenders(this.d.session, s);
       await this.saveOutcome(fix.roundsPlayed, fix.outcome);
       return true;
     });

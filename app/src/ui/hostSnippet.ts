@@ -14,6 +14,7 @@ import {
 import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
 import { createAutoNext, pressNext } from './autoNext';
+import { createRemovePlayer } from './hostRemove';
 import type { HostGame, HostGameDeps } from './hostGame';
 import { playSegmentWith } from './clipSegment';
 import { paintSuddenClock, suddenExplainer, suddenPausedText, suddenRevealScreen as suddenRevealScreen_ } from './speedSudden';
@@ -63,6 +64,10 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   let songList: PlayedSongInfo[] | null = null; // the finished game's songs, for \"Songs played\"
   const tutorial = createHostTutorial(mode, session);
   const auto = createAutoNext(Date.now);
+  const remover = createRemovePlayer(root, {
+    remove: (id) => guarded(async () => { await (await ensureGame()).removePlayer(id); }),
+    onOpen: () => auto.hold(), redraw: () => draw(),
+  });
   // Live parts of the listening screen, repainted many times a second.
   let bigEl: HTMLElement | null = null;
   let subEl: HTMLElement | null = null;
@@ -525,6 +530,7 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
       default: node = betweenScreen(hs);
     }
     keepScroll(root, () => show(root, node));
+    remover.mount({ players: hs.players, allowed: phase === 'between' || phase === 'reveal' || (phase === 'listening' && speedPaused(hs.round)), busy, error: notice });
     paintLive();
     if (hostSound && plan && playingKey !== plan.key) { playingKey = plan.key; clipFailed = false; playClip(); }
   }
@@ -532,6 +538,6 @@ export function createHostSnippet(root: HTMLElement, deps: HostGameDeps): HostGa
   return {
     onPublic,
     start,
-    stop() { stopped = true; clearTimeout(retryTimer); stopTick(); player.stop(); clock?.stop(); },
+    stop() { stopped = true; remover.stop(); clearTimeout(retryTimer); stopTick(); player.stop(); clock?.stop(); },
   };
 }

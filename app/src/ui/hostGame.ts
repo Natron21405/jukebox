@@ -15,6 +15,7 @@ import { exhaustedPanel } from './songTools';
 import { createHostTutorial } from './hostTutorial';
 import { tutorialStep } from './tutorial';
 import { createAutoNext, pressNext } from './autoNext';
+import { createRemovePlayer } from './hostRemove';
 import { noteAttrs } from './answerBlock';
 import { playSegmentOn, type SegmentHandle, type SegmentRequest } from './clipSegment';
 
@@ -106,6 +107,10 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   let suddenIntro = ''; // the reveal whose "Sudden death" button was pressed: show the tie screen, then play the tiebreak
   const tutorial = createHostTutorial('closest_year', session); // the shared How to play after lobby Start
   const auto = createAutoNext(now); // auto-advance countdown on the reveal and the tie screen (off unless set up)
+  const remover = createRemovePlayer(root, {
+    remove: (id) => guarded(async () => { await (await ensureGame()).removePlayer(id); }),
+    onOpen: () => auto.hold(), redraw: () => draw(),
+  });
   let statsKey = '';
   let songList: PlayedSongInfo[] | null = null; // the finished game's songs, for \"Songs played\"
   let loading: Promise<void> | null = null;
@@ -430,6 +435,7 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
       default: node = betweenScreen(hs);
     }
     keepScroll(root, () => show(root, node));
+    remover.mount({ players: hs.players, allowed: phase === 'between' || phase === 'reveal' || (phase === 'listening' && isPaused(hs.round)), busy, error: notice });
     paintTimers();
     if (hostSound && hs.round && playingRound !== hs.round.id) { playingRound = hs.round.id; clipPaused = false; playClip(); }
     // Pause stops the clip where it is; Resume plays on from there.
@@ -443,6 +449,6 @@ export function createHostGame(root: HTMLElement, deps: HostGameDeps): HostGame 
   return {
     onPublic,
     start,
-    stop() { stopped = true; clearTimeout(retryTimer); stopTick(); player.stop(); },
+    stop() { stopped = true; remover.stop(); clearTimeout(retryTimer); stopTick(); player.stop(); },
   };
 }

@@ -640,6 +640,17 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .hbtn.raised.big { padding: 0 32px; }
 .hbtn.primary.big { padding: 0 40px; }
 .hbtn.raised.armed { box-shadow: inset 0 0 0 2px var(--miss); }
+/* The answer's bottom bar: room code, then Remove a player */
+.rv-foot .tools { display: flex; align-items: center; gap: 32px; }
+/* Remove a player during a game: the same cover, a wider card with everyone in it (up to 20: 4 x 5) */
+.remove-card { width: 1240px; padding: 40px; }
+.remove-title { font-size: 48px; line-height: 56px; font-weight: 700; }
+.remove-card .pgrid { width: 100%; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); margin: 12px 0; }
+.remove-card .pchip { background: var(--raised); padding: 0 10px 0 18px; }
+.remove-card .pchip.dim { background: transparent; box-shadow: inset 0 0 0 2px var(--raised); }
+.remove-card .pchip.armed { box-shadow: inset 0 0 0 2px var(--miss); }
+.remove-card .away-word + .kick-x { margin-left: 0; }
+.remove-error { margin: 0; color: var(--miss); font-size: var(--h-caption); font-weight: 700; }
 
 /* ---------- Reveal ---------- */
 .reveal-top { flex: none; height: 176px; display: flex; align-items: flex-end; gap: 64px; }

@@ -9,3 +9,5 @@ data/work/
 .DS_Store
 .build/smoke/
 .build/ab-test/
+# Written by tools/nathan/lookup.mjs; songs.json is the checked result.
+tools/nathan/apple.json

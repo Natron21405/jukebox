@@ -7,17 +7,21 @@ import type { Song } from './logic/types';
 // @ts-expect-error plain .mjs tool without types
 import { findDuplicateGroups } from '../../tools/duplicates.mjs';
 
-// The Family bank (#/host/family). Counts and ids only: never print song details.
+// The Family bank (#/host/family) and Nathan's playlist (/nathan). Counts and ids only: never print song details.
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const raw = read('../public/family-songs.json');
-const songs: Song[] = JSON.parse(raw);
+const now = new Date().getFullYear();
 
-describe('app/public/family-songs.json', () => {
-  it('has unique family ids, a clip, a title, an artist and a sensible year on every song', () => {
-    expect(songs.length).toBeGreaterThan(100);
+describe.each([
+  { bank: 'family', atLeast: 100, id: /^family-\d{3}$/ },
+  { bank: 'nathan', atLeast: 1500, id: /^nathan-\d{4}$/ },
+])('app/public/$bank-songs.json', ({ bank, atLeast, id }) => {
+  const raw = read(`../public/${bank}-songs.json`);
+  const songs: Song[] = JSON.parse(raw);
+
+  it('has unique ids, a clip, a title, an artist and a sensible year on every song', () => {
+    expect(songs.length).toBeGreaterThan(atLeast);
     expect(new Set(songs.map((s) => s.id)).size).toBe(songs.length);
-    const now = new Date().getFullYear();
-    const bad = songs.filter((s) => !/^family-\d{3}$/.test(s.id) || !/^https:\/\//.test(s.previewUrl ?? "") || !s.title || s.artists.length === 0
+    const bad = songs.filter((s) => !id.test(s.id) || !/^https:\/\//.test(s.previewUrl ?? "") || !s.title || s.artists.length === 0
       || !Number.isInteger(s.year) || s.year < 1950 || s.year > now);
     expect(bad.map((s) => s.id)).toEqual([]);
   });
@@ -27,8 +31,8 @@ describe('app/public/family-songs.json', () => {
     expect(groups.map((g) => g.map((s) => s.id).join('+'))).toEqual([]);
   });
 
-  it('titleAliases and titleDecoys are up to date (else run: node tools/family/build.mjs)', () => {
-    const aliases = JSON.parse(read('../../tools/family/title-aliases.json'));
+  it('titleAliases and titleDecoys are up to date (else run: node tools/<bank>/build.mjs)', () => {
+    const aliases = JSON.parse(read(`../../tools/${bank}/title-aliases.json`));
     expect(JSON.stringify(withTitleChecks(songs, aliases).songs) === raw).toBe(true);
   });
 

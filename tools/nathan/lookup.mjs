@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Nathan's playlist: look every row of playlist.json up on Apple (iTunes Search API, run on Nathan's Mac) and write the
 // best candidates per row to apple.json. Resumable: every answer is kept in data/work/nathan-playlist/out.jsonl.
-// Prints counts only.   node tools/nathan/lookup.mjs
+// Prints counts only.   node tools/nathan/lookup.mjs [--write]
 // Only rows with no matching recording yet are asked for: by title and artist, then by title alone, then album by album.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,14 +52,15 @@ async function pass(name, list, fn) {
     if (++n % 50 === 0) console.log(`${name}: ${n} asked, ${open().length} rows still open`);
   }
 }
-await pass('title and artist', open(), (r) => ask(url('search', { entity: 'song', term: `${bare(r.name)} ${firstArtist(r.artist)}`, limit: 25 })));
-await pass('album', open().filter((r) => !r.file), async (r) => {
+const only = process.argv.includes('--write'); // write apple.json from the answers so far, asking nothing
+if (!only) await pass('title and artist', open(), (r) => ask(url('search', { entity: 'song', term: `${bare(r.name)} ${firstArtist(r.artist)}`, limit: 25 })));
+if (!only) await pass('album', open().filter((r) => !r.file), async (r) => {
   const title = r.album.replace(/ - (Single|EP)$/, '');
   const albums = (await ask(url('search', { entity: 'album', term: `${title} ${firstArtist(r.artist)}`, limit: 10 })))
     .filter((a) => a.collectionId && nm(a.collectionName).includes(core(title)));
   if (albums.length) await ask(url('lookup', { entity: 'song', id: albums.slice(0, 4).map((a) => a.collectionId).join(','), limit: 200 }));
 });
-await pass('title words', open(), (r) => ask(url('search', { entity: 'song', term: `${core(r.name)} ${r.artist}`, limit: 50 })));
+if (!only) await pass('title words', open(), (r) => ask(url('search', { entity: 'song', term: `${core(r.name)} ${r.artist}`, limit: 50 })));
 
 const out = {};
 for (const row of rows) out[row.row] = find(row).slice(0, 5).map(({ r, ...c }) => ({ ...c, trackId: r.trackId, trackName: r.trackName, artistName: r.artistName, collectionName: r.collectionName, seconds: Math.round((r.trackTimeMillis ?? 0) / 100) / 10, releaseDate: r.releaseDate?.slice(0, 10) ?? null, explicit: r.trackExplicitness, previewUrl: r.previewUrl }));

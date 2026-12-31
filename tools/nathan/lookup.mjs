@@ -6,13 +6,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { byCoreTitle, candidates, core, firstArtist, nm, settled } from './match.mjs';
+import { byCoreTitle, candidates, core, final, firstArtist, nm, settled } from './match.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.resolve(DIR, '../../data/work/nathan-playlist/out.jsonl');
 const rows = JSON.parse(fs.readFileSync(path.join(DIR, 'playlist.json'), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const KEYS = ['trackId', 'trackName', 'artistName', 'collectionName', 'collectionId', 'artistId', 'trackTimeMillis', 'releaseDate', 'previewUrl', 'trackExplicitness'];
+const KEYS = ['trackId', 'trackName', 'artistName', 'collectionName', 'collectionId', 'artistId', 'trackTimeMillis', 'releaseDate', 'previewUrl', 'trackExplicitness', 'collectionExplicitness'];
 fs.mkdirSync(path.dirname(RAW), { recursive: true });
 const seen = new Map();
 const tracks = new Map();
@@ -52,7 +52,7 @@ async function pass(name, list, fn) {
     if (++n % 50 === 0) console.log(`${name}: ${n} asked, ${open().length} rows still open`);
   }
 }
-const only = process.argv.includes('--write'); // write apple.json from the answers so far, asking nothing
+const only = process.argv.includes('--explicit') || process.argv.includes('--write'); // write apple.json from the answers so far, asking nothing
 if (!only) await pass('title and artist', open(), (r) => ask(url('search', { entity: 'song', term: `${bare(r.name)} ${firstArtist(r.artist)}`, limit: 25 })));
 if (!only) await pass('album', open().filter((r) => !r.file), async (r) => {
   const title = r.album.replace(/ - (Single|EP)$/, '');
@@ -61,6 +61,36 @@ if (!only) await pass('album', open().filter((r) => !r.file), async (r) => {
   if (albums.length) await ask(url('lookup', { entity: 'song', id: albums.slice(0, 4).map((a) => a.collectionId).join(','), limit: 200 }));
 });
 if (!only) await pass('title words', open(), (r) => ask(url('search', { entity: 'song', term: `${core(r.name)} ${r.artist}`, limit: 50 })));
+
+// Apple's search only ever answers clean versions; looking an artist or album up by its id also gives the explicit ones.
+//   --explicit: only this pass (rows with no match, or matched to a clean version)
+const wanted = () => rows.filter((r) => !r.file && !final(r, find(r)));
+if (!process.argv.includes('--write')) {
+  const ids = new Map(); // artist -> Apple artist ids
+  for (const r of tracks.values()) {
+    const k = nm(r.artistName);
+    if (r.artistId) (ids.get(k) ?? ids.set(k, new Map()).get(k)).set(r.artistId, (ids.get(k).get(r.artistId) ?? 0) + 1);
+  }
+  const groups = new Map();
+  for (const r of wanted()) { const a = firstArtist(r.artist); (groups.get(a) ?? groups.set(a, []).get(a)).push(r); }
+  console.log(`explicit: ${wanted().length} rows, ${groups.size} artists`);
+  let n = 0;
+  for (const [artist, list] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
+    const left = () => list.filter((r) => !final(r, find(r)));
+    let own = [...(ids.get(nm(artist)) ?? [])].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => id);
+    if (!own.length) own = (await ask(url('search', { entity: 'musicArtist', term: artist, limit: 5 }))).filter((a) => nm(a.artistName) === nm(artist)).slice(0, 2).map((a) => a.artistId);
+    for (const id of own) {
+      if (!left().length) break;
+      await ask(url('lookup', { id, entity: 'song', limit: 200, explicit: 'Yes' }));
+      if (!left().length) break;
+      const albums = (await ask(url('lookup', { id, entity: 'album', limit: 200, explicit: 'Yes' }))).filter((a) => a.collectionId && !a.trackId);
+      const names = left().map((r) => [nm(r.album), core(r.album.replace(/ - (Single|EP)$/, '')), core(r.name)]);
+      const pick = albums.filter((a) => names.some(([full, short, song]) => nm(a.collectionName) === full || core(a.collectionName.replace(/ - (Single|EP)$/, '')) === short || core(a.collectionName.replace(/ - (Single|EP)$/, '')) === song));
+      for (let i = 0; i < pick.length && left().length; i += 8) await ask(url('lookup', { id: pick.slice(i, i + 8).map((a) => a.collectionId).join(','), entity: 'song', limit: 200, explicit: 'Yes' }));
+    }
+    if (++n % 25 === 0) console.log(`explicit: ${n} artists done, ${wanted().length} rows left`);
+  }
+}
 
 const out = {};
 for (const row of rows) out[row.row] = find(row).slice(0, 5).map(({ r, ...c }) => ({ ...c, trackId: r.trackId, trackName: r.trackName, artistName: r.artistName, collectionName: r.collectionName, seconds: Math.round((r.trackTimeMillis ?? 0) / 100) / 10, releaseDate: r.releaseDate?.slice(0, 10) ?? null, explicit: r.trackExplicitness, previewUrl: r.previewUrl }));

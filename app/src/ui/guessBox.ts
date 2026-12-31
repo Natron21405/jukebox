@@ -1,6 +1,7 @@
 import { CONFIG } from '../logic';
 import { h, type Child } from './dom';
 import { icon } from './kit';
+import { onLift } from './liftTap';
 import { mountLetterPile, type LetterPile } from './letterPile';
 
 /**
@@ -91,9 +92,6 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   });
   const submit = h('button', {
     class: 'pbtn primary guess-submit', type: 'submit', 'data-action': 'submit-guess',
-    // Like the suggestions: pointerdown keeps the input focused, so on a phone the keyboard does not drop and the page
-    // does not jump under the finger (which made the first tap on Submit miss).
-    onpointerdown: (e: Event) => e.preventDefault(),
   }, o.submitLabel ?? 'Submit');
   const list = h('ul', { class: 'guess-suggest', 'data-suggestions': '', 'aria-label': 'Suggestions' });
   const status = h('p', { class: 'guess-status', 'data-guess-status': '', role: 'status', 'aria-live': 'polite' });
@@ -122,8 +120,9 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
 
   const paintButton = (text?: string) => {
     submit.disabled = off || locked || input.value.trim() === '';
-    if (text !== undefined) submit.textContent = text;
-    else if (!off && !locked) submit.textContent = label;
+    // Only on a change: this runs many times a second, and rewriting a button under a finger can cost it the tap.
+    const next = text ?? (!off && !locked ? label : null);
+    if (next !== null && submit.textContent !== next) submit.textContent = next;
   };
   const pick = () => input.value.trim();
   let listKey = '';
@@ -133,21 +132,25 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
     // The game repaints the box many times a second: only rebuild the buttons when they change, or a tap that lands
     // between pointerdown and click hits a button that was just replaced and does nothing (it took several taps).
     const key = JSON.stringify(names);
-    if (key === listKey) return;
+    if (key === listKey) { markReady(); return; }
     listKey = key;
     list.replaceChildren(...names.map((n) => h('li', {}, h('button', {
       class: 'ph-suggest guess-pick', type: 'button', 'data-suggestion': n,
-      // pointerdown keeps the keyboard up on phones (the input does not lose focus before the tap lands)
-      onpointerdown: (e: Event) => e.preventDefault(),
-      onclick: () => {
-        if (off) return;
-        if (locked) setText(n); // the wait after a miss: ready in the box, sent with Submit once it is over
-        else { input.value = n; o.onSubmit(n); }
-      },
+      onclick: () => choose(n), // touches are taken as the finger lifts (onLift below)
     }, n))));
+    markReady();
     // Silly mode keeps the list's space even when empty, so the pile under it never jumps mid-drag.
     if (o.pile) list.classList.toggle('pile-none', names.length === 0);
     else list.hidden = names.length === 0;
+  };
+  const choose = (n: string) => {
+    if (off) return;
+    if (locked) setText(n); // the wait after a miss: ready in the box, sent with Submit once it is over
+    else { input.value = n; o.onSubmit(n); }
+  };
+  /** During the wait, show which name is ready in the box, so a tap there is never without an answer. */
+  const markReady = () => {
+    for (const b of list.querySelectorAll<HTMLElement>('[data-suggestion]')) b.classList.toggle('ready', locked && b.dataset.suggestion === input.value);
   };
   const send = () => {
     const text = pick();
@@ -187,6 +190,11 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   input.addEventListener('keydown', (e) => { if (closed() && e.key.length === 1 && !e.metaKey && !e.ctrlKey) e.preventDefault(); });
   const paintClosed = () => { input.setAttribute('aria-readonly', String(closed())); input.dataset.closed = closed() ? 'true' : ''; };
   form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  onLift(list, (t) => {
+    const b = t.closest<HTMLElement>('[data-suggestion]');
+    return b && { el: b, act: () => choose(b.dataset.suggestion!) };
+  });
+  onLift(submit, () => ({ el: submit, act: () => void send() }));
   paintList(); paintButton(); paintClosed(); paintTiles();
   if (pileHost && dump) {
     dump.addEventListener('click', () => setText('', input.value));
@@ -199,11 +207,11 @@ export function createGuessBox(o: GuessBoxOptions): GuessBox {
   }
 
   const setStatus = (text: string, kind: GuessStatusKind = 'info') => {
-    status.textContent = text;
+    if (status.textContent !== text) status.textContent = text;
     status.hidden = text === '';
     status.dataset.kind = kind;
   };
-  const stopLock = () => { clearInterval(lockTimer); lockTimer = undefined; locked = false; el.classList.remove('locked'); };
+  const stopLock = () => { clearInterval(lockTimer); lockTimer = undefined; locked = false; el.classList.remove('locked'); markReady(); };
 
   return {
     el, input,

@@ -1262,7 +1262,8 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .guess-suggest { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .guess-suggest[hidden] { display: none; }
 .guess-suggest li { min-width: 0; max-width: 100%; }
-.ph-suggest.guess-pick { height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ph-suggest.guess-pick { height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; touch-action: none; } /* a finger that slides a little is still a tap, not a scroll */
+.ph-suggest.guess-pick.ready { box-shadow: inset 0 0 0 2px var(--accent); }
 .guess-status { margin: 0; min-height: 24px; font-size: 18px; line-height: 24px; font-weight: 700; }
 .guess-status[hidden] { display: none; }
 .guess-status[data-kind=wrong] { color: var(--miss); }
@@ -1435,6 +1436,13 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .artist-suggest[hidden] { display: none; }
 .artist-suggest li { min-width: 0; flex: none; }
 .ph-suggest.artist-pick { width: 100%; height: 48px; text-align: left; background: var(--inset); overflow: hidden; text-overflow: ellipsis; }
+/* Touch screens: small buttons side by side, first names nearest the box; one row to swipe when the keyboard leaves no room for more. */
+.artist-suggest.chips { flex-direction: row; flex-wrap: wrap-reverse; justify-content: flex-start; }
+.artist-suggest.chips li { max-width: 100%; }
+.artist-suggest.chips .artist-pick { width: auto; height: 40px; max-width: 100%; padding: 0 12px; font-size: 16px; touch-action: none; }
+.artist-suggest.chips.row { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.artist-suggest.chips.row li { max-width: 75%; }
+.artist-suggest.chips.row, .artist-suggest.chips.row .artist-pick { touch-action: pan-x; }
 
 /* ---------------------------------------------------------------- silly mode (#/host/v2): tilt to pick */
 .tilt-picker button:not(.tilt-start), .tilt-picker input { pointer-events: none; }

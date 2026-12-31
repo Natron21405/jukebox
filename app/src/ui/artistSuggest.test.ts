@@ -112,6 +112,24 @@ describe('artist suggestions (Closest Year, Timeline)', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('on a touch screen the names are small buttons, in one row to swipe when there is no room for more', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)' })) as typeof window.matchMedia;
+    try {
+      const { input, type, list } = await make();
+      let room = 300;
+      input.getBoundingClientRect = () => ({ top: room, left: 0, width: 340 }) as DOMRect;
+      Object.defineProperty(list(), 'scrollHeight', { get: () => (list().classList.contains('row') ? 56 : 102) });
+      type('velv');
+      expect(list().className).toBe('artist-suggest chips');
+      room = 90;
+      type('velve');
+      type('vel');
+      window.document.dispatchEvent(new Event('scroll'));
+      expect(list().className).toBe('artist-suggest chips row');
+    } finally { window.matchMedia = real; }
+  });
+
   it('still lets the player type any name (free typing, scoring unchanged)', async () => {
     const { input, type, shown } = await make();
     type('Someone Not Listed');

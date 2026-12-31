@@ -224,6 +224,8 @@ var CONFIG = {
     lateJoinDefault: true
   },
   net: {
+    /** Join game offers the way back into this phone's last room only if that room did something this recently. */
+    recentRoomMinutes: 120,
     /** Phones ping this often so the database knows the seat is alive (seat is "live" for 60 s after a ping). */
     heartbeatSeconds: 20,
     /** The host re-syncs the connected flags from presence this often, on top of every presence change. */

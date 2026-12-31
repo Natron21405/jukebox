@@ -25,9 +25,16 @@ describe('what the Daily pages say', () => {
   it('puts a guess and the real year on whole decades, never less than 20 years', () => {
     expect(yearScale(1984, 1986, 2026)).toEqual({ from: 1980, to: 2000, ticks: [1980, 1990, 2000] });
     expect(yearScale(1983, 1981, 2026)).toEqual({ from: 1970, to: 1990, ticks: [1970, 1980, 1990] });
-    expect(yearScale(2024, 2025, 2026)).toEqual({ from: 2010, to: 2030, ticks: [2010, 2020, 2030] }); // not on into the future
+    expect(yearScale(2024, 2025, 2026)).toEqual({ from: 2010, to: 2026, ticks: [2010, 2020, 2026] }); // not on into the future
     expect(yearScale(1964, 1995, 2026)).toEqual({ from: 1960, to: 2000, ticks: [1960, 1970, 1980, 1990, 2000] });
-    expect(yearScale(1950, 2026, 2026).ticks).toEqual([1950, 1970, 1990, 2010, 2030]);
+    expect(yearScale(1950, 2026, 2026).ticks).toEqual([1950, 1970, 1990, 2010, 2026]);
+    expect(yearScale(1960, 2021, 2021).ticks).toEqual([1960, 1980, 2000, 2021]); // 2020 would sit on top of 2021
+  });
+  it('never runs past this year, whatever the two years are', () => {
+    for (const last of [2026, 2027, 2030, 2031]) for (let a = 1950; a <= last; a++) for (let b = 1950; b <= last; b++) {
+      const { from, to, ticks } = yearScale(a, b, last);
+      expect(to <= last && to >= Math.max(a, b) && from <= Math.min(a, b) && ticks.length <= 5 && ticks[ticks.length - 1] === to).toBe(true);
+    }
   });
   it('writes the share text with the game address only', () => {
     const v = half(cy(1984, 0, 750));

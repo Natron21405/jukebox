@@ -476,26 +476,67 @@ describe('lobby screens (host + phones, driven by the fake net layer)', () => {
     expect(q(p.root, '[data-action=join]')!.textContent).toBe('Join game');
   });
 
-  it('a fresh visit asks "Welcome back" before taking the remembered seat; "Not you?" goes to the join form', async () => {
+  /** Bo joins, then closes the page. */
+  async function boWasHere() {
     const backend = createFakeBackend();
-    const host = await startHost(backend);
-    const code = roomCode(host.root);
+    const code = roomCode((await startHost(backend)).root);
     const kv = memoryKV();
     const first = await startPhone(backend, kv, code);
     await submitJoin(first.root, code, 'Bo');
     await first.app.stop();
-    const again = await startPhone(backend, kv, code, true);
-    await tick();
-    expect(again.root.textContent).toContain('Welcome back, Bo');
+    return { backend, code, kv };
+  }
+  const you = (root: HTMLElement) => q(root, '[data-you]')?.getAttribute('data-you');
+  const HOUR = 3_600_000;
+
+  it('Join game always opens on an empty code box; a game from a moment ago is only a card on it', async () => {
+    const { backend, code, kv } = await boWasHere();
+    const again = await startPhone(backend, kv, '', true);
+    expect(q<HTMLInputElement>(again.root, '#code')!.value).toBe('');
+    expect(q(again.root, '[data-action=home]')!.getAttribute('href')).toBe('#/');
+    expect(q(again.root, `[data-back=${code}]`)!.textContent).toContain('Bo');
     q(again.root, '[data-action=rejoin]')!.click();
     await tick();
-    expect(q(again.root, '[data-you]')!.getAttribute('data-you')).toBe('Bo');
-    await again.app.stop();
-    const third = await startPhone(backend, kv, code, true);
+    expect(you(again.root)).toBe('Bo');
+  });
+
+  it('a game from yesterday is not offered, not even after a reload, but its code and name still work', async () => {
+    const { backend, code, kv } = await boWasHere();
+    backend.advance(24 * HOUR);
+    for (const fresh of [true, false]) {
+      const p = await startPhone(backend, kv, '', fresh);
+      expect(q(p.root, '[data-back]')).toBeNull();
+      expect(q<HTMLInputElement>(p.root, '#code')!.value).toBe('');
+      await p.app.stop();
+    }
+    const back = await startPhone(backend, kv, '', true);
+    await submitJoin(back.root, code, 'Bo');
+    expect(you(back.root)).toBe('Bo');
+  });
+
+  it('a game that has ended leaves a plain join form', async () => {
+    const { backend, code, kv } = await boWasHere();
+    const creds = backend.hostCredsFor(code);
+    await backend.hostDeleteRoom(creds.roomId, creds.hostToken);
+    const p = await startPhone(backend, kv, '', true);
+    expect(q<HTMLInputElement>(p.root, '#code')!.value).toBe('');
+    expect(p.root.textContent).not.toContain('has ended');
+  });
+
+  it('the link to the same room fills in code and name; another name on this phone is another player', async () => {
+    const { backend, code, kv } = await boWasHere();
+    const p = await startPhone(backend, kv, code, true);
+    expect(q<HTMLInputElement>(p.root, '#code')!.value).toBe(code);
+    expect(q<HTMLInputElement>(p.root, '#name')!.value).toBe('Bo');
+    await submitJoin(p.root, code, 'Cy');
+    expect(you(p.root)).toBe('Cy');
+  });
+
+  it('a reload mid-game goes straight back in', async () => {
+    const { backend, code, kv } = await boWasHere();
+    const p = await startPhone(backend, kv, code, false);
     await tick();
-    q(third.root, '[data-action=not-me]')!.click();
-    expect(q(third.root, '#name')).not.toBeNull();
-    expect(q<HTMLInputElement>(third.root, '#code')!.value).toBe(code);
+    expect(you(p.root)).toBe('Bo');
   });
 
   it('the host ends the room: phones show "The host ended the game"', async () => {

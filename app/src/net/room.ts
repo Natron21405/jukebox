@@ -1,4 +1,4 @@
-import { CONFIG, NAME_TAKEN_MESSAGE } from '../logic';
+import { CONFIG, NAME_TAKEN_MESSAGE, nameKey } from '../logic';
 import type { Backend } from './backend';
 import type { KV, StoredSeat } from './storage';
 import { seatStore } from './storage';
@@ -28,15 +28,15 @@ export type JoinResult =
   | { ok: false; reason: JoinFailReason; message: string };
 
 /**
- * Join a room from a phone. If this browser remembers a seat for the same room code it is offered first (so a
- * refresh puts the player back). Otherwise it joins by name: a name held by a connected player is rejected, a name
+ * Join a room from a phone. If this browser remembers a seat for the same room code and name it is offered first (so a
+ * player who left gets their own seat back; another name on the same phone is another player). Otherwise it joins by name: a name held by a connected player is rejected, a name
  * whose player has dropped is taken over. The seat is saved to storage on success.
  */
 export async function joinGame(backend: Backend, kv: KV, a: { code: string; name: string }): Promise<JoinResult> {
   const store = seatStore(kv);
   const code = a.code.trim().toUpperCase();
   const remembered = store.load();
-  const seatToken = remembered && remembered.code === code ? remembered.seatToken : null;
+  const seatToken = remembered && remembered.code === code && nameKey(remembered.name ?? '') === nameKey(a.name) ? remembered.seatToken : null;
   const r = await backend.joinRoom({
     code, name: a.name, seatToken, maxPlayers: CONFIG.maxPlayers, maxNameLength: CONFIG.maxNameLength,
   });
@@ -46,18 +46,28 @@ export async function joinGame(backend: Backend, kv: KV, a: { code: string; name
   return { ok: true, kind: r.kind, seat };
 }
 
-/** On page load: the remembered seat plus fresh state, or null (and the stale seat is forgotten) if it is gone. */
-export async function resumeSeat(backend: Backend, kv: KV, onlyCode = ''): Promise<{ seat: StoredSeat; state: MyState } | null> {
+/**
+ * On page load: the remembered seat plus fresh state, or null (and the stale seat is forgotten) if it is gone. Only looks:
+ * the seat is not marked as here. `recent`: the room did something lately. A room whose host screen was closed without
+ * End game stays in the database for days, so "it exists" does not mean "it is still going".
+ */
+export async function findSeat(backend: Backend, kv: KV, onlyCode = ''): Promise<{ seat: StoredSeat; state: MyState; recent: boolean } | null> {
   const store = seatStore(kv);
   const seat = store.load();
   if (!seat) return null;
   // An address that names a different room (a new QR code) means "join that one", not "go back to the old seat".
   if (onlyCode && seat.code !== onlyCode) return null;
-  const state = await backend.getMyState(seat.seatToken);
+  const [state, now] = await Promise.all([backend.getMyState(seat.seatToken), backend.serverNow()]);
   if (!state) { store.clear(); return null; }
   // A rotated token (seat reclaimed elsewhere) fails the lookup above, so reaching here means the seat is still ours.
-  await backend.seatPing(seat.seatToken, true);
-  return { seat, state };
+  return { seat, state, recent: now - Date.parse(state.room.updated_at) < CONFIG.net.recentRoomMinutes * 60_000 };
+}
+
+/** findSeat, and take the seat: the player is here again. */
+export async function resumeSeat(backend: Backend, kv: KV, onlyCode = ''): Promise<{ seat: StoredSeat; state: MyState } | null> {
+  const found = await findSeat(backend, kv, onlyCode);
+  if (found) await backend.seatPing(found.seat.seatToken, true);
+  return found;
 }
 
 export function leaveSeat(kv: KV): void { seatStore(kv).clear(); }

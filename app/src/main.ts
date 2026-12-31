@@ -41,7 +41,12 @@ startMotion(root); // before the router, so it sees the first page and hears an 
 const router = makeRouter(mountRoute, { after: () => window.scrollTo(0, 0) });
 const route = router.route;
 
+/** Only the first page after a load can be a reload; Join game tapped later in the same visit is a fresh one. */
+let firstPage = true;
+
 async function mountRoute(): Promise<Page> {
+  const first = firstPage;
+  firstPage = false;
   // Dev only: the host screens on fake data (src/dev/hostPreview.ts). Never part of a production build.
   const dev = import.meta.env.DEV ? /^#\/dev-host\/?(\d*)/.exec(location.hash) : null;
   if (dev) {
@@ -69,10 +74,10 @@ async function mountRoute(): Promise<Page> {
     : r.page === 'turns' ? mountStart(root, { api: matches, kv, go, again: r.again })
     : r.page === 'match' ? await mountMatch(root, { api: matches, kv, code: r.code, seat: r.seat, pageUrl: () => location.href, go })
     : r.page === 'host' ? await mountHost(root, { backend, kv, pageUrl: () => location.href, silly: r.silly, family: r.family })
-    : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !freshLoadWasReload() });
+    : await mountPhone(root, { backend, kv, initialCode: r.code, confirmRejoin: !first || !freshLoadWasReload() });
 }
 
-/** Was this page load a reload? A reloaded phone goes straight back to its seat; a fresh visit asks "Welcome back?" first. */
+/** Was this page load a reload? A reloaded phone goes straight back to its seat; a fresh visit gets the join form. */
 function freshLoadWasReload(): boolean {
   try {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;

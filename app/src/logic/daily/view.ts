@@ -67,16 +67,22 @@ export const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s
 
 /**
  * The line of years under a Closest Year answer: whole decades around both years, at least 20 years long, so that one
- * year is about as wide from song to song. `ticks` are the years written under it (at most five).
+ * year is about as wide from song to song. It never runs past `lastYear` (this year): there it ends on that year instead
+ * of the next whole decade. `ticks` are the years written under it (at most five).
  */
 export function yearScale(real: number, mine: number, lastYear: number): { from: number; to: number; ticks: number[] } {
   const lo = Math.min(real, mine), hi = Math.max(real, mine);
   const end = Math.ceil(Math.max(hi, lastYear) / 10) * 10;
   let from = Math.floor(lo / 10) * 10, to = Math.max(from + 10, Math.ceil(hi / 10) * 10);
   if (to - from < 20) { if (to + 10 <= end && hi - from >= to - lo) to += 10; else from -= 10; } // room on the nearer side
+  to = Math.max(hi, Math.min(to, lastYear));
   const step = [10, 20, 30].find((n) => (to - from) / n <= 4) ?? 50;
   const ticks: number[] = [];
   for (let y = from; y <= to; y += step) ticks.push(y);
+  if (ticks[ticks.length - 1] !== to) {
+    if ((to - ticks[ticks.length - 1]) / (to - from) < 0.15) ticks.pop(); // too close to the end to fit both
+    ticks.push(to);
+  }
   return { from, to, ticks };
 }
 

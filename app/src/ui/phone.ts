@@ -1,10 +1,11 @@
 import { keepScreenAwake } from './wakeLock';
 import { CONFIG, MODE_LABELS, cleanRoomCode, gameFactsLine, nameKey, normalizeSettings, suggestName, type GameMode } from '../logic';
 import {
-  JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, resumeSeat, startPhoneSession, watchRoom, ROOM_NOT_FOUND,
+  JOIN_MESSAGES, SEAT_KEY, joinGame, leaveSeat, renameSeat, findSeat, startPhoneSession, watchRoom, ROOM_NOT_FOUND,
   type Backend, type KV, type PhoneSession, type PublicRoomState, type StoredSeat,
 } from '../net';
 import { h, show } from './dom';
+import { HOME_HASH } from './route';
 import { icon, logoMark, wave } from './kit';
 import { bigButton, brandMark, errorLine, heroMessage, phoneScreen, topRow, youChip } from './phoneKit';
 import type { PhoneGame } from './phoneGame';
@@ -19,8 +20,9 @@ export interface PhoneDeps {
   /** Code from the join link (`#/join/ABCD`), if any. */
   initialCode: string;
   /**
-   * Ask "Welcome back, Sam" before taking a remembered seat (a fresh visit). Off for a page reload, so a phone that
-   * reloads itself mid-game (or that a player refreshes) goes straight back in.
+   * A fresh visit (Join game, a link): always the join form, with a small "Go back in" card when this phone was in a
+   * game a short while ago. Off for a page reload, so a phone that reloads itself mid-game (or that a player refreshes)
+   * goes straight back in.
    */
   confirmRejoin?: boolean;
   /** Reload the page ("Reload and rejoin" on the Reconnecting screen). */
@@ -114,8 +116,13 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   // ------------------------------------------------------------------ join form
   const brandTop = () => h('div', { class: 'ph-logo' }, logoMark(84), h('div', { class: 'ph-logo-name' }, 'One Track Mind'), h('div', { class: 'ph-logo-tag' }, 'Name the song. Guess the year. Beat your friends.'));
 
+  /** The way back into the game this phone was just in: a card on the join form, never in its place. */
+  const backCard = (last: StoredSeat) => h('section', { class: 'ph-back', 'aria-label': 'Your last game', 'data-back': last.code },
+    h('div', { class: 'ph-back-text' }, h('div', { class: 'ph-back-label' }, `Still playing in ${last.code}?`), h('div', { class: 'ph-back-name' }, `You were ${last.name}`)),
+    h('button', { class: 'pbtn secondary small', type: 'button', 'data-action': 'rejoin', onclick: () => void enter(last) }, 'Go back in'));
+
   /** Built once per visit, so typing is never interrupted by a re-render. */
-  function renderJoin(opts: { codeError?: string; nameError?: string; prefill?: { code?: string; name?: string } } = {}) {
+  function renderJoin(opts: { codeError?: string; nameError?: string; prefill?: { code?: string; name?: string }; back?: StoredSeat } = {}) {
     const len = CONFIG.lobby.roomCodeLength;
     const code = h('input', {
       class: 'code-input', id: 'code', name: 'code', type: 'text', inputmode: 'text', autocomplete: 'off',
@@ -187,6 +194,7 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
 
     const form = h('form', { class: 'ph-join', novalidate: true },
       h('div', { class: 'ph-join-fields' },
+        opts.back && backCard(opts.back),
         h('label', { class: 'ph-field-label', for: 'code' }, 'Room code'),
         h('div', { class: 'code-boxes' }, h('div', { class: 'code-box-row', 'aria-hidden': 'true' }, ...boxes), code),
         codeHint, codeMsg,
@@ -223,25 +231,12 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
       })();
     });
 
-    show(root, h('main', { class: 'screen phone ph join', 'data-page': 'join' }, brandTop(), form));
+    show(root, h('main', { class: 'screen phone ph join', 'data-page': 'join' },
+      h('a', { class: 'pbtn quiet small ph-home', href: HOME_HASH, 'data-action': 'home' }, icon('home', 20), 'Home'), brandTop(), form));
     sayCode(opts.codeError ?? null);
     if (opts.codeError) codeBad = code.value;
     sayName(opts.nameError ?? null);
     paint();
-  }
-
-  // ------------------------------------------------------------------ rejoin prompt
-  function renderRejoin(found: StoredSeat) {
-    show(root, h('main', { class: 'screen phone ph join', 'data-page': 'rejoin' },
-      brandTop(),
-      h('div', { class: 'ph-body' }, h('div', { class: 'ph-center' },
-        heroMessage(null, `Welcome back, ${found.name}`, `Room ${found.code} is still going.`))),
-      h('footer', { class: 'ph-foot' },
-        h('button', {
-          class: 'pbtn quiet', type: 'button', 'data-action': 'not-me',
-          onclick: () => { void backend.seatPing(found.seatToken, false).catch(() => undefined); leaveSeat(kv); renderJoin({ prefill: { code: found.code } }); },
-        }, `Not ${found.name}? Join as someone else`),
-        bigButton(`Rejoin as ${found.name}`, { 'data-action': 'rejoin' }, 'primary', () => void enter(found)))));
   }
 
   // ------------------------------------------------------------------ in the room (lobby)
@@ -576,14 +571,20 @@ export async function mountPhone(root: HTMLElement, deps: PhoneDeps): Promise<Ph
   };
   document.addEventListener('visibilitychange', onVisible);
 
-  // Start: put a remembered seat straight back (or ask first, on a fresh visit), otherwise show the join form.
+  // Start: a reload puts a remembered seat straight back; a fresh visit gets the join form (see confirmRejoin).
   show(root, h('main', { class: 'screen phone ph center' }, h('p', { class: 'ph-text' }, 'Loading…')));
   try {
     const remembered = kv.getItem(SEAT_KEY);
-    const resumed = await resumeSeat(backend, kv, cleanRoomCode(deps.initialCode));
-    if (resumed && deps.confirmRejoin) renderRejoin(resumed.seat);
-    else if (resumed) await enter(resumed.seat);
-    else if (remembered && !kv.getItem(SEAT_KEY)) {
+    const link = cleanRoomCode(deps.initialCode);
+    const found = await findSeat(backend, kv, link);
+    if (stopped) { /* left while it was looking */ }
+    else if (found?.recent && !deps.confirmRejoin) {
+      await backend.seatPing(found.seat.seatToken, true);
+      await enter(found.seat);
+    } else if (found) {
+      // The link names this very room: the code and name are filled in, so Join game takes the same seat back.
+      renderJoin({ prefill: link ? { code: link, name: found.seat.name } : {}, back: found.recent ? found.seat : undefined });
+    } else if (remembered && !kv.getItem(SEAT_KEY) && (link || !deps.confirmRejoin)) {
       // The seat this phone remembered is gone: that game has ended.
       let old: { code?: string; name?: string } = {};
       try { old = JSON.parse(remembered) as typeof old; } catch { /* ignore */ }

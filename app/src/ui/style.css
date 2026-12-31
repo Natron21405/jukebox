@@ -212,6 +212,13 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ph-logo { flex: none; padding: 56px 16px 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .ph-logo-name { font-size: 44px; line-height: 52px; font-weight: 800; letter-spacing: -0.01em; }
 .ph-logo-tag { font-size: 18px; color: var(--muted); text-align: center; }
+.ph.join { position: relative; }
+.ph-home { position: absolute; z-index: 1; top: max(8px, env(safe-area-inset-top)); left: 8px; text-decoration: none; }
+.ph-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 10px 12px 10px 16px; border-radius: var(--r-card); background: var(--surface-2); }
+.ph-back-text { min-width: 0; }
+.ph-back-label { font-size: 16px; font-weight: 700; }
+.ph-back-name { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.ph-back .pbtn { flex: none; background: var(--raised); }
 .ph-join { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ph-join-fields { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 16px; }
 .ph-join-fields > :first-child { margin-top: auto; }
@@ -237,9 +244,9 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
   .code-box { font-size: 38px; }
 }
 @media (max-height: 600px) {
-  .ph-logo { padding-top: 12px; flex-direction: row; justify-content: center; gap: 10px; }
-  .ph-logo svg { width: 44px; height: 44px; }
-  .ph-logo-name { font-size: 30px; line-height: 36px; }
+  .ph-logo { padding-top: 10px; flex-direction: row; justify-content: flex-end; } /* beside the Home link */
+  .ph-logo svg { display: none; }
+  .ph-logo-name { font-size: 26px; line-height: 36px; }
   .ph-logo-tag { display: none; }
   .code-boxes { height: 68px; }
   .ph-field-label { margin-bottom: 6px; }

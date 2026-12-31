@@ -132,7 +132,7 @@ export function backendContract(label: string, make: () => Backend, opts: {
       const a = await phone(creds.code, 'Kim');
       if (!a.r.ok) throw new Error('join failed');
       await backend.seatPing(a.r.seat.seatToken, false);
-      const again = await joinGame(backend, a.kv, { code: creds.code, name: 'whatever' });
+      const again = await joinGame(backend, a.kv, { code: creds.code, name: 'kim ' });
       expect(again.ok && again.kind).toBe('resumed');
       if (again.ok) expect(again.seat.seatToken).toBe(a.r.seat.seatToken);
       expect((await backend.getPlayers(creds.roomId))[0].connected).toBe(true);

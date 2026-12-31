@@ -26,6 +26,10 @@ const OPEN_KEY = 'jukebox.daily.leaguesOpen';
 export const leaguesOpen = (c: DailyCtx) => { try { return c.kv.getItem(OPEN_KEY) === '1'; } catch { return false; } };
 export const setLeaguesOpen = (c: DailyCtx, open: boolean) => { try { c.kv.setItem(OPEN_KEY, open ? '1' : '0'); } catch { /* blocked */ } };
 
+/** One of the big ways into a game, on the front page. */
+export const door = (ic: IconName, title: string, sub: string, href: string, action: string) => h('a', { class: 'd-card d-door', href, 'data-action': action },
+  h('span', { class: 'd-door-ic' }, icon(ic, 22)), h('span', { class: 'd-sp d-stack' }, h('b', {}, title), h('span', { class: 'd-mut d-14 d-pc' }, sub)), icon('chevronRight', 20));
+
 export function mountHome(root: HTMLElement, c: DailyCtx, matches?: MatchApi): DailyPage {
   let alive = true;
   const token = myToken(c);
@@ -87,9 +91,6 @@ export function mountHome(root: HTMLElement, c: DailyCtx, matches?: MatchApi): D
       more > 0 ? h('button', { class: 'd-more', type: 'button', 'data-action': 'more-leagues', 'aria-expanded': String(open), onclick: () => { setLeaguesOpen(c, !open); paint(); } },
         open ? 'Show fewer' : `Show ${more} more ${more === 1 ? 'league' : 'leagues'}`, icon(open ? 'chevronUp' : 'chevronDown', 18)) : null);
   }
-
-  const door = (ic: IconName, title: string, sub: string, href: string, action: string) => h('a', { class: 'd-card d-door', href, 'data-action': action },
-    h('span', { class: 'd-door-ic' }, icon(ic, 22)), h('span', { class: 'd-sp d-stack' }, h('b', {}, title), h('span', { class: 'd-mut d-14 d-pc' }, sub)), icon('chevronRight', 20));
 
   function yesterdayCard(): Child {
     const y = yesterday;

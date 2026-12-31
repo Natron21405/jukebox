@@ -1,6 +1,6 @@
-import { CONFIG, familyOf, type Suggester } from '../logic';
+import { CONFIG, songBankOf, type Suggester } from '../logic';
 import { h } from './dom';
-import { bankOf, suggesterFor } from './names';
+import { suggesterFor } from './names';
 
 /** A finger that moves less than this is a tap. */
 const TAP_SLOP_PX = 12;
@@ -9,8 +9,8 @@ const CLICK_WAIT_MS = 400;
 /** The list is never shorter than one name. */
 const MIN_LIST_PX = 64;
 
-/** The artist list for a room: the Family bank's artists in a Family room (#/host/family), else every artist. */
-export const roomArtists = (settings: Record<string, unknown> | null | undefined) => () => suggesterFor('artist', undefined, bankOf(familyOf(settings)));
+/** The artist list for a room: its own song bank's artists (Family, Nathan's playlist, or the usual bank). */
+export const roomArtists = (settings: Record<string, unknown> | null | undefined) => () => suggesterFor('artist', undefined, songBankOf(settings));
 
 /**
  * Artist suggestions for the artist box in Closest Year and Timeline (live and turn-based), like the Blitz/Snippet

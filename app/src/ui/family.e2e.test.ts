@@ -14,6 +14,7 @@ const song = (prefix: string, i: number): GameSong => ({
 });
 const MAIN: GameSong[] = Array.from({ length: 12 }, (_, i) => song('main', i));
 const FAMILY: GameSong[] = Array.from({ length: 12 }, (_, i) => song('family', i));
+const NATHAN: GameSong[] = Array.from({ length: 12 }, (_, i) => song('nathan', i));
 const wait = async (n = 15) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 const until = async (fn: () => boolean, what: string) => {
   for (let i = 0; i < 300; i++) { if (fn()) return; await wait(2); }
@@ -23,7 +24,7 @@ const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.
 const root = () => { const el = document.createElement('div'); document.body.append(el); return el; };
 const fire = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
 
-async function game(mode: GameMode, family: boolean) {
+async function game(mode: GameMode, bank: 'main' | 'family' | 'nathan') {
   const backend = createFakeBackend(Date.now());
   const played: string[] = [];
   const player: ClipPlayer = {
@@ -33,8 +34,8 @@ async function game(mode: GameMode, family: boolean) {
   const hostRoot = root();
   const apps: Array<{ stop(): Promise<void> }> = [];
   apps.push(await mountHost(hostRoot, {
-    tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', player, rng: () => 0.5, family,
-    loadPool: async () => MAIN, loadFamilyPool: async () => FAMILY,
+    tutorial: false, backend, kv: memoryKV(), pageUrl: () => 'https://example.test/game/', player, rng: () => 0.5, family: bank === 'family', nathan: bank === 'nathan',
+    loadPool: async () => MAIN, loadFamilyPool: async () => FAMILY, loadNathanPool: async () => NATHAN,
   }));
   hostFromSetup(hostRoot, { mode });
   await until(() => !!q(hostRoot, '[data-room-code]'), 'room code');
@@ -58,16 +59,16 @@ async function game(mode: GameMode, family: boolean) {
   return { lobby, played, stop: async () => { for (const a of apps) await a.stop(); } };
 }
 
-describe('Family songs (#/host/family)', () => {
+describe.each(['family', 'nathan'] as const)('%s songs (#/host/family, /nathan)', (bank) => {
   const stops: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const s of stops.splice(0)) await s(); document.body.replaceChildren(); });
 
   for (const mode of ['closest_year', 'timeline', 'blitz', 'snippet'] as const) {
-    it(`${mode}: plays a Family song, and the lobby looks exactly like a normal game's`, async () => {
-      const fam = await game(mode, true);
+    it(`${mode}: plays a song from that bank, and the lobby looks exactly like a normal game's`, async () => {
+      const fam = await game(mode, bank);
       stops.push(fam.stop);
-      expect(fam.played.every((u) => u.includes('/family-'))).toBe(true);
-      const normal = await game(mode, false);
+      expect(fam.played.every((u) => u.includes(`/${bank}-`))).toBe(true);
+      const normal = await game(mode, 'main');
       stops.push(normal.stop);
       expect(normal.played.every((u) => u.includes('/main-'))).toBe(true);
       expect(fam.lobby).toBe(normal.lobby);

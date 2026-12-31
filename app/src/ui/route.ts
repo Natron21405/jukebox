@@ -48,6 +48,9 @@ function safeDecode(s: string): string {
  *   #/me/CODE, #/back/CODE  that one-time link opened on the other device (a starter's "Let back in" uses /back)
  *   #/terms, #/privacy  the Terms of use and the Privacy policy (small links on the home page)
  *   anything else  the home page
+ *
+ * The same pages also live under /nathan (nathan/index.html, see main.ts): rooms hosted there play only Nathan's
+ * playlist, and links and QR codes keep the /nathan part.
  */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);

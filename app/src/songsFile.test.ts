@@ -31,6 +31,11 @@ describe('app/public/songs.json', () => {
     expect(songs.filter((s) => isRemoved(s, removed)).map((s) => s.id)).toEqual([]);
   });
 
+  it('has only clips checked to be the known recording (else run: node tools/check-recordings.mjs)', () => {
+    const checks: Record<string, { clip: string }> = JSON.parse(readFileSync(fileURLToPath(new URL('../../tools/clip-checks.json', import.meta.url)), 'utf8'));
+    expect(songs.filter((s) => checks[s.id]?.clip !== s.previewUrl.split('?')[0].split('/').pop()).map((s) => s.id)).toEqual([]);
+  });
+
   it('has unique ids', () => {
     expect(songs.length).toBeGreaterThan(0);
     expect(new Set(songs.map((s) => s.id)).size).toBe(songs.length);

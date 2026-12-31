@@ -8,6 +8,11 @@ const TAP_SLOP_PX = 12;
 const CLICK_WAIT_MS = 400;
 /** The list is never shorter than one name. */
 const MIN_LIST_PX = 64;
+/** Room a phone's typing panel wants: the box and three rows of names. With less than this under the header it goes over it. */
+const PANEL_PX = 244;
+
+/** A phone or tablet: fingers first, so an on-screen keyboard. */
+const touchScreen = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 /** The artist list for a room: its own song bank's artists (Family, Nathan's playlist, or the usual bank). */
 export const roomArtists = (settings: Record<string, unknown> | null | undefined) => () => suggesterFor('artist', undefined, songBankOf(settings));
@@ -17,20 +22,21 @@ export const roomArtists = (settings: Record<string, unknown> | null | undefined
  * answer box: the same list (every artist in the song bank, most songs first, so it gives nothing away) and the same
  * matching (Suggester). Scoring does not change: the host still checks whatever ends up typed in the box.
  *
- * The box sits low on the screen (Timeline pins it above Lock in), so the iPhone keyboard would cover anything under
- * it. The suggestions open upward instead, floating over the card above, with the best match nearest the box. Tapping
- * one fills the box and closes the keyboard; it does not lock in (the year or spot still has to be picked).
+ * On a phone, tapping the box lifts it to the top of the screen (under the timer when there is room) with the names in
+ * rows right under it, as in Blitz, so the keyboard covers neither. It drops back when a name is picked or the player
+ * taps elsewhere. With a mouse the box stays put and the names open upward over the card above, best match nearest the
+ * box. Picking fills the box and closes the keyboard; it does not lock in (the year or spot still has to be picked).
  *
  * As in Blitz, the list does not depend on the box keeping focus: a phone may drop the focus before a tap lands, or the
  * player may put the keyboard away first to see the list, and it must still be there to tap. It closes on a pick, on
  * Enter or Escape, when the player taps or moves to anything else (scrolling is fine), and when the box is frozen.
  *
- * A name is picked as the finger lifts, not on the browser's click, which a phone can drop if the page moves. The list
- * never reaches past the visible page: with a keyboard squeezing a short phone it goes over the header, and scrolls if that is still not enough.
+ * A name is picked as the finger lifts, not on the browser's click, which a phone can drop.
  */
 export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester> = () => suggesterFor('artist')): HTMLElement {
   const list = h('ul', { class: 'artist-suggest', 'data-suggestions': '', 'aria-label': 'Artist suggestions' });
   list.hidden = true;
+  const panel = h('div', { class: 'artist-panel' }, list, input);
   let suggester: Suggester | null = null;
   let loading = false;
   const ensure = () => {
@@ -51,8 +57,8 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
     if (!el.contains(t) && t.closest?.('button, input')) close(); // the year, Lock in: never leave the list over them
   };
   const up = (e: PointerEvent) => {
-    if (!el.contains(e.target as Node) && still(e)) close(); // a tap elsewhere; a scroll keeps the list
-    else if (press?.name && still(e)) { pick(press.name); return; }
+    if (!el.contains(e.target as Node) && still(e)) { if (lifted) input.blur(); close(); } // a tap elsewhere; a scroll keeps the list
+    else if (press?.name && still(e)) { pick(press.name); press = null; return; }
     press = null;
   };
   const cancel = () => { press = null; };
@@ -66,8 +72,13 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
     for (const type of ['resize', 'scroll']) vv?.[f](type, fit);
   };
   const moved = (e: Event) => { if (e.target !== list) fit(); }; // not for the list's own scrolling
-  const show = () => { open = true; watch(true); ensure(); paint(); };
-  const close = () => { open = false; press = null; clearTimeout(picked); picked = undefined; watch(false); paint(); };
+  const show = () => {
+    if (input.readOnly) return;
+    open = true; watch(true); ensure();
+    if (!lifted && touchScreen()) lift(true);
+    paint(); fit();
+  };
+  const close = () => { open = false; if (lifted) lift(false); press = null; clearTimeout(picked); picked = undefined; watch(false); paint(); };
 
   /** Put the name in the box at once; the list goes when the tap is over, so its click cannot land on what is under it. */
   const pick = (name: string) => {
@@ -81,20 +92,30 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
   };
   const done = () => { input.blur(); close(); };
 
-  /**
-   * Keep the list between the top of what is visible and the box. Where a keyboard squeezes the page so far that the
-   * scrolling middle has no room for it, the list goes over the header instead (fixed, so the middle cannot clip it).
-   */
+  /** Phones: is the box up at the top of the screen, for typing? Its old place keeps its height, so nothing else moves. */
+  let lifted = false;
+  const lift = (on: boolean) => {
+    el.style.height = on ? `${el.offsetHeight}px` : '';
+    lifted = on;
+    el.classList.toggle('typing', on);
+    if (!on) { panel.style.top = ''; list.style.maxHeight = ''; }
+  };
+
+  /** Keep the panel (phones) or the list (mouse) inside what is visible: a keyboard shrinks or shifts that part of the page. */
   const fit = () => {
+    const top = vv?.offsetTop ?? 0;
+    if (lifted) {
+      const bottom = top + (vv?.height ?? window.innerHeight);
+      const head = el.closest('main')?.querySelector('.ph-head, .d-askwrap')?.getBoundingClientRect().bottom ?? 0;
+      const y = Math.max(top, Math.min(head, bottom - PANEL_PX));
+      panel.style.top = `${Math.round(y)}px`;
+      list.style.maxHeight = `${Math.max(MIN_LIST_PX, Math.floor(bottom - y - input.offsetHeight - 32))}px`;
+      return;
+    }
     if (list.hidden) return;
     const at = list.scrollTop;
-    Object.assign(list.style, { position: '', left: '', right: '', width: '', bottom: '', maxHeight: '' });
-    const box = input.getBoundingClientRect();
-    const seen = vv?.offsetTop ?? 0;
     const middle = el.closest('.ph-body')?.getBoundingClientRect().top ?? 0;
-    const over = middle > seen && list.scrollHeight > box.top - middle - 16;
-    if (over) Object.assign(list.style, { position: 'fixed', left: `${box.left}px`, right: 'auto', width: `${box.width}px`, bottom: `${window.innerHeight - box.top + 8}px` });
-    list.style.maxHeight = `${Math.max(MIN_LIST_PX, Math.floor(box.top - (over ? seen : Math.max(seen, middle)) - 16))}px`;
+    list.style.maxHeight = `${Math.max(MIN_LIST_PX, Math.floor(input.getBoundingClientRect().top - Math.max(top, middle) - 16))}px`;
     list.scrollTop = at;
   };
 
@@ -124,11 +145,14 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
 
   input.addEventListener('focus', show);
   input.addEventListener('input', show);
+  input.addEventListener('click', () => { if (!open) show(); }); // still focused after a tap elsewhere: no new focus event
+  // The keyboard's own Done: with no names to tap, there is nothing left to keep open.
+  input.addEventListener('blur', () => { if (lifted && list.hidden) close(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter') close(); });
   // Time is up or the answer is locked in: the game makes the box read-only.
   new MutationObserver(() => { if (input.readOnly) close(); }).observe(input, { attributes: true, attributeFilter: ['readonly'] });
 
-  const el = h('div', { class: 'artist-box', 'data-component': 'artist-box' }, list, input);
+  const el = h('div', { class: 'artist-box', 'data-component': 'artist-box' }, panel);
   // Moving on with the Tab key (a tap elsewhere is caught by `outside`; a plain loss of focus keeps the list).
   el.addEventListener('focusout', (e) => { const to = (e as FocusEvent).relatedTarget as Node | null; if (to && !el.contains(to)) close(); });
   return el;

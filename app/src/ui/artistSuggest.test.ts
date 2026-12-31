@@ -112,6 +112,26 @@ describe('artist suggestions (Closest Year, Timeline)', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('on a phone the box lifts into the typing panel, and drops back after a pick or a tap elsewhere', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q === '(pointer: coarse)' })) as typeof window.matchMedia;
+    try {
+      const { input, box, type, shown } = await make();
+      const up = () => box.classList.contains('typing');
+      expect(up()).toBe(true);
+      type('velv');
+      expect(shown().length).toBe(2);
+      box.querySelector<HTMLButtonElement>('[data-suggestion="Velvet Harbor"]')!.click();
+      expect(input.value).toBe('Velvet Harbor');
+      expect(up()).toBe(false);
+      input.focus();
+      expect(up()).toBe(true);
+      touch('pointerdown', document.body); touch('pointerup', document.body);
+      expect(up()).toBe(false);
+      expect(document.activeElement).not.toBe(input);
+    } finally { window.matchMedia = real; }
+  });
+
   it('still lets the player type any name (free typing, scoring unchanged)', async () => {
     const { input, type, shown } = await make();
     type('Someone Not Listed');

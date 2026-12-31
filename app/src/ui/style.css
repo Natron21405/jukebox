@@ -1262,7 +1262,8 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .guess-suggest { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .guess-suggest[hidden] { display: none; }
 .guess-suggest li { min-width: 0; max-width: 100%; }
-.ph-suggest.guess-pick { height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ph-suggest.guess-pick { height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; touch-action: none; } /* a finger that slides a little is still a tap, not a scroll */
+.ph-suggest.guess-pick.ready { box-shadow: inset 0 0 0 2px var(--accent); }
 .guess-status { margin: 0; min-height: 24px; font-size: 18px; line-height: 24px; font-weight: 700; }
 .guess-status[hidden] { display: none; }
 .guess-status[data-kind=wrong] { color: var(--miss); }
@@ -1424,7 +1425,7 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 /* Lobby: "Remove a player" beside the Players heading. */
 .players-head .remove-start { height: 48px; font-size: 20px; padding: 0 16px; gap: 8px; }
 
-/* Artist suggestions (Closest Year, Timeline): they open upward over the card above, so the keyboard never hides them. */
+/* Artist suggestions (Closest Year, Timeline): with a mouse they open upward over the card above. */
 .artist-box { position: relative; }
 .artist-suggest {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; list-style: none; margin: 0; padding: 8px;
@@ -1435,6 +1436,17 @@ button.tut-gap.wrong .ic { color: var(--miss); }
 .artist-suggest[hidden] { display: none; }
 .artist-suggest li { min-width: 0; flex: none; }
 .ph-suggest.artist-pick { width: 100%; height: 48px; text-align: left; background: var(--inset); overflow: hidden; text-overflow: ellipsis; }
+/* Phones: while typing, the box is a panel near the top of the screen with the names in rows under it (artistSuggest.ts), clear of the keyboard. */
+.artist-box.typing .artist-panel {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 40; max-width: 480px; margin: 0 auto; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 8px; background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  border-radius: 0 0 var(--r-control) var(--r-control);
+}
+.artist-box.typing .artist-suggest {
+  position: static; order: 1; padding: 0; flex-direction: row; flex-wrap: wrap; gap: 8px; background: none; box-shadow: none; border-radius: 0;
+}
+.artist-box.typing .artist-suggest li { max-width: 100%; }
+.artist-box.typing .artist-pick { width: auto; height: 44px; max-width: 100%; background: var(--raised); }
 
 /* ---------------------------------------------------------------- silly mode (#/host/v2): tilt to pick */
 .tilt-picker button:not(.tilt-start), .tilt-picker input { pointer-events: none; }

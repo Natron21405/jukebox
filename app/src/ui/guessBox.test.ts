@@ -36,6 +36,24 @@ describe('guess box', () => {
     expect(sent).toEqual(['Paper Moon Parade']);
   });
 
+  it('sends as the finger lifts, even with a small slide or no click from the phone, and never twice', () => {
+    const { box, sent, type } = make();
+    type('pap');
+    const b = box.el.querySelector<HTMLButtonElement>('[data-suggestion="Paper Moon Parade"]')!;
+    const touch = (name: string, el: Element, y: number) => el.dispatchEvent(new MouseEvent(name, { bubbles: true, cancelable: true, clientX: 5, clientY: y }));
+    touch('pointerdown', b, 0); touch('pointerup', b, 10);
+    expect(sent).toEqual(['Paper Moon Parade']);
+    touch('click', b, 10); // the phone's own click for the same tap
+    expect(sent.length).toBe(1);
+    touch('pointerdown', b, 0); touch('pointerup', b, 90); // slid well off it: not a tap
+    expect(sent.length).toBe(1);
+    const submit = box.el.querySelector('[data-action=submit-guess]')!;
+    touch('pointerdown', submit, 0); touch('pointerup', submit, 0);
+    expect(sent.length).toBe(2);
+    touch('click', submit, 0);
+    expect(sent.length).toBe(2);
+  });
+
   it('repainting does not replace the suggestion buttons (a tap mid-repaint still lands)', () => {
     const { box, type } = make();
     type('pap');
@@ -75,6 +93,7 @@ describe('guess box', () => {
     type('pap');
     box.el.querySelector<HTMLButtonElement>('[data-suggestion="Paper Moon Parade"]')!.click();
     expect(box.value()).toBe('Paper Moon Parade');
+    expect(box.el.querySelector('[data-suggestion="Paper Moon Parade"]')!.classList.contains('ready')).toBe(true);
     submit();
     expect(sent).toEqual([]);
     expect(button.disabled).toBe(true);

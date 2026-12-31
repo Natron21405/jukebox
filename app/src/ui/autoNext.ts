@@ -16,6 +16,8 @@ export interface AutoNext {
    */
   due(): string | null;
   done(key: string): void;
+  /** Stop the countdown of the screen on show, as its Hold button does. */
+  hold(): void;
 }
 
 export function createAutoNext(now: () => number): AutoNext {
@@ -35,7 +37,10 @@ export function createAutoNext(now: () => number): AutoNext {
     (el.querySelector('[data-action=hold]') as HTMLElement).hidden = held;
   }
 
+  const hold = () => { held = true; paint(); };
+
   return {
+    hold,
     view(k, seconds, what) {
       if (seconds <= 0) { key = ''; el = null; return null; }
       if (k !== key) { key = k; deadline = now() + seconds * 1000; held = false; fired = false; }
@@ -45,7 +50,7 @@ export function createAutoNext(now: () => number): AutoNext {
         h('span', { class: 'auto-text' }),
         h('button', {
           class: 'hbtn quiet', type: 'button', 'data-action': 'hold',
-          onclick: () => { held = true; paint(); },
+          onclick: hold,
         }, 'Hold'));
       paint();
       return el;

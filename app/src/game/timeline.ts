@@ -5,6 +5,7 @@ import {
 } from '../logic';
 import type { AnswerRow, HostSession, HostState, PlayerResult, PlayerRow } from '../net';
 import { gamePhase, outcomeMismatch, outcomeSettings, suddenDeathContenders, suddenSongsOf, type NextRound } from './closestYear';
+import { dropMissingContenders, removeFromGame } from './removePlayer';
 
 /** What the Timeline reveal carries on top of the scored rows: where the game stands now. Public only after the reveal. */
 export interface TimelineReveal extends TimelineRevealPayload {
@@ -225,6 +226,11 @@ export class TimelineGame {
     return timelineOutcome(players.map((p) => ({ id: p.id, cards: p.timeline.length, artistHits: p.artist_hits })), target);
   }
 
+  /** Take a player out of the game under way (left, or joined twice). Everyone else carries on. */
+  removePlayer(playerId: string): Promise<void> {
+    return this.serial(() => removeFromGame(this.d.session, playerId));
+  }
+
   /**
    * The reveal and the room's outcome (status, winner, sudden-death list) are two separate writes. If the second one never
    * landed (a dropped request, a closed tab), the screen would sit on a reveal that says "winner" while the room is still
@@ -232,8 +238,9 @@ export class TimelineGame {
    */
   repairOutcome(): Promise<boolean> {
     return this.serial(async () => {
-      const fix = outcomeMismatch(await this.d.session.state());
-      if (!fix) return false;
+      const s = await this.d.session.state();
+      const fix = outcomeMismatch(s);
+      if (!fix) return dropMissingContenders(this.d.session, s);
       await this.saveOutcome(fix.roundsPlayed, fix.outcome);
       return true;
     });

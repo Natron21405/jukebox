@@ -6,3 +6,4 @@ export * from './blitz';
 export * from './guessChecker';
 export * from './snippet';
 export * from './speedSudden';
+export * from './removePlayer';

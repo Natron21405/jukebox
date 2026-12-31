@@ -26,7 +26,7 @@ export const roomArtists = (settings: Record<string, unknown> | null | undefined
  * Enter or Escape, when the player taps or moves to anything else (scrolling is fine), and when the box is frozen.
  *
  * A name is picked as the finger lifts, not on the browser's click, which a phone can drop if the page moves. The list
- * never reaches past the visible page: with a keyboard squeezing a short phone it scrolls instead of going under the header.
+ * never reaches past the visible page: with a keyboard squeezing a short phone it goes over the header, and scrolls if that is still not enough.
  */
 export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester> = () => suggesterFor('artist')): HTMLElement {
   const list = h('ul', { class: 'artist-suggest', 'data-suggestions': '', 'aria-label': 'Artist suggestions' });
@@ -62,9 +62,10 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
     document[f]('pointerdown', down as EventListener, true);
     document[f]('pointerup', up as EventListener, true);
     document[f]('pointercancel', cancel, true);
-    document[f]('scroll', fit, true);
+    document[f]('scroll', moved, true);
     for (const type of ['resize', 'scroll']) vv?.[f](type, fit);
   };
+  const moved = (e: Event) => { if (e.target !== list) fit(); }; // not for the list's own scrolling
   const show = () => { open = true; watch(true); ensure(); paint(); };
   const close = () => { open = false; press = null; clearTimeout(picked); picked = undefined; watch(false); paint(); };
 
@@ -80,11 +81,21 @@ export function artistBox(input: HTMLInputElement, load: () => Promise<Suggester
   };
   const done = () => { input.blur(); close(); };
 
-  /** Keep the list between the top of what is visible and the box. */
+  /**
+   * Keep the list between the top of what is visible and the box. Where a keyboard squeezes the page so far that the
+   * scrolling middle has no room for it, the list goes over the header instead (fixed, so the middle cannot clip it).
+   */
   const fit = () => {
     if (list.hidden) return;
-    const top = Math.max(vv?.offsetTop ?? 0, el.closest('.ph-body')?.getBoundingClientRect().top ?? 0);
-    list.style.maxHeight = `${Math.max(MIN_LIST_PX, Math.floor(input.getBoundingClientRect().top - top - 16))}px`;
+    const at = list.scrollTop;
+    Object.assign(list.style, { position: '', left: '', right: '', width: '', bottom: '', maxHeight: '' });
+    const box = input.getBoundingClientRect();
+    const seen = vv?.offsetTop ?? 0;
+    const middle = el.closest('.ph-body')?.getBoundingClientRect().top ?? 0;
+    const over = middle > seen && list.scrollHeight > box.top - middle - 16;
+    if (over) Object.assign(list.style, { position: 'fixed', left: `${box.left}px`, right: 'auto', width: `${box.width}px`, bottom: `${window.innerHeight - box.top + 8}px` });
+    list.style.maxHeight = `${Math.max(MIN_LIST_PX, Math.floor(box.top - (over ? seen : Math.max(seen, middle)) - 16))}px`;
+    list.scrollTop = at;
   };
 
   let key = '';
